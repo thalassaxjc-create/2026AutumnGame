@@ -1,190 +1,164 @@
-using System.Collections.Generic;
+﻿using System.Text;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
+/// <summary>A single read-only presentation of the active daily order. Submit remains owned by WorkshopOrder.</summary>
 public sealed class ComputerOrderView : MonoBehaviour
 {
-    static readonly Color Green = new Color32(113, 166, 148, 255);
-    static readonly Color Brown = new Color32(186, 166, 148, 255);
-    ComputerUI screen;
-    TMP_FontAsset font;
-    GameObject notice;
-    GameObject submit;
-    GameObject settlement;
-    TMP_Text settlementTitle;
-    TMP_Text settlementText;
-    TMP_Text settlementAction;
-    readonly List<(GameObject child, bool visible)> plainOrderElements = new();
-    GameObject patternCard;
-    TMP_Text patternTitle;
-    TMP_Text patternDescription;
-    TMP_Text patternSteps;
-    CurtainPatternGraphic patternSample;
+    [SerializeField] ComputerUI screen;
+    [SerializeField] TMP_Text overview;
+    [SerializeField] TMP_Text target;
+    [SerializeField] TMP_Text[] stepLabels;
+    [SerializeField] ComputerUIShape[] completedMarkers;
+    [SerializeField] ComputerUIShape progressFill;
+    [SerializeField] TMP_Text progressLabel;
+    [SerializeField] TMP_Text orderTitle;
+    [SerializeField] TMP_Text requirements;
+    [SerializeField] TMP_Text details;
+    [SerializeField] GameObject sampleArea;
+    [SerializeField] CurtainPatternGraphic patternSample;
+    [SerializeField] TMP_Text noSample;
+    [SerializeField] Button submit;
+    [SerializeField] GameObject settlement;
+    [SerializeField] TMP_Text settlementTitle;
+    [SerializeField] TMP_Text settlementText;
 
-    public void Configure(ComputerUI computer, RectTransform orderTab, RectTransform page,
-        RectTransform artboard, TMP_FontAsset labelFont)
-    {
-        screen = computer;
-        font = labelFont;
+    WorkshopOrder displayedOrder;
+    int displayedRevision = -1;
+    int displayedStockRevision = -1;
+    int displayedCurtainRevision = -1;
+    int renderedDay = -1;
+    readonly StringBuilder text = new();
 
-        var badge = Label(orderTab, "订单提醒", "!", new Rect(195, 8, 60, 79), 70);
-        badge.color = new Color32(226, 34, 34, 255);
-        notice = badge.gameObject;
-        foreach (Transform child in page)
-            plainOrderElements.Add((child.gameObject, child.gameObject.activeSelf));
-        BuildPatternCard(page);
-        submit = Button(page, "提交订单", new Rect(2900, 1475, 470, 155), Submit).gameObject;
-
-        var dimmer = Panel(artboard, "订单结算", new Rect(0, 0, 3840, 2160), new Color(0, 0, 0, .5f));
-        dimmer.raycastTarget = true;
-        settlement = dimmer.gameObject;
-        var card = Panel(dimmer.rectTransform, "结算面板", new Rect(910, 480, 2020, 1200), Brown);
-        settlementTitle = Label(card.rectTransform, "结算标题", "订单结算", new Rect(110, 90, 1800, 126), 96);
-        settlementText = Label(card.rectTransform, "结算明细", "", new Rect(130, 261, 1760, 650), 72);
-        settlementText.enableAutoSizing = true;
-        settlementText.fontSizeMin = 45;
-        settlementText.fontSizeMax = 72;
-        settlementAction = Button(card.rectTransform, "确认", new Rect(620, 962, 780, 145), LeaveReport)
-            .GetComponentInChildren<TMP_Text>();
-        settlement.SetActive(false);
-    }
+    static readonly string[] BaseSteps = { "劈竹与剐青", "剑门与抽丝", "编帘", "刷漆", "阴干" };
 
     public void Refresh(WorkshopOrder order)
     {
-        screen.SetProgress(order.Progress, order.DeliveredCount);
+        if (order == null)
+        {
+            if (displayedOrder != null || displayedRevision != -2)
+            {
+                displayedOrder = null;
+                displayedRevision = -2;
+                overview.text = "当前订单待载入";
+                target.text = "请从开始菜单进入正式游戏";
+                orderTitle.text = "暂无订单数据";
+                requirements.text = details.text = "";
+                progressLabel.text = "订单进度 —";
+                progressFill.gameObject.SetActive(false);
+                foreach (TMP_Text line in stepLabels) line.transform.parent.gameObject.SetActive(false);
+                sampleArea.SetActive(false);
+                submit.gameObject.SetActive(false);
+                settlement.SetActive(false);
+            }
+            return;
+        }
+        if (displayedOrder == order && displayedRevision == order.Revision &&
+            displayedStockRevision == WorkshopInventory.Revision && displayedCurtainRevision == order.CurtainRevision)
+            return;
+
+        bool changedOrder = displayedOrder != order || renderedDay != order.Days;
+        displayedOrder = order;
+        displayedRevision = order.Revision;
+        displayedStockRevision = WorkshopInventory.Revision;
+        displayedCurtainRevision = order.CurtainRevision;
+        renderedDay = order.Days;
+        if (changedOrder)
+            settlement.SetActive(false);
+
         screen.SetFunds(order.Funds);
         screen.SetTime(order.Hour, order.Minute);
         screen.SetDay(order.Days);
-        for (int index = 0; index < 5; index++)
-            screen.SetStepCompleted((ComputerUI.ProductionStep)index,
-                order.GetStatus((WorkshopOrder.Stage)index) == WorkshopOrder.StageStatus.Complete);
+        overview.text = $"编号待补充 · {order.OrderName}";
+        target.text = PhaseLabel(order);
+        orderTitle.text = $"{order.OrderName} × {WorkshopOrder.SheetsPerDay}";
+        string pattern = order.IsPatternOrder ? "龟纹" : "无纹样";
+        requirements.text = $"{order.DayName}订单\n规格  待补充\n纹样  {pattern}\n包边  {(order.RequiresVermilionTrim ? "朱边" : "无朱边")}\n" +
+            $"基础报酬  {order.BasePrice} 元／张";
+        text.Clear();
+        text.AppendLine($"交付要求  阴干成品，共 {WorkshopOrder.SheetsPerDay} 张");
+        if (order.IsPatternOrder)
+            text.AppendLine("按龟纹样稿制作，完成对样并确认成品。");
+        else if (order.RequiresVermilionTrim)
+            text.AppendLine("阴干后完成四边红绸与四角包边，确认成品。");
+        else
+            text.AppendLine("交付无纹样、无朱边的阴干素帘。");
+        text.AppendLine($"已交 {order.DeliveredCount}/{WorkshopOrder.SheetsPerDay} 张  ·  待交成品 {order.AvailableOrderCurtains} 张");
+        text.Append("提交后按现有品相与材料规则结算。");
+        details.text = text.ToString();
 
-        bool delivered = order.DeliveredCount == WorkshopOrder.SheetsPerDay;
-        screen.SetStepCompleted(ComputerUI.ProductionStep.Delivery, delivered);
-        notice.SetActive(order.ComputerNotice);
-        submit.SetActive(order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit);
-        bool customOrder = order.IsPatternOrder || order.RequiresVermilionTrim;
-        if (patternCard.activeSelf != customOrder)
+        int count = BaseSteps.Length;
+        for (int index = 0; index < BaseSteps.Length; index++)
+            SetStep(index, BaseSteps[index], order.GetStatus((WorkshopOrder.Stage)index));
+        if (order.IsPatternOrder || order.RequiresVermilionTrim)
         {
-            foreach (var entry in plainOrderElements)
-                entry.child.SetActive(!customOrder && entry.visible);
-            patternCard.SetActive(customOrder);
+            SetStep(count, order.IsPatternOrder ? "龟纹" : "上朱边",
+                order.GetStatus(order.IsPatternOrder ? WorkshopOrder.Stage.Pattern : WorkshopOrder.Stage.VermilionTrim));
+            count++;
         }
-        if (customOrder)
-        {
-            patternTitle.text = $"{order.OrderName} × {WorkshopOrder.SheetsPerDay}";
-            bool trim = order.RequiresVermilionTrim;
-            string finishing = trim ? $"上朱边 {order.TrimMinutes} 分钟" : $"龟纹 {order.PatternMinutes} 分钟";
-            patternDescription.text = $"{order.DayName}  ·  单张底价 {order.BasePrice} 元  ·  {finishing}";
-            patternSample.Show(order.PatternKind, isSample: true, showGuide: false, withVermilionEdge: trim, withJadeBamboo: trim);
-            string finishingStep = trim ? $"上朱边   {StepLabel(order, WorkshopOrder.Stage.VermilionTrim)}"
-                : $"龟纹   {StepLabel(order, WorkshopOrder.Stage.Pattern)}";
-            patternSteps.text = delivered ? "今日订单已全部交付。\n\n随时可以去村里做生意，或在左上角收工。"
-                : $"已交 {order.DeliveredCount}/{WorkshopOrder.SheetsPerDay} 张\n\n" +
-                $"待交成品 ×{order.AvailableOrderCurtains}\n" +
-                "推荐工序\n" +
-                $"篾竹与抽丝   {StepLabel(order, WorkshopOrder.Stage.BambooFinishing)}\n" +
-                $"编帘   {StepLabel(order, WorkshopOrder.Stage.Weaving)}\n" +
-                $"刷漆   {StepLabel(order, WorkshopOrder.Stage.Lacquer)}\n" +
-                $"阴干   {StepLabel(order, WorkshopOrder.Stage.Drying)}\n" + finishingStep;
-        }
-        settlement.SetActive(false);
+        SetStep(count, "交付", order.DeliveredCount == WorkshopOrder.SheetsPerDay
+            ? WorkshopOrder.StageStatus.Complete : order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit
+                ? WorkshopOrder.StageStatus.Available : WorkshopOrder.StageStatus.Locked);
+        count++;
+        for (int index = count; index < stepLabels.Length; index++)
+            stepLabels[index].transform.parent.gameObject.SetActive(false);
+
+        float fraction = Mathf.Clamp01(order.Progress);
+        progressFill.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 1020f * fraction);
+        progressFill.gameObject.SetActive(fraction > 0);
+        progressLabel.text = $"已交 {order.DeliveredCount}/{WorkshopOrder.SheetsPerDay} 张  ·  {Mathf.RoundToInt(fraction * 100f)}%";
+        submit.gameObject.SetActive(order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit && !order.DayEnded);
+        sampleArea.SetActive(true);
+        bool hasSample = order.IsPatternOrder || order.RequiresVermilionTrim;
+        patternSample.gameObject.SetActive(hasSample);
+        noSample.gameObject.SetActive(!hasSample);
+        if (hasSample && changedOrder)
+            patternSample.Show(order.PatternKind, isSample: true, showGuide: false,
+                withVermilionEdge: order.RequiresVermilionTrim, withJadeBamboo: order.RequiresVermilionTrim);
     }
 
-    static string StepLabel(WorkshopOrder order, WorkshopOrder.Stage stage) => order.GetStatus(stage) switch
+    void SetStep(int index, string name, WorkshopOrder.StageStatus status)
     {
-        WorkshopOrder.StageStatus.Complete => "完成",
-        WorkshopOrder.StageStatus.InProgress => "进行中",
-        WorkshopOrder.StageStatus.Available => "可制作",
-        _ => "待制作"
+        stepLabels[index].transform.parent.gameObject.SetActive(true);
+        string label = status switch
+        {
+            WorkshopOrder.StageStatus.Complete => "已完成",
+            WorkshopOrder.StageStatus.InProgress => "进行中",
+            WorkshopOrder.StageStatus.Available => "可进行",
+            _ => "未开始"
+        };
+        stepLabels[index].text = $"{name}    {label}";
+        completedMarkers[index].color = status == WorkshopOrder.StageStatus.Complete
+            ? new Color32(113, 166, 148, 255) : Color.white;
+    }
+
+    static string PhaseLabel(WorkshopOrder order) => order.CurrentPhase switch
+    {
+        WorkshopOrder.Phase.NewOrder => "查看订单后离开电脑，开始接单",
+        WorkshopOrder.Phase.ReadyToSubmit => "已有符合要求的成品，可提交订单",
+        WorkshopOrder.Phase.OrderComplete => "今日订单已全部交付",
+        WorkshopOrder.Phase.Complete => "今日已收工",
+        WorkshopOrder.Phase.Production => $"制作中 · 已交 {order.DeliveredCount}/{WorkshopOrder.SheetsPerDay} 张",
+        _ => "等待接单"
     };
 
-    void Submit()
+    public void Submit()
     {
         var order = WorkshopOrder.Current;
         if (order == null || !order.Submit())
             return;
         Refresh(order);
-        bool allDelivered = order.CurrentPhase == WorkshopOrder.Phase.OrderComplete;
-        settlementTitle.text = allDelivered ? "今日订单已全部交付" : $"第 {order.DeliveredCount} 张已交付";
+        settlementTitle.text = order.DeliveredCount == WorkshopOrder.SheetsPerDay
+            ? "今日订单已全部交付" : $"第 {order.DeliveredCount} 张已交付";
         settlementText.text = WorkshopStoryUI.SheetDetails(order.LastDelivery.Value, order.DeliveredCount) +
-            $"\n\n今日已交 {order.DeliveredCount}/{WorkshopOrder.SheetsPerDay} 张，当日净收入 {order.TodayIncome:+0;-0;0} 元" +
-            (allDelivered ? "\n还可以去集市交易，收工时点屏幕左上角。" : "");
-        settlementAction.text = "返回工坊";
+            $"\n\n今日已交 {order.DeliveredCount}/{WorkshopOrder.SheetsPerDay} 张，当日净收入 {order.TodayIncome:+0;-0;0} 元";
         settlement.SetActive(true);
     }
 
-    void LeaveReport()
+    public void LeaveReport()
     {
         settlement.SetActive(false);
         screen.RequestClose();
-    }
-
-    void BuildPatternCard(RectTransform page)
-    {
-        var card = Panel(page, "纹样订单内容", new Rect(650, 294, 2740, 1420),
-            new Color32(239, 223, 188, 255)).rectTransform;
-        patternCard = card.gameObject;
-        Panel(card, "订单色签", new Rect(0, 0, 2740, 18), WorkshopStoryUI.Green);
-        var ink = WorkshopStoryUI.Ink;
-        patternTitle = Label(card, "当日纹样", "", new Rect(120, 74, 2400, 128), 104);
-        patternDescription = Label(card, "订单要求", "", new Rect(120, 220, 2500, 96), 61);
-        var sampleTitle = Label(card, "样稿标题", "交付样稿", new Rect(120, 365, 1300, 83), 59);
-        patternSample = Place(card, "订单样稿", new Rect(120, 465, 1400, 784))
-            .gameObject.AddComponent<CurtainPatternGraphic>();
-        patternSample.raycastTarget = false;
-        patternSteps = Label(card, "纹样进度", "", new Rect(1680, 430, 946, 660), 58);
-        foreach (TMP_Text line in new[] { patternTitle, patternDescription, sampleTitle, patternSteps })
-        {
-            line.color = ink;
-            line.alignment = TextAlignmentOptions.MidlineLeft;
-        }
-        patternCard.SetActive(false);
-    }
-
-    Button Button(RectTransform parent, string caption, Rect bounds, UnityAction onClick)
-    {
-        var background = Panel(parent, caption, bounds, Green);
-        background.raycastTarget = true;
-        Label(background.rectTransform, "文字", caption, new Rect(0, 0, bounds.width, bounds.height), 68);
-        var button = background.gameObject.AddComponent<Button>();
-        button.targetGraphic = background;
-        var colors = button.colors;
-        colors.highlightedColor = new Color(.88f, .88f, .88f);
-        button.colors = colors;
-        button.onClick.AddListener(onClick);
-        return button;
-    }
-
-    TMP_Text Label(RectTransform parent, string name, string content, Rect bounds, float fontSize)
-    {
-        var label = Place(parent, name, bounds).gameObject.AddComponent<TextMeshProUGUI>();
-        label.font = font;
-        label.fontSize = fontSize;
-        label.text = content;
-        label.alignment = TextAlignmentOptions.Center;
-        label.color = Color.white;
-        label.raycastTarget = false;
-        return label;
-    }
-
-    static Image Panel(RectTransform parent, string name, Rect bounds, Color color)
-    {
-        var panel = Place(parent, name, bounds).gameObject.AddComponent<Image>();
-        panel.color = color;
-        panel.raycastTarget = false;
-        return panel;
-    }
-
-    static RectTransform Place(RectTransform parent, string name, Rect bounds)
-    {
-        var element = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-        element.SetParent(parent, false);
-        element.anchorMin = element.anchorMax = element.pivot = new Vector2(0, 1);
-        element.anchoredPosition = new Vector2(bounds.x, -bounds.y);
-        element.sizeDelta = bounds.size;
-        return element;
     }
 }

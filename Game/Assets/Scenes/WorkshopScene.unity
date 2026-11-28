@@ -981,7 +981,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 0}
+    m_Font: {fileID: 12800000, guid: 6a593f0a801ae4e499f1d36495d2f581, type: 3}
     m_FontSize: 34
     m_FontStyle: 0
     m_BestFit: 0
@@ -10698,7 +10698,7 @@ MonoBehaviour:
   greatWindow: 0.2
   goodWindow: 0.32
   missWindow: 0.48
-  dragDeadline: 1.7
+  fallbackStrokeSeconds: 1.7
   dragCorridor: 66
 --- !u!54 &1557651061
 Rigidbody:
