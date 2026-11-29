@@ -10,8 +10,9 @@ using Object = UnityEngine.Object;
 /// <summary>Installs only the player's visual child; movement, camera and collision stay on Player.</summary>
 public static class PlayerVisualSetup
 {
-    public const string ModelPath = "Assets/Art/Characters/Protagonist/character1.fbx";
+    public const string ModelPath = "Assets/Art/Characters/Protagonist/character_unity_tpose.fbx";
     public const string PrefabPath = "Assets/Art/Characters/Protagonist/ProtagonistVisual.prefab";
+    public const string ControllerPath = "Assets/Art/Characters/Protagonist/Animations/ProtagonistLocomotion.controller";
     const string MaterialPath = "Assets/Art/Characters/Protagonist/ProtagonistFallback.mat";
     const string Evidence = "Logs/BambooHarvest/PlayerVisual";
     public static readonly string[] ScenePaths = { SceneTransitionState.WorkshopScenePath,
@@ -59,14 +60,18 @@ public static class PlayerVisualSetup
         }
         AssetDatabase.SaveAssets();
         CapturePreview(prefab);
-        File.WriteAllText(Evidence + "/setup-result.txt", "Configured player visual in WorkshopScene, HomeScene and WorldScene.\nSource texture missing: shared fallback material. No locomotion clips supplied; source bow actions are not imported.\n");
+        File.WriteAllText(Evidence + "/setup-result.txt", "Configured animated Humanoid in WorkshopScene, HomeScene and WorldScene.\nProtagonistLocomotion assigned; root motion disabled.\n");
         Debug.Log("[PlayerVisual] 三个场景的主角外观已保存，移动、交互和碰撞组件保持不变。");
     }
 
     static GameObject BuildPrefab()
     {
+        AssetDatabase.ImportAsset(ModelPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
         var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
         if (model == null) throw new InvalidOperationException("主角 FBX 尚未导入。");
+        var avatar = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().SingleOrDefault();
+        if (avatar == null || !avatar.isValid || !avatar.isHuman)
+            throw new InvalidOperationException("主角 Humanoid Avatar 无效，请先检查骨骼映射；尚未替换场景外观。");
         Material material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
         if (material == null)
         {
@@ -79,12 +84,14 @@ public static class PlayerVisualSetup
         try
         {
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
-            // Keep the imported bind transforms. No retargeting or automatic weight changes.
+            var locomotion = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(ControllerPath);
+            if (locomotion == null) throw new InvalidOperationException("缺少主角移动动画控制器。");
             foreach (Animator animator in instance.GetComponentsInChildren<Animator>(true))
             {
-                animator.runtimeAnimatorController = null;
+                animator.runtimeAnimatorController = locomotion;
                 animator.applyRootMotion = false;
-                animator.enabled = false;
+                animator.avatar = avatar;
+                animator.enabled = true;
             }
             foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>(true))
             {
@@ -170,7 +177,42 @@ public sealed class ProtagonistModelImporter : AssetPostprocessor
         importer.importLights = false;
         importer.addCollider = false;
         importer.isReadable = false;
-        importer.animationType = ModelImporterAnimationType.Generic;
+        importer.animationType = ModelImporterAnimationType.Human;
+        importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+        importer.optimizeGameObjects = false;
+        // The supplied rig uses UE-style names. Explicit mapping avoids guessing leaf/twist bones.
+        var mapping = new System.Collections.Generic.List<HumanBone>();
+        void Map(string human, string bone) => mapping.Add(new HumanBone
+        {
+            humanName = human, boneName = bone, limit = new HumanLimit { useDefaultValues = true }
+        });
+        Map("Hips", "pelvis");
+        Map("Spine", "spine_01");
+        Map("Chest", "spine_02");
+        Map("UpperChest", "spine_03");
+        Map("Neck", "neck_01");
+        Map("Head", "head");
+        foreach (string side in new[] { "Left", "Right" })
+        {
+            string suffix = side == "Left" ? "_l" : "_r";
+            Map(side + "Shoulder", "clavicle" + suffix);
+            Map(side + "UpperArm", "upperarm" + suffix);
+            Map(side + "LowerArm", "lowerarm" + suffix);
+            Map(side + "Hand", "hand" + suffix);
+            Map(side + "UpperLeg", "thigh" + suffix);
+            Map(side + "LowerLeg", "calf" + suffix);
+            Map(side + "Foot", "foot" + suffix);
+            Map(side + "Toes", "ball" + suffix);
+            string[] fingers = { "Thumb", "Index", "Middle", "Ring", "Little" };
+            string[] bones = { "thumb", "index", "middle", "ring", "pinky" };
+            string[] segments = { "Proximal", "Intermediate", "Distal" };
+            for (int f = 0; f < fingers.Length; f++)
+                for (int joint = 0; joint < segments.Length; joint++)
+                    Map(side + " " + fingers[f] + " " + segments[joint], bones[f] + "_0" + (joint + 1) + suffix);
+        }
+        HumanDescription description = importer.humanDescription;
+        description.human = mapping.ToArray();
+        importer.humanDescription = description;
         importer.materialImportMode = ModelImporterMaterialImportMode.None;
     }
 }
