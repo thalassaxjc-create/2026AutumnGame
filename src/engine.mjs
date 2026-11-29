@@ -94,30 +94,74 @@ function shuffle(items, seed) {
   return result;
 }
 
+const emotionCopy = {
+  '慌张': ['对方就是想把你吓慌，好让你来不及细想', '你越慌，越容易跟着对方的节奏走'],
+  '害怕': ['对方就是在吓你，好让你顾不上分辨真假', '一害怕，人就容易只想着赶快把事情解决'],
+  '不敢拒绝': ['对方摆出一副不容商量的样子，就是想让你不敢说“不”', '对方越像在发号施令，你越要给自己一点时间'],
+  '相信对方': ['对方借着你的信任催你行动，就是不想让你再确认', '越是熟悉的人设，越容易让人放下戒心'],
+  '怕自己落下': ['对方故意营造“大家都做了”的感觉，催你跟着行动', '看到别人都在做，你可能会怕自己落下'],
+  '觉得捡了便宜': ['对方先让你觉得占到了便宜，再催你赶快行动', '一看到便宜，人就容易忽略那些不对劲的地方'],
+  '想赚一笔': ['对方拿赚钱的机会吊着你，不想让你停下来细看', '越想抓住赚钱的机会，越容易忽略眼前的坑'],
+  '不好意思扫兴': ['对方拿群里的气氛推着你走，让你不好意思拒绝', '怕扫大家的兴，也可能让你忽略心里的疑问'],
+  '想赶紧赚点钱': ['对方抓住你想赚钱的心情，故意把事情说得又快又简单', '越想赶紧赚到钱，越要先看看是不是让你倒贴'],
+  '担心耽误行程': ['对方拿行程吓你，就是想让你赶紧照做', '一担心赶不上行程，就容易忘了先去原平台看看'],
+  '担心以后用不了': ['对方用“马上停用”吓你，逼你从陌生入口操作', '一听说以后用不了，人很容易急着点开链接'],
+  '不甘心前面的钱白花': ['对方知道你不甘心前面的钱白花，才会一笔接一笔地催', '已经花出去的钱，最容易让人舍不得停手'],
+  '缺钱着急': ['对方抓住你急着用钱的心情，催你先交费', '越急着拿到钱，越要当心“先交钱才能放款”'],
+  '想赚快钱': ['对方拿高回报勾着你，就是不想让你冷静下来', '越想赚快钱，越容易被漂亮的收益图带着走'],
+  '担心身体': ['对方拿健康问题吓你，再催你当场付款', '一担心身体，人就容易把夸张的承诺当成救命稻草'],
+  '想给养老多一份保障': ['对方抓住你对养老的担心，把高回报和床位绑在一起', '越想给以后多一份保障，越要先看清钱交给了谁'],
+  '觉得对方很熟悉': ['对方就是在利用这种熟悉感，让你来不及重新确认', '声音和画面越熟悉，越容易让人忘了再打一次电话'],
+  '不敢反驳': ['对方故意摆出很权威的样子，让你不敢反驳', '越是不让你质疑的人，越值得先挂断再确认'],
+  '想赶紧解决': ['对方知道你想赶紧解决问题，才会催你安装陌生软件', '越想省事，越容易把手机权限交给陌生人'],
+};
+
+function emotionLine(emotion, variant = 0) {
+  const lines = emotionCopy[emotion] ?? [`对方就是在利用你当时的${emotion}`, `越是${emotion}，越要先停一下`];
+  return lines[variant % lines.length];
+}
+
+function emotionThought(emotion) {
+  const thoughts = {
+    '慌张': '你被说得有点慌', '害怕': '你听得有点害怕', '不敢拒绝': '你有点不敢拒绝',
+    '相信对方': '你觉得对方应该可信', '怕自己落下': '你怕只有自己没跟上', '觉得捡了便宜': '你觉得这机会挺划算',
+    '想赚一笔': '你有点心动，想抓住这次机会', '不好意思扫兴': '你不太好意思给大家泼冷水',
+    '想赶紧赚点钱': '你正想赶紧赚点钱', '担心耽误行程': '你担心行程真被耽误', '担心以后用不了': '你怕以后真的用不了',
+    '不甘心前面的钱白花': '你不甘心前面的钱就这么白花', '缺钱着急': '你正缺钱，心里很着急',
+    '想赚快钱': '你看着高回报有点心动', '担心身体': '你开始担心自己的身体',
+    '想给养老多一份保障': '你想给以后多添一份保障', '觉得对方很熟悉': '你觉得声音和画面都很熟悉',
+    '不敢反驳': '你被对方说得不太敢反驳', '想赶紧解决': '你只想赶快把问题解决',
+  };
+  return thoughts[emotion] ?? `你一时有些${emotion}`;
+}
+
 function decision(card, slot, seed, variant) {
   const topic = slot % 6;
   const opener = [
-    ['你接到这条消息。第一步该怎么做？', '此刻你会先按下哪个决定？', '在回应之前，最稳妥的是哪一步？'],
-    ['下面哪条最值得警惕？', '其中哪条能成为你暂停的理由？', '你会把哪一句圈作关键红旗？'],
-    ['你已经停下来了。接下来怎么核实？', '核实身份时，哪个入口由你自己掌握？', '下一步该往哪里求证？'],
-    ['对方强调事情很急。你如何给自己留一点判断时间？', '当紧迫感上来，你会如何处理？', '遇到连续催促，什么做法能保护你？'],
-    ['假如已经照做了一部分，接下来怎么减少损失？', '发现情况不对之后，优先处理什么？', '出现了异常，你准备如何收尾？'],
-    ['复盘这一局，哪条提醒最能帮助同伴？', '你会把哪条反诈提醒带走？', '分享给亲友时，哪条行动最有用？'],
+    ['突然遇到这种情况，你会先做什么？', '换成是你，这时候会怎么选？', '先别急着回应，你觉得该做什么？'],
+    ['哪一点让你觉得不太对劲？', '看到哪一条，你会马上停下来？', '这里面藏着一个破绽，你看出来了吗？'],
+    ['你已经停手了，接下来去哪儿确认？', '要确认对方是谁，怎么做更靠谱？', '不信消息里的说法，那该去问谁？'],
+    ['对方一直催，你会怎么办？', '越催越慌的时候，怎么让自己慢下来？', '对方不让你多想，你还会继续吗？'],
+    ['已经照做了一点，现在怎么补救？', '发现被骗了，眼下最该做什么？', '事情不对劲，接下来怎么办？'],
+    ['如果要提醒家人，你最想说哪一句？', '玩完这一局，你最想记住什么？', '朋友遇到同样的事，你会怎么劝他？'],
   ];
   const solutions = [
-    [card.steps[0], '先回应对方，稍后再查', '看对方资料是否像真的，再决定'],
-    [card.flags[1], '界面有时间和消息提示', '对方说话有礼貌'],
-    [card.steps[1], '使用刚刚收到的陌生入口求证', '用同一条消息里提供的联系方式回问'],
-    ['给自己留出核实时间，暂停正在做的操作', '尽快答复，避免让对方再催', '让群里的其他人先判断，自己继续等待'],
-    [card.steps[2], '清掉聊天记录，当作没有发生', '继续听对方解释，等事情自己处理完'],
-    [`遇到「${card.flags[0]}」先停下来独立核验`, '头像熟悉，身份就可以相信', '只要金额不大，就值得试试'],
+    [card.steps[0], '先按对方说的做，晚点再查', '看头像和资料挺像真的，应该没事'],
+    [card.flags[1], '消息上写着具体时间', '对方说话很客气'],
+    [card.steps[1], '直接点消息里发来的入口', '还是打消息里留下的电话问'],
+    ['先停一下，给自己一点时间想清楚', '赶紧回复，免得对方一直催', '先看看群里别人怎么说，自己继续等'],
+    [card.steps[2], '把聊天删掉，就当没发生过', '继续听对方解释，看看他还会说什么'],
+    [`碰到「${card.flags[0]}」，先停手，再自己确认`, '头像看着眼熟，应该可以相信', '钱不多，试一下也没关系'],
   ];
   const choice = solutions[topic].map((label, index) => ({ id: ['safe', 'risk', 'unsure'][index], label }));
   return {
     kind: 'choice', question: opener[topic][variant % 3], choices: shuffle(choice, seed), expected: ['safe'],
-    explanation: topic === 1 ? `「${card.flags[1]}」改变了你原本的安全边界。礼貌和界面细节无法证实身份。`
-      : topic === 3 ? `这条消息利用了「${card.emotion}」。暂停能给你时间，从自己掌握的入口核对。`
-      : [card.steps[0], card.steps[1], card.steps[2]][topic === 2 ? 1 : topic === 4 ? 2 : 0] + '。' + card.exhibit,
+    explanation: topic === 1 ? `真正需要留心的是「${card.flags[1]}」。头像、页面做得再像，对方说话再客气，也不能证明他是真的。`
+      : topic === 3 ? `${emotionLine(card.emotion, variant)}。先停一下，换个你熟悉的方式确认，心里就有底了。`
+      : topic === 0 ? `${card.steps[0]}。先把节奏慢下来，别急着回应。${card.exhibit}`
+      : topic === 2 ? `${card.steps[1]}。宁可多花一分钟，也别只用对方给你的联系方式。`
+      : topic === 4 ? `${card.steps[2]}。已经做过一点也别慌，尽快找人帮忙，还有机会把损失拦住。`
+      : `记住一句就够了：${card.steps[0]}。拿不准的时候，找个信得过的人一起看看。`,
     takeaway: topic >= 4 ? card.steps[2] : card.steps[topic === 2 ? 1 : 0],
   };
 }
@@ -125,16 +169,16 @@ function decision(card, slot, seed, variant) {
 function clueStage(card, slot, seed, variant) {
   const pair = [slot % 3, (slot + 1 + variant % 2) % 3];
   const markers = [
-    { id: 'red-a', label: card.flags[pair[0]], note: '这条要求会把你推向一个无法独立核验的操作。' },
-    { id: 'red-b', label: card.flags[pair[1]], note: '越权、催促和跳出可信渠道都值得暂停核对。' },
-    { id: 'plain-a', label: '通知显示了发送时间', note: '普通时间戳本身无法判断请求真假。' },
-    { id: 'plain-b', label: '页面用了熟悉的头像和颜色', note: '外观可以模仿，不能独自作为判断证据。' },
-    { id: 'plain-c', label: '消息开头有一条礼貌的招呼', note: '语气友好本身不会带来安全保障。' },
+    { id: 'red-a', label: card.flags[pair[0]], note: '这一步一旦照做，钱或账号就可能出问题。' },
+    { id: 'red-b', label: card.flags[pair[1]], note: '一直催你、让你换地方操作，都很可疑。' },
+    { id: 'plain-a', label: '消息上写着发送时间', note: '有时间不代表消息是真的。' },
+    { id: 'plain-b', label: '头像和页面看起来很熟悉', note: '这些都能照着做，不能只看外表。' },
+    { id: 'plain-c', label: '对方一上来很有礼貌', note: '说话客气，不等于身份可靠。' },
   ];
   return {
-    kind: 'clues', question: ['圈出两处值得立刻暂停的破绽', '挑两条真正能说明有风险的证据', '哪些线索会让你停下来核实？'][(slot + variant) % 3],
+    kind: 'clues', question: ['找出两个最不对劲的地方', '哪两条一出现，你就该停手了？', '这里有两个坑，你能找出来吗？'][(slot + variant) % 3],
     choices: shuffle(markers, seed), expected: ['red-a', 'red-b'],
-    explanation: `「${card.flags[pair[0]]}」和「${card.flags[pair[1]]}」都在改变原有的安全流程。留意具体要求，熟悉的外观并不能证实身份。`,
+    explanation: `问题就出在「${card.flags[pair[0]]}」和「${card.flags[pair[1]]}」。别只看头像和页面像不像，关键要看对方到底让你做什么。`,
     takeaway: card.steps[0],
   };
 }
@@ -143,10 +187,10 @@ function roundContext(card, index) {
   return [
     card.hook,
     card.exhibit,
-    '你已经暂停操作。现在你可以离开这条消息，自己找可信渠道求证。',
-    `你还在核对，对方又催了一次。你感到「${card.emotion}」，还没做决定。`,
-    '假设你已经回应了对方，甚至做了一部分操作。你现在有机会停下并求助。',
-    `事后，有人也收到了类似的${card.channel}，来问你该留意什么。`,
+    '你先停了下来。现在别再跟着这条消息走，换个自己熟悉的方式确认一下。',
+    `你还在确认，对方又催了一遍。${emotionThought(card.emotion)}，一时拿不定主意。`,
+    '你已经照着做了一点，但现在觉得不对。还来得及停下，赶紧找人帮忙。',
+    `后来，朋友也收到了差不多的${card.channel}，跑来问你该怎么办。`,
   ][index];
 }
 
@@ -154,9 +198,9 @@ function evidenceStage(card, seed) {
   const choice = card.steps.map((label, index) => ({ id: String(index), label }));
   const order = shuffle(choice, seed);
   return {
-    kind: 'order', question: '按先后顺序拼出正确的应对流程',
+    kind: 'order', question: '这三件事，先做什么、后做什么？',
     choices: order.map(item => item.id).join('') === '012' ? [order[1], order[0], order[2]] : order,
-    expected: ['0', '1', '2'], explanation: '先停下危险操作，再从独立渠道核实，最后保存记录和寻求帮助。疑似已经发生损失时，尽快联系平台、银行和警方。',
+    expected: ['0', '1', '2'], explanation: '先停手，别让损失继续；然后自己找官方客服或熟人确认；最后把聊天和转账记录留好，尽快找平台、银行或警方帮忙。',
     takeaway: card.steps[0],
   };
 }
@@ -177,13 +221,13 @@ export function buildGame(input) {
     if (template.id === 'ai' && index === 1) interaction = clueStage(card, index, seed, variant);
     return {
       ...interaction, id: `r${index + 1}`, caseId: card.id, caseName: card.name, channel: card.channel,
-      title: ['收到请求', '拆开细节', '独立核实', '应对催促', '及时补救', '分享提醒'][index],
+      title: ['遇到这件事', '哪里不对劲', '自己确认一下', '对方又在催', '赶紧补救', '提醒身边人'][index],
       context: config.edits[index] || (template.id === 'blind' ? card.hook : roundContext(card, index)),
       alert: card.flags[index % 3], timeLimit: template.id === 'quiz' ? (config.duration === 3 ? 14 : 20) : 0,
       witnesses: [
         { name: '当事人', text: card.hook },
-        { name: '现场记录', text: card.exhibit },
-        { name: '求证线索', text: `可以从自己掌握的入口查证：${card.steps[1]}。` },
+        { name: '当时的情况', text: card.exhibit },
+        { name: '怎么确认', text: `别用对方给的联系方式。你可以这样做：${card.steps[1]}。` },
       ],
     };
   });
@@ -212,7 +256,7 @@ export function reportFor(results) {
   const score = count ? Math.round(results.reduce((sum, result) => sum + result.points, 0) / count) : 0;
   return {
     count, correct, score,
-    rank: score === 100 ? '机警观察员' : score >= 65 ? '冷静核实员' : '继续练习的侦查员',
+    rank: score === 100 ? '这波很稳' : score >= 65 ? '已经很警觉了' : '再练一局就会了',
     missing: results.flatMap((result, index) => result.correct ? [] : [index]),
   };
 }
@@ -222,18 +266,18 @@ export function teachingPack(game) {
   const audience = game.config.audience;
   return {
     name: game.name,
-    lesson: `面向${audience}的 ${game.config.duration} 分钟互动练习`,
-    opening: `先读这个情境：${card.hook} 请大家先想十秒，自己会停在哪一步？`,
+    lesson: `给${audience}准备的 ${game.config.duration} 分钟小游戏`,
+    opening: `先看看发生了什么：${card.hook} 别急着回答，想一想，哪一步开始让你觉得不对劲？`,
     flow: [
-      '播放情境，给参与者留出几秒安静观察。',
-      '每次作答先问理由，再公布解析。投屏时可以用举手投票。',
-      `最后请每人记住一条能立刻做的动作：${card.steps[0]}。`,
+      '先把情况读一遍，给大家几秒钟自己想想。',
+      '选完先听听大家为什么这么选，再看答案。投屏时可以直接举手表决。',
+      `结束前记住这一件事就够了：${card.steps[0]}。`,
     ],
     topics: [
-      `如果消息让你感到「${card.emotion}」，你会怎么给自己争取核实时间？`,
-      `在这个情境里，为什么「${card.flags[0]}」值得警惕？`,
-      '如果身边的人已经点击、授权或付款，怎样能帮他保留记录、及时求助？',
+      `${emotionThought(card.emotion)}时，怎样才能让自己慢下来？`,
+      `为什么看到「${card.flags[0]}」，就该多留个心眼？`,
+      '如果朋友已经点了链接、把手机权限给了对方，或者转了钱，你会怎么帮他？',
     ],
-    copy: `今天我们一起练习了「${card.name}」。这里有一条可以记下来的应对方法：${card.steps[0]}，然后${card.steps[1]}。遇到催促先停一下，和信任的人一起核对。`,
+    copy: `今天一起玩了「${card.name}」。记住：${card.steps[0]}，再${card.steps[1]}。对方越催，越别急，找个信得过的人一起看看。`,
   };
 }

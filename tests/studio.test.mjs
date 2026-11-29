@@ -43,6 +43,22 @@ test('每张案卡、每种模板、每档时长都能生成可解、可讲且�
   assert.deepEqual([...interactions].sort(), ['choice', 'clues', 'order']);
 });
 
+test('生成的小游戏使用自然口语，不带生硬的模板腔', () => {
+  const stiffPhrases = [
+    '安全边界', '关键红旗', '独立核验', '处置流程', '值得警惕', '仿真证据板',
+    '感到觉得', '心里有点觉得', '别嫌麻烦', '突然收到这条消息', '学校学校',
+    '提出异常且紧急', '从游戏自己的充值入口', '发行主体',
+  ];
+  for (const card of CASES) for (const template of TEMPLATES) {
+    const game = buildGame({ ...EXAMPLE_CONFIG, caseId: card.id, templateId: template.id, duration: 10 });
+    const playerCopy = JSON.stringify({
+      action: game.template.action, detail: game.template.detail, card: game.case,
+      rounds: game.rounds, teachingPack: teachingPack(game),
+    });
+    for (const phrase of stiffPhrases) assert.ok(!playerCopy.includes(phrase), `${card.id}/${template.id} 不应出现「${phrase}」`);
+  }
+});
+
 test('分段重生成只改选定关卡，发布配置排除原文和隐私数据', () => {
   const initial = buildGame(EXAMPLE_CONFIG);
   const edited = buildGame({ ...EXAMPLE_CONFIG, variants: { 1: 1 }, privateSource: '这段原文永远不会发布' });

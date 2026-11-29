@@ -7,10 +7,9 @@ import { buildGame, recommendedTemplates } from './engine.mjs';
 import { api, Button, Chip, Empty, Icon, Modal, PageHeader, prettyDate, SectionHeading, toRoute } from './ui.jsx';
 
 export function CaseArt({ card }) {
-  const category = CATEGORY_BY_ID[card.category];
   return card.art !== null
     ? <div className={`case-art case-panel case-panel-${card.art}`} role="img" aria-label={`${card.name}插画`} />
-    : <div className={`case-art category-art tone-${category.color}`}><span><Icon name={category.icon} size={45} /></span></div>;
+    : <div className="case-art case-photo" role="img" aria-label={`${card.name}插画`} style={{ backgroundImage: `url(/art/cases/${card.id}.webp)` }} />;
 }
 
 function CaseCard({ card, choose }) {
@@ -148,11 +147,16 @@ export function Library({ notify }) {
   </div>;
 }
 
+function TemplateArt({ template }) {
+  return <div className="template-art" role="img" aria-label={`${template.name}插画`} style={{ backgroundImage: `url(/art/templates/${template.id}.webp)` }} />;
+}
+
 function TemplateCard({ template }) {
   const demos = { chat: 'game-recharge', clues: 'refund', quiz: 'game-skin', branch: 'campus-loan',
     call: 'police', blind: 'package', evidence: 'invest', roles: 'family-emergency', ai: 'ai-face', transfer: 'boss' };
   return <article className="template-card">
-    <div className={`template-art tone-${template.color}`}><Icon name={template.icon} size={46} /><span>{template.action}</span></div>
+    <TemplateArt template={template} />
+    <div className={`template-action tone-${template.color}`}><Icon name={template.icon} size={15} /><span>{template.action}</span></div>
     <div className="template-card-body"><h3>{template.name}</h3><p>{template.detail}</p>
       <div className="button-row">
         <Button variant="outline" href={toRoute('play', { case: demos[template.id], template: template.id })} icon="play">试玩</Button>

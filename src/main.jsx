@@ -34,7 +34,7 @@ function Header({ route }) {
   return <header className="site-header">
     <div className="container header-inner">
       <a href="#/" className="brand" aria-label="反诈游戏工坊首页">
-        <span className="brand-icon"><Icon name="shield" size={23} /></span><strong>{SITE_NAME}</strong>
+        <span className="brand-icon"><img src="/logo.png" alt="" /></span><strong>{SITE_NAME}</strong>
       </a>
       <button className="icon-button nav-toggle" aria-label={open ? '关闭导航' : '打开导航'} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={open ? 'close' : 'menu'} size={24} /></button>
@@ -49,7 +49,7 @@ function Header({ route }) {
 
 function Footer() {
   return <footer className="site-footer"><div className="container footer-inner">
-    <a className="brand" href="#/"><span className="brand-icon"><Icon name="shield" size={20} /></span><strong>{SITE_NAME}</strong></a>
+    <a className="brand" href="#/"><span className="brand-icon"><img src="/logo.png" alt="" /></span><strong>{SITE_NAME}</strong></a>
     <div className="footer-links"><a href="#/guide">讲解卡示例</a><a href="#/admin">内容审核与数据</a><a href="#/library">公开来源</a></div>
   </div></footer>;
 }
