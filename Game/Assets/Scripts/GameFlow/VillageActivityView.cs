@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
@@ -31,20 +31,26 @@ internal sealed class VillageActivityView
         WorkshopStoryUI.EnsureEventSystem(Root.transform);
         var dim = WorkshopStoryUI.Panel(Root.transform, "遮罩", new Rect(0, 0, 1, 1),
             new Color32(26, 19, 13, 166), true);
-        var card = WorkshopStoryUI.Panel(dim.transform, "告示与交易", new Rect(.22f, .13f, .56f, .74f),
-            WorkshopStoryUI.Paper).transform;
-        WorkshopStoryUI.Panel(card, "木色横边", new Rect(0, .98f, 1, .02f), WorkshopStoryUI.Wood);
-        title = WorkshopStoryUI.Label(card, "标题", "", new Rect(.06f, .84f, .88f, .11f),
-            48, WorkshopStoryUI.Ink, TextAnchor.MiddleLeft, true);
-        body = WorkshopStoryUI.Label(card, "说明", "", new Rect(.06f, .54f, .88f, .28f),
-            31, WorkshopStoryUI.Ink, TextAnchor.UpperLeft);
+        var card = WorkshopStoryUI.Panel(dim.transform, "告示与交易", new Rect(.702f, .12f, .263f, .88f),
+            new Color32(45,40,36,225)).transform;
+        var portrait=WorkshopHudV2.Art(card,"头像背景",new Rect(.055f,.60f,.89f,.37f));
+        string speaker=parent.GetComponent<NpcCharacter>()?.DisplayName;
+        string portraitName=speaker switch{"小皮"=>"小皮头像","七坨"=>"七坨头像","村口大爷"=>"大爷头像","舅舅"=>"舅舅头像",_=>null};
+        portrait.texture=portraitName==null?null:Resources.Load<Texture2D>("Hud2/"+portraitName);
+        portrait.color=portrait.texture!=null?Color.white:new Color(.72f,.88f,.95f);
+        title = WorkshopStoryUI.Label(card, "标题", "", new Rect(.055f, .53f, .89f, .06f),
+            28, WorkshopStoryUI.Paper, TextAnchor.MiddleLeft, true);
+        body = WorkshopStoryUI.Label(card, "说明", "", new Rect(.055f, .32f, .89f, .20f),
+            24, WorkshopStoryUI.Paper, TextAnchor.UpperLeft);
 
         for (int i = 0; i < options.Length; i++)
         {
             options[i] = WorkshopStoryUI.Button(card, "选项", "",
-                new Rect(.06f + (i % 2) * .45f, .435f - (i / 2) * .098f, .43f, .081f),
-                WorkshopStoryUI.Wood, 29, NoAction);
+                new Rect(.06f + (i % 2) * .45f, .26f - (i / 2) * .05f, .43f, .046f),
+                Color.clear, 22, NoAction);
             optionLabels[i] = options[i].GetComponentInChildren<Text>();
+            optionLabels[i].color=Color.white;options[i].targetGraphic=optionLabels[i];
+            var colors=options[i].colors;colors.normalColor=colors.selectedColor=Color.white;colors.highlightedColor=colors.pressedColor=new Color32(247,85,35,255);options[i].colors=colors;
         }
         WorkshopStoryUI.Button(card, "离开", "离开  Esc", new Rect(.06f, .035f, .27f, .078f),
             WorkshopStoryUI.Wood, 26, close);

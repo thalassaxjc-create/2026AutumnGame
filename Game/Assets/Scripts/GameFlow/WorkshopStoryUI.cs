@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -110,15 +110,15 @@ internal static class WorkshopStoryUI
         text.Append(CumulativeFundsText(record));
         if (record.Day == WorkshopOrder.LastStoryDay)
             text.Append($"\n三日名次    主角 第{record.RankOf(record.PlayerTotal)}    " +
-                $"小皮 第{record.RankOf(record.XiaoPiTotal)}    小白 第{record.RankOf(record.XiaoBaiTotal)}");
+                $"小皮 第{record.RankOf(record.XiaoPiTotal)}    七坨 第{record.RankOf(record.XiaoBaiTotal)}");
         return text.ToString();
     }
 
     internal static string DailyIncomeText(WorkshopOrder.DaySettlement record, string title) =>
-        $"{title}    主角 {record.PlayerIncome:+0;-0;0}    小皮 {record.XiaoPiIncome:+0;-0;0}    小白 {record.XiaoBaiIncome:+0;-0;0}";
+        $"{title}    主角 {record.PlayerIncome:+0;-0;0}    小皮 {record.XiaoPiIncome:+0;-0;0}    七坨 {record.XiaoBaiIncome:+0;-0;0}";
 
     internal static string CumulativeFundsText(WorkshopOrder.DaySettlement record) =>
-        $"累计资金    主角 ¥{record.PlayerTotal}    小皮 ¥{record.XiaoPiTotal}    小白 ¥{record.XiaoBaiTotal}";
+        $"累计资金    主角 ¥{record.PlayerTotal}    小皮 ¥{record.XiaoPiTotal}    七坨 ¥{record.XiaoBaiTotal}";
 
     internal static string SabotageText =>
         $"舅舅验出小皮的帘子发白，扣款 {WorkshopOrder.SabotagePenalty} 元。";

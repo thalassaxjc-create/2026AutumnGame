@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -13,6 +13,9 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
 
     GameObject dialogueRoot;
     Text messageLabel;
+    DialoguePanelV2 presentation;
+    CursorLockMode oldCursorLock;
+    bool oldCursorVisible;
     Action closedCallback;
     InputAction interactAction;
     string[] storyMessages = Array.Empty<string>();
@@ -100,6 +103,9 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         if (isOpen)
             return false;
         EnsureView();
+        oldCursorLock=Cursor.lockState;oldCursorVisible=Cursor.visible;
+        Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+        presentation.ResetSpeaker(source.gameObject.name);
         var order = WorkshopOrder.Current;
         bool casual = casualMessages.Length > 0 && order?.CanExplore == true && order.CurrentPhase != storyPhase;
         activeMessages = casual ? casualMessages : storyMessages.Length > 0 ? storyMessages : new[] { placeholderMessage };
@@ -145,18 +151,9 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
     {
         if (messageLabel == null)
             return;
-        if (!awaitingChoice)
-        {
-            string message = activeMessages.Length == 0 ? placeholderMessage :
-                activeMessages[Mathf.Clamp(messageIndex, 0, activeMessages.Length - 1)];
-            messageLabel.text = message + "\n\n<size=22>" + closeHint + "</size>";
-            return;
-        }
-
-        string options = "请选择：\n";
-        for (int i = 0; i < storyChoices.Length; i++)
-            options += (i == selectedChoice ? "▶ " : "   ") + $"[{i + 1}] {storyChoices[i]}\n";
-        messageLabel.text = options + "\n<size=22>W/S 或方向键选择，E / Enter 确认</size>";
+        presentation.Display(activeMessages.Length == 0 ? new[] { placeholderMessage } : activeMessages,
+            messageIndex, awaitingChoice, storyChoices, selectedChoice, closeHint,
+            index => { selectedChoice=index; ConfirmChoice(); });
     }
 
     public void CloseDialogue() => CloseDialogue(true);
@@ -166,6 +163,7 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         if (!isOpen)
             return;
         isOpen = false;
+        Cursor.lockState=oldCursorLock;Cursor.visible=oldCursorVisible;
         waitingForOpeningPressRelease = false;
         awaitingChoice = false;
         if (dialogueRoot != null)
@@ -234,6 +232,8 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         messageLabel.raycastTarget = false;
         messageLabel.supportRichText = true;
         InteractionPromptUI.EnsureChineseFont(messageLabel);
+        presentation=dialogueRoot.AddComponent<DialoguePanelV2>();
+        presentation.Build(panel, messageLabel);
         dialogueRoot.SetActive(false);
     }
 

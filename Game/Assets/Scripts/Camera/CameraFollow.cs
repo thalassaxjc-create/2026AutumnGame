@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 固定斜俯视跟随。镜头锁死不转、不晃，角色大致在画面中下，世界跟着平移。
@@ -33,6 +33,9 @@ public class CameraFollow : MonoBehaviour
     float orthographicSize = 13f;
 
     bool warnedMissingTarget;
+    Transform dialogueFocus;
+    bool returning;
+    public void SetDialogueFocus(Transform focus){dialogueFocus=focus;returning=true;}
 
     public Transform Target => target;
 
@@ -73,7 +76,11 @@ public class CameraFollow : MonoBehaviour
             return;
         }
 
-        transform.SetPositionAndRotation(LockedPosition(target.position), LockedRotation(target.position));
+        Vector3 focus=dialogueFocus!=null?dialogueFocus.position:target.position;
+        Vector3 desired=LockedPosition(focus);Quaternion rotation=LockedRotation(focus);
+        if(dialogueFocus!=null){float distance=Vector3.Distance(desired,focus);desired+=rotation*Vector3.right*distance*Mathf.Tan(fieldOfView*.5f*Mathf.Deg2Rad)*GetComponent<Camera>().aspect*.25f;desired-=rotation*Vector3.up*distance*.15f;}
+        if(dialogueFocus!=null||returning){float blend=1-Mathf.Exp(-8*Time.unscaledDeltaTime);transform.SetPositionAndRotation(Vector3.Lerp(transform.position,desired,blend),Quaternion.Slerp(transform.rotation,rotation,blend));if(dialogueFocus==null&&Vector3.Distance(transform.position,desired)<.005f)returning=false;}
+        else transform.SetPositionAndRotation(desired,rotation);
     }
 
     public void SnapToTarget()

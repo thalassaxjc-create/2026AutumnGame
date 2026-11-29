@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -19,6 +19,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     PlayerController lockedPlayer;
     bool lockedPlayerWasEnabled;
     bool dialogueOpen;
+    CameraFollow dialogueCamera;
     WorkshopOrder.Phase? storyPhase;
     bool allowDuringProduction;
     Transform markerPivot;
@@ -39,6 +40,9 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         }
     }
 
+    public static bool AnyDialogueOpen { get; private set; }
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetDialogueState()=>AnyDialogueOpen=false;
     public bool IsDialogueOpen => dialogueOpen;
     public bool PlayerIsInRange => nearbyPlayer != null;
     public string PromptText => promptText;
@@ -93,7 +97,9 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             return false;
         }
 
-        dialogueOpen = true;
+        dialogueOpen = true;AnyDialogueOpen=true;
+        dialogueCamera=Camera.main!=null?Camera.main.GetComponent<CameraFollow>():null;
+        if(dialogueCamera!=null)dialogueCamera.SetDialogueFocus(transform);
         lockedPlayer = nearbyPlayer;
         lockedPlayerWasEnabled = lockedPlayer.enabled;
         if (lockedPlayerWasEnabled)
@@ -123,7 +129,9 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         if (!dialogueOpen)
             return;
 
-        dialogueOpen = false;
+        dialogueOpen = false;AnyDialogueOpen=false;
+        if(dialogueCamera!=null)dialogueCamera.SetDialogueFocus(null);
+        dialogueCamera=null;
         if (lockedPlayer != null && lockedPlayerWasEnabled)
             lockedPlayer.enabled = true;
 
@@ -218,7 +226,9 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
 
         if (dialogueOpen)
         {
-            dialogueOpen = false;
+            dialogueOpen = false;AnyDialogueOpen=false;
+        if(dialogueCamera!=null)dialogueCamera.SetDialogueFocus(null);
+        dialogueCamera=null;
             if (lockedPlayer != null && lockedPlayerWasEnabled)
                 lockedPlayer.enabled = true;
         }

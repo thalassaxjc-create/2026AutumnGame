@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,6 +15,7 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
     readonly Button[] speedButtons = new Button[Speeds.Length];
     WorkshopOrder order;
     GameObject clockBar;
+    public bool ClockExpanded { get; set; }
     Button endDay;
     Text endDayLabel;
     WorkshopOrder.ClockSpeed renderedSpeed = (WorkshopOrder.ClockSpeed)(-1);
@@ -32,8 +33,9 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
         order = story;
         var bar = WorkshopStoryUI.Panel(transform, "时间倍率", new Rect(1, 0, 0, 0),
             new Color32(45, 35, 27, 232));
-        bar.rectTransform.pivot = new Vector2(1, 0);
-        bar.rectTransform.anchoredPosition = new Vector2(-30, 26);
+        bar.rectTransform.anchorMin = bar.rectTransform.anchorMax = new Vector2(0,1);
+        bar.rectTransform.pivot = new Vector2(0,1);
+        bar.rectTransform.anchoredPosition = new Vector2(235, -90);
         bar.rectTransform.sizeDelta = new Vector2(405, 52);
         clockBar = bar.gameObject;
         WorkshopStoryUI.Label(bar.transform, "标题", "时间", new Rect(.015f, .09f, .16f, .82f),
@@ -53,21 +55,22 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
         endDayRect.anchoredPosition = new Vector2(32, -333);
         endDayRect.sizeDelta = new Vector2(176, 44);
         endDayLabel = endDay.GetComponentInChildren<Text>();
+        clockBar.SetActive(false);endDay.gameObject.SetActive(false);
     }
 
     public void Refresh(bool worldVisible, bool inventoryExpanded)
     {
-        bool showClock = worldVisible && order.CurrentPhase != WorkshopOrder.Phase.Complete;
+        bool showClock = ClockExpanded && worldVisible && order.CurrentPhase != WorkshopOrder.Phase.Complete;
         if (clockBar.activeSelf != showClock)
             clockBar.SetActive(showClock);
         if (showClock)
             DrawSpeed();
-        bool showEndDay = worldVisible && order.CanExplore;
+        bool showEndDay = ClockExpanded && worldVisible && order.CanExplore;
         if (endDay.gameObject.activeSelf != showEndDay)
             endDay.gameObject.SetActive(showEndDay);
         if (showEndDay)
         {
-            ((RectTransform)endDay.transform).anchoredPosition = new Vector2(32, inventoryExpanded ? -338 : -129);
+            ((RectTransform)endDay.transform).anchoredPosition = new Vector2(660, -90);
             endDayLabel.text = order.Days < WorkshopOrder.LastStoryDay ? "进入下一天" : "结算比赛";
             endDay.interactable = !VillageSpottedGrove.IsSneaking;
         }

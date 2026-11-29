@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,7 +8,8 @@ public static class BambooCraftSession
     public static BambooCraftProgress Current { get; private set; } = new BambooCraftProgress();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetSession() => Current = new BambooCraftProgress();
+    static void ResetSession() => ResetForNewGame();
+    public static void ResetForNewGame() => Current = new BambooCraftProgress();
 }
 
 /// <summary>用工作面归一化坐标判定划线、覆盖、速度和竹节碰撞，不依赖屏幕分辨率。</summary>
