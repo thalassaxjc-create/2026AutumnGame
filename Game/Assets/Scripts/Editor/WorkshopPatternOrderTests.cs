@@ -277,6 +277,103 @@ public sealed class WorkshopPatternOrderTests
     }
 
     [Test]
+    public void DayFourOnlyAcceptsTheTwoReturnedCurtainsEvenWithMatchingStock()
+    {
+        AdvanceToDay(2);
+        ReadNewOrder();
+        WorkshopOrderTests.CompleteBaseCurtain(order);
+        WeaveAndSelect(CurtainPatternKind.TiedFlower);
+        Assert.That(order.TryConfirmPattern(), Is.True);
+        WorkshopOrderTests.CompleteBaseCurtain(order);
+        BindEdges(order.OpenTrimDraft(CurtainEdgeStyle.VermilionJade));
+        Assert.That(order.TryConfirmVermilionTrim(), Is.True);
+        WorkshopOrderTests.CompleteBaseCurtain(order);
+
+        AdvanceToDay(4);
+        order.CloseIntroduction(WorkshopOrder.Phase.Home);
+        order.OpenComputer();
+        order.ReadOrder();
+        order.CloseComputer();
+        Assert.That(order.NeedsThreadRepair, Is.True);
+        Assert.That(order.AvailableOrderCurtains, Is.Zero);
+        Assert.That(order.Submit(), Is.False);
+        Assert.That(order.TryFinishWarpRepair(), Is.False);
+
+        Assert.That(order.TryFinishThreadRepair(), Is.True);
+        Assert.That(order.TrySelectPattern(CurtainPatternKind.Turtle), Is.False);
+        WeaveAndSelect(CurtainPatternKind.TiedFlower);
+        Assert.That(order.TryConfirmPattern(), Is.True);
+        Assert.That(order.GetStatus(WorkshopOrder.Stage.Pattern), Is.EqualTo(WorkshopOrder.StageStatus.Complete));
+        Assert.That(order.IsSheetReady(0), Is.True);
+        Assert.That(order.IsSheetReady(1), Is.False);
+        Assert.That(order.Submit(), Is.True);
+        Assert.That(order.LastDelivery.Value.Weaving, Is.EqualTo(WorkshopOrder.QualityGrade.B));
+        Assert.That(order.PlainCurtains, Is.EqualTo(1));
+        Assert.That(order.NeedsWarpRepair, Is.True);
+        Assert.That(order.Submit(), Is.False);
+
+        Assert.That(order.TryFinishWarpRepair(), Is.True);
+        Assert.That(order.OpenTrimDraft(CurtainEdgeStyle.DarkBrown), Is.Null);
+        BindEdges(order.OpenTrimDraft(CurtainEdgeStyle.VermilionJade));
+        Assert.That(order.TryConfirmVermilionTrim(), Is.True);
+        Assert.That(order.GetStatus(WorkshopOrder.Stage.VermilionTrim), Is.EqualTo(WorkshopOrder.StageStatus.Complete));
+        Assert.That(order.Submit(), Is.True);
+        Assert.That(order.LastDelivery.Value.Weaving, Is.EqualTo(WorkshopOrder.QualityGrade.B));
+        Assert.That(order.DeliveredCount, Is.EqualTo(2));
+        Assert.That(order.DriedCurtains, Is.EqualTo(3), "普通库存中的两张同款和一张素帘都要保留");
+    }
+
+    [Test]
+    public void DayFiveIgnoresOrdinaryStockAndAnActiveLessonCanDeliverAfterSix()
+    {
+        AdvanceToDay(2);
+        ReadNewOrder();
+        WorkshopOrderTests.CompleteBaseCurtain(order);
+        AdvanceToDay(5);
+        order.CloseIntroduction(WorkshopOrder.Phase.Home);
+        order.AdvanceTime(1);
+        Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Production));
+        Assert.That(order.AvailableOrderCurtains, Is.Zero);
+        Assert.That(order.Submit(), Is.False);
+        Assert.That(order.CanUsePatternStation, Is.False);
+
+        Assert.That(order.PrepareAilinLesson(), Is.True);
+        Assert.That(order.CompleteLessonPass(WorkshopOrder.LessonBeat.Scrape), Is.True);
+        Assert.That(order.CompleteLessonPass(WorkshopOrder.LessonBeat.Weave), Is.True);
+        Assert.That(order.PlainCurtains, Is.EqualTo(2));
+        WeaveAndSelect(CurtainPatternKind.TiedFlower);
+        order.AdvanceTime(WorkshopOrder.LessonClosingHour * 60 - 10 - (order.Hour * 60 + order.Minute));
+        Assert.That(order.TryConfirmPattern(), Is.True);
+        Assert.That(order.Hour, Is.EqualTo(WorkshopOrder.LessonClosingHour));
+        Assert.That(order.CanTeachLesson, Is.True);
+        Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Production));
+        Assert.That(order.PlainCurtains, Is.EqualTo(1));
+        Assert.That(order.TryGivePatternAdvice(order.PatternFault), Is.True);
+        Assert.That(order.TryFinishLesson(WorkshopOrder.PaperDestination.Visitor), Is.True);
+        Assert.That(order.TryFinishLesson(WorkshopOrder.PaperDestination.Visitor), Is.False);
+        Assert.That(order.TodayIncome, Is.EqualTo(240));
+        Assert.That(order.DriedCurtains, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void DayFivePatternConfirmationLeavesTimeToHandOverTheCurtain()
+    {
+        AdvanceToDay(5);
+        order.CloseIntroduction(WorkshopOrder.Phase.Home);
+        Assert.That(order.PrepareAilinLesson(), Is.True);
+        Assert.That(order.CompleteLessonPass(WorkshopOrder.LessonBeat.Scrape), Is.True);
+        Assert.That(order.CompleteLessonPass(WorkshopOrder.LessonBeat.Weave), Is.True);
+        Assert.That(order.CanUseTrimStation, Is.False);
+        WeaveAndSelect(CurtainPatternKind.TiedFlower);
+        order.AdvanceTime(order.MinutesUntilClose - order.PatternMinutes);
+
+        Assert.That(order.TryConfirmPattern(), Is.False);
+        Assert.That(order.DayEnded, Is.False);
+        Assert.That(order.CurrentLesson, Is.EqualTo(WorkshopOrder.LessonBeat.Pattern));
+        Assert.That(order.PatternDraft.CanConfirm, Is.True);
+    }
+
+    [Test]
     public void ConfirmationNeedsTimeToWorkAndTimeoutRetainsBlank()
     {
         order.AdvanceTime(order.MinutesUntilClose);
@@ -444,6 +541,15 @@ public sealed class WorkshopPatternOrderTests
         Assert.That(draft.Complete, Is.True);
         Assert.That(draft.Style, Is.EqualTo(style));
         Assert.That(draft.SealedCorners, Is.EqualTo(VermilionTrimDraft.SideCount));
+    }
+
+    void AdvanceToDay(int targetDay)
+    {
+        while (order.Days < targetDay)
+        {
+            order.AdvanceTime(order.MinutesUntilClose);
+            Assert.That(order.TryStartNextDay(), Is.True);
+        }
     }
 
     void ReadNewOrder()

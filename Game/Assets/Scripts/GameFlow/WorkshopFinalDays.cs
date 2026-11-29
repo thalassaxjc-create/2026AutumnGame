@@ -12,7 +12,9 @@ public sealed partial class WorkshopOrder
     public bool NeedsThreadRepair => Days == 4 && !ThreadRepaired && DeliveredCount == 0 &&
         CurrentPhase == Phase.Production;
     public bool NeedsWarpRepair => Days == 4 && ThreadRepaired && !WarpRepaired && DeliveredCount >= 1 &&
-        CurrentPhase == Phase.Production && PlainCurtains == 0 && AvailableOrderCurtains == 0;
+        CurrentPhase == Phase.Production;
+    internal bool HasThreadRepairBlank => Days == 4 && threadRepairCurtain?.IsPlain == true;
+    internal bool HasWarpRepairBlank => Days == 4 && warpRepairCurtain?.IsPlain == true;
     public bool AwaitingReturnedCurtain => NeedsThreadRepair || NeedsWarpRepair;
     public bool PendingTrial => false;
     public bool ThinCornerFollowsCurtain => false;
@@ -33,17 +35,21 @@ public sealed partial class WorkshopOrder
     public QualityGrade? AilinWeaveGrade { get; private set; }
     public CurtainPatternKind? TaughtLesson { get; private set; }
     public bool LessonSucceeded { get; private set; }
-    public bool CanTeachLesson => IsTeachingDay && CurrentPhase == Phase.Production && Hour < LessonClosingHour;
+    public bool CanTeachLesson => IsTeachingDay && CurrentPhase == Phase.Production &&
+        (LessonPrepared || Hour < LessonClosingHour);
     public bool CanCloseDay => CanExplore && (!IsTeachingDay || Hour >= LessonClosingHour || TaughtLesson.HasValue);
     public PaperDestination? FirstPaperDestination { get; private set; }
 
     int partnerIncome;
+    Curtain threadRepairCurtain;
+    Curtain warpRepairCurtain;
+    Curtain ailinCurtain;
 
     public bool TryFinishThreadRepair()
     {
         if (!NeedsThreadRepair || MinutesUntilClose <= 10)
             return false;
-        AddRepairedCurtain();
+        threadRepairCurtain = AddDriedStoryCurtain();
         ThreadRepaired = true;
         StockChanged(10);
         Journal.AddEvent("第四天 · 补上断线", "龟纹断掉的那一段顺着原路接了回去。这张还要改成扎花。", announce: true);
@@ -54,20 +60,22 @@ public sealed partial class WorkshopOrder
     {
         if (!NeedsWarpRepair || MinutesUntilClose <= 10)
             return false;
-        AddRepairedCurtain();
+        warpRepairCurtain = AddDriedStoryCurtain();
         WarpRepaired = true;
         StockChanged(10);
         Journal.AddEvent("第四天 · 压平翘边", "翘边跟着帘走，松边拉平了。这张还要收一圈朱边青。", announce: true);
         return true;
     }
 
-    void AddRepairedCurtain()
+    Curtain AddDriedStoryCurtain()
     {
-        curtainStock.Add(new Curtain(QualityGrade.B, defective: false, spotted: false)
+        var curtain = new Curtain(QualityGrade.B, defective: false, spotted: false)
         {
             Lacquer = QualityGrade.B,
             State = CurtainState.Dried
-        });
+        };
+        curtainStock.Add(curtain);
+        return curtain;
     }
 
     public bool TryFinishReturnedCurtain(bool hiredPartner)
@@ -104,14 +112,14 @@ public sealed partial class WorkshopOrder
 
     public bool CompleteLessonPass(LessonBeat beat)
     {
-        if (!LessonPrepared || CurrentLesson != beat)
+        if (!CanTeachLesson || !LessonPrepared || CurrentLesson != beat)
             return false;
         if (beat == LessonBeat.Scrape)
             CurrentLesson = LessonBeat.Weave;
         else if (beat == LessonBeat.Weave)
         {
-            if (PlainCurtains == 0)
-                AddRepairedCurtain();
+            ailinCurtain = AddDriedStoryCurtain();
+            CurtainRevision++;
             CurrentLesson = LessonBeat.Pattern;
         }
         else
@@ -154,6 +162,10 @@ public sealed partial class WorkshopOrder
         if (!CanTeachLesson || !AilinCurtainWoven || !LessonAdviceGiven || TaughtLesson.HasValue || destination is not
             (PaperDestination.Visitor or PaperDestination.Workshop or PaperDestination.Journal))
             return false;
+        if (!curtainStock.Remove(ailinCurtain))
+            return false;
+        ailinCurtain = null;
+        CurtainRevision++;
         TaughtLesson = AilinPattern;
         LessonSucceeded = AilinWeaveGrade is QualityGrade grade && grade <= QualityGrade.B;
         FirstPaperDestination = destination;

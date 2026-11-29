@@ -149,15 +149,19 @@ public sealed class CurtainPatternView : MonoBehaviour
         draft?.Release();
         draft = null;
         bool teaching = order != null && order.IsTeachingDay;
-        bool marksOrder = order != null && (order.IsPatternOrder || order.Days == 4 || teaching);
+        bool repairing = order?.HasThreadRepairBlank == true;
+        bool marksOrder = order != null && (order.IsPatternOrder || repairing || teaching);
         catalogNote.text = order == null ? "开发试玩"
             : teaching ? "艾琳要扎花。浅绿是她选的。"
+            : repairing ? "老周的退修帘 · 改成扎花"
             : $"阴干素帘 ×{order.PlainCurtains}" + (marksOrder ? "　浅绿标出今日待交纹样" : "");
         for (int i = 0; i < choices.Length; i++)
         {
             CurtainPatternKind kind = CurtainPatternDesign.Choices[i];
-            bool wanted = teaching ? kind == order.AilinPattern : order.NeedsStyle(new WorkshopOrder.SheetStyle(kind));
+            bool wanted = teaching ? kind == order.AilinPattern
+                : order?.NeedsStyle(new WorkshopOrder.SheetStyle(kind)) == true;
             choices[i].image.color = marksOrder && wanted ? OrderCard : Card;
+            choices[i].interactable = !repairing || kind == order.RequestedSheet(0).Pattern;
         }
         bench.SetActive(false);
         catalog.SetActive(true);
@@ -265,7 +269,9 @@ public sealed class CurtainPatternView : MonoBehaviour
                 });
         }
         else
-            remark.text = $"今天剩余时间不足 {order.PatternMinutes} 分钟。";
+            remark.text = order.IsTeachingDay
+                ? $"扎花需 {order.PatternMinutes} 分钟，还要留时间交帘。"
+                : $"今天剩余时间不足 {order.PatternMinutes} 分钟。";
     }
 
     void ReturnToStitching()

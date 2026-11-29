@@ -21,6 +21,8 @@ using Object = UnityEngine.Object;
 public sealed class WorkshopOrderSceneTests
 {
     const string RestorePracticeKey = "WorkshopOrderSceneTests.RestorePractice";
+    const string HarvestPreviewKey = "BambooHarvest.StartPreview";
+    const string RestoreHarvestPreviewKey = "WorkshopOrderSceneTests.RestoreHarvestPreview";
     InputSettings.BackgroundBehavior previousBackground;
     InputSettings.EditorInputBehaviorInPlayMode previousEditorBehavior;
     bool restoreInput;
@@ -28,32 +30,29 @@ public sealed class WorkshopOrderSceneTests
     [UnityTearDown]
     public IEnumerator Restore()
     {
-        if (restoreInput)
+        try
         {
-            InputSystem.settings.backgroundBehavior = previousBackground;
-            InputSystem.settings.editorInputBehaviorInPlayMode = previousEditorBehavior;
+            if (restoreInput)
+            {
+                InputSystem.settings.backgroundBehavior = previousBackground;
+                InputSystem.settings.editorInputBehaviorInPlayMode = previousEditorBehavior;
+                restoreInput = false;
+            }
+            if (Application.isPlaying)
+                yield return new ExitPlayMode();
         }
-        if (Application.isPlaying)
-            yield return new ExitPlayMode();
-        RestorePracticePreference();
+        finally
+        {
+            RestoreTestPreferences();
+        }
     }
 
     [UnityTest]
     public IEnumerator FirstLacquerTapStaysPlayableAcrossAllSongs()
     {
-        const string practiceKey = WorkshopPracticeMode.PreferenceKey;
-        bool previous = SessionState.GetBool(practiceKey, false);
-        try
-        {
-            SessionState.SetBool(practiceKey, true);
-            EditorSceneManager.OpenScene(SceneTransitionState.WorkshopScenePath);
-            yield return new EnterPlayMode();
-            yield return PlayFirstLacquerTaps();
-        }
-        finally
-        {
-            SessionState.SetBool(practiceKey, previous);
-        }
+        OpenTestScene(SceneTransitionState.WorkshopScenePath, practice: true);
+        yield return new EnterPlayMode();
+        yield return PlayFirstLacquerTaps();
     }
 
     IEnumerator PlayFirstLacquerTaps()
@@ -118,19 +117,9 @@ public sealed class WorkshopOrderSceneTests
     [UnityTest]
     public IEnumerator LacquerStrokesTrackTheGuideAcrossAllSongs()
     {
-        const string practiceKey = WorkshopPracticeMode.PreferenceKey;
-        bool previous = SessionState.GetBool(practiceKey, false);
-        try
-        {
-            SessionState.SetBool(practiceKey, true);
-            EditorSceneManager.OpenScene(SceneTransitionState.WorkshopScenePath);
-            yield return new EnterPlayMode();
-            yield return PlayLacquerStrokes();
-        }
-        finally
-        {
-            SessionState.SetBool(practiceKey, previous);
-        }
+        OpenTestScene(SceneTransitionState.WorkshopScenePath, practice: true);
+        yield return new EnterPlayMode();
+        yield return PlayLacquerStrokes();
     }
 
     IEnumerator PlayLacquerStrokes()
@@ -254,14 +243,10 @@ public sealed class WorkshopOrderSceneTests
     [UnityTest]
     public IEnumerator PracticeMenuStartsInWorkshopAndReopensEveryWorkstationWithoutStock()
     {
-        const string key = WorkshopPracticeMode.PreferenceKey;
         const string menu = "宣纸帘/工位试玩/";
-        bool previous = SessionState.GetBool(key, false);
-        SessionState.SetString(RestorePracticeKey, previous.ToString());
         try
         {
-            SessionState.SetBool(key, true);
-            EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+            OpenTestScene(SceneTransitionState.WorldScenePath, practice: true);
             yield return new EnterPlayMode();
             double deadline = EditorApplication.timeSinceStartup + 20;
             while (SceneManager.GetActiveScene().name != SceneTransitionState.WorkshopSceneName)
@@ -339,22 +324,43 @@ public sealed class WorkshopOrderSceneTests
         }
         finally
         {
-            RestorePracticePreference();
+            RestoreTestPreferences();
         }
     }
 
-    static void RestorePracticePreference()
+    static void OpenTestScene(string path, bool practice = false)
     {
-        if (!bool.TryParse(SessionState.GetString(RestorePracticeKey, ""), out bool previous))
+        SetTestPreference(WorkshopPracticeMode.PreferenceKey, RestorePracticeKey, practice);
+        SetTestPreference(HarvestPreviewKey, RestoreHarvestPreviewKey, false);
+        EditorSceneManager.OpenScene(path);
+    }
+
+    static void SetTestPreference(string key, string restoreKey, bool value)
+    {
+        // The runner can resume across a domain reload. Keep the original editor setting until teardown.
+        if (string.IsNullOrEmpty(SessionState.GetString(restoreKey, "")))
+            SessionState.SetString(restoreKey, SessionState.GetBool(key, false).ToString());
+        SessionState.SetBool(key, value);
+    }
+
+    static void RestoreTestPreferences()
+    {
+        RestorePreference(WorkshopPracticeMode.PreferenceKey, RestorePracticeKey);
+        RestorePreference(HarvestPreviewKey, RestoreHarvestPreviewKey);
+    }
+
+    static void RestorePreference(string key, string restoreKey)
+    {
+        if (!bool.TryParse(SessionState.GetString(restoreKey, ""), out bool previous))
             return;
-        SessionState.SetBool(WorkshopPracticeMode.PreferenceKey, previous);
-        SessionState.EraseString(RestorePracticeKey);
+        SessionState.SetBool(key, previous);
+        SessionState.EraseString(restoreKey);
     }
 
     [UnityTest]
     public IEnumerator TeaOwnerRespondsAfterStartingInWorkshopAndReturningToVillage()
     {
-        EditorSceneManager.OpenScene(SceneTransitionState.WorkshopScenePath);
+        OpenTestScene(SceneTransitionState.WorkshopScenePath);
         yield return new EnterPlayMode();
         Assert.That(WorkshopOrder.Current, Is.Null, "室内工位仍允许独立预览");
         previousBackground = InputSystem.settings.backgroundBehavior;
@@ -404,7 +410,7 @@ public sealed class WorkshopOrderSceneTests
     [UnityTest]
     public IEnumerator OfficialStewardOpensLightTableAndResumesTheSamePaperBatch()
     {
-        EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+        OpenTestScene(SceneTransitionState.WorldScenePath);
         yield return new EnterPlayMode();
         previousBackground = InputSystem.settings.backgroundBehavior;
         previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -475,13 +481,13 @@ public sealed class WorkshopOrderSceneTests
     }
 
     static IEnumerator CheckInspectionLight(Vector2 lit, Vector2 shaded) =>
-        CaptureFrame("official-paper-inspection.png", image =>
+        CaptureFrame(Object.FindFirstObjectByType<PaperInspectionView>().GetComponent<Canvas>(), "official-paper-inspection.png", image =>
             Assert.That(PixelAt(image, lit).r - PixelAt(image, shaded).r, Is.GreaterThan(40), "光带照亮纸面的一部分"));
 
     [UnityTest]
     public IEnumerator SpottedGroveTimeoutAndRepeatedBriefingsKeepResourcesStable()
     {
-        EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+        OpenTestScene(SceneTransitionState.WorldScenePath);
         yield return new EnterPlayMode();
         previousBackground = InputSystem.settings.backgroundBehavior;
         previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -554,7 +560,7 @@ public sealed class WorkshopOrderSceneTests
     [UnityTest]
     public IEnumerator LeavingSceneDuringSpottedQteChargesPenaltyOnlyOnce()
     {
-        EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+        OpenTestScene(SceneTransitionState.WorldScenePath);
         yield return new EnterPlayMode();
         previousBackground = InputSystem.settings.backgroundBehavior;
         previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -590,7 +596,7 @@ public sealed class WorkshopOrderSceneTests
     public IEnumerator WorkshopPreviewThenSpottedQuestCanContinueMainStory()
     {
         Directory.CreateDirectory("Logs/BambooHarvest/MainStoryRecovery");
-        EditorSceneManager.OpenScene(SceneTransitionState.WorkshopScenePath);
+        OpenTestScene(SceneTransitionState.WorkshopScenePath);
         yield return new EnterPlayMode();
         previousBackground = InputSystem.settings.backgroundBehavior;
         previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -732,7 +738,7 @@ public sealed class WorkshopOrderSceneTests
     [UnityTest]
     public IEnumerator StoryOrderAndSettlementUseExistingSceneObjects()
     {
-        EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+        OpenTestScene(SceneTransitionState.WorldScenePath);
         yield return new EnterPlayMode();
         previousBackground = InputSystem.settings.backgroundBehavior;
         previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -880,7 +886,10 @@ public sealed class WorkshopOrderSceneTests
                 Assert.That(GameObject.Find("艾琳"), Is.Not.Null, "艾琳要跟着进工坊");
                 yield return TeachAilinScrape(keyboard, mouse);
                 yield return TeachAilinWeave(keyboard);
+                int beforeClose = WorkshopOrder.LessonClosingHour * 60 - order.PatternMinutes + 1;
+                order.AdvanceTime(beforeClose - (order.Hour * 60 + order.Minute));
                 yield return TeachAilinAtLoom(order, keyboard, mouse);
+                Assert.That(order.Hour, Is.GreaterThanOrEqualTo(WorkshopOrder.LessonClosingHour));
                 MoveNear(GameObject.Find("艾琳").transform);
                 yield return Press(keyboard, Key.E);
                 Assert.That(order.TaughtLesson, Is.Null, "交帘之前不能算教学完毕");
@@ -906,8 +915,11 @@ public sealed class WorkshopOrderSceneTests
                     .Single(label => label.name == "明细");
                 Assert.That(results.text, Does.Contain("五日名次"));
                 Click(GameObject.Find("收工"));
+                yield return Frames(2);
                 Click(GameObject.Find("另一个选择"));
+                yield return Frames(2);
                 Click(GameObject.Find("另一个选择"));
+                yield return Frames(2);
                 Assert.That(results.text, Does.Contain("行李箱"));
                 Click(GameObject.Find("收工"));
                 yield return CloseJournal();
@@ -925,7 +937,7 @@ public sealed class WorkshopOrderSceneTests
     [UnityTest]
     public IEnumerator VillageMarketAndSpottedBambooWorkAcrossDays()
     {
-        EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+        OpenTestScene(SceneTransitionState.WorldScenePath);
         yield return new EnterPlayMode();
         previousBackground = InputSystem.settings.backgroundBehavior;
         previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -1151,7 +1163,7 @@ public sealed class WorkshopOrderSceneTests
     public IEnumerator NightMarketScrapSaleBottleAndSabotageSurviveSceneChangesAndSettleOnce()
     {
         Directory.CreateDirectory("Logs/BambooHarvest/BlackMarket");
-        EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+        OpenTestScene(SceneTransitionState.WorldScenePath);
         yield return new EnterPlayMode();
         previousBackground = InputSystem.settings.backgroundBehavior;
         previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -1460,8 +1472,9 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         var surface = bench.View.SurfaceRect;
         foreach (float y in new[] { .12f, .38f, .64f, .9f })
-            for (float x = 0f; x <= 1.02f; x += .08f)
-                yield return AimSurface(keyboard, mouse, surface, Mathf.Clamp01(x), y);
+            for (int sample = 0; sample <= 13; sample++)
+                yield return AimSurface(keyboard, mouse, surface, sample / 13f, y);
+        yield return SetMouse(mouse, mouse.position.ReadValue(), held: false);
         double deadline = EditorApplication.timeSinceStartup + 30d;
         while (!AilinLessonTalk.IsOpen)
         {
@@ -1512,10 +1525,10 @@ public sealed class WorkshopOrderSceneTests
         MoveNear(station.transform);
         yield return Press(keyboard, Key.E);
         Assert.That(station.IsOpen, Is.True);
-        Click(GameObject.Find("选样_龟纹"));
+        yield return ClickAfterLayout(GameObject.Find("选样_龟纹"));
         yield return Frames(2);
         Assert.That(order.PatternDraft, Is.Null, "艾琳只要扎花");
-        Click(GameObject.Find("选样_扎花"));
+        yield return ClickAfterLayout(GameObject.Find("选样_扎花"));
         yield return Frames(2);
         var draft = order.PatternDraft;
         Assert.That(draft.Kind, Is.EqualTo(CurtainPatternKind.TiedFlower));
@@ -1566,6 +1579,7 @@ public sealed class WorkshopOrderSceneTests
         Click(GameObject.Find("左上 · 翘 · 放夹子"));
         Click(GameObject.Find("左下 · 翘 · 放夹子"));
         Click(GameObject.Find("转半圈"));
+        yield return Frames(2);
         Click(GameObject.Find("把松边拉平"));
         Assert.That(WorkshopOrder.Current.WarpRepaired, Is.True);
         Assert.That(WorkshopOrder.Current.PlainCurtains, Is.EqualTo(1));
@@ -1606,7 +1620,8 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.PatternDraft, Is.Null, "打开纹样台时仍未选择订单纹样");
         if (verifyPreview && turtle)
         {
-            yield return CaptureFrame("pattern-catalog.png");
+            var catalog = GameObject.Find("纹样选样页");
+            yield return CaptureFrame(catalog.GetComponentInParent<Canvas>(), "pattern-catalog.png");
             using (var frameTime = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread"))
             {
                 yield return Frames(12);
@@ -1615,7 +1630,7 @@ public sealed class WorkshopOrderSceneTests
             }
             foreach (string name in new[] { "单丝路", "双丝路", "罗纹", "扎花" })
             {
-                Click(GameObject.Find("选样_" + name));
+                yield return ClickAfterLayout(GameObject.Find("选样_" + name));
                 yield return Frames(2);
                 Assert.That(GameObject.Find("当前纹样").GetComponent<Text>().text, Is.EqualTo(name));
                 Assert.That(GameObject.Find("加工类型").GetComponent<Text>().text, Does.Contain("阴干素帘"));
@@ -1625,7 +1640,7 @@ public sealed class WorkshopOrderSceneTests
                 yield return Frames(2);
             }
         }
-        Click(GameObject.Find(patternCard));
+        yield return ClickAfterLayout(GameObject.Find(patternCard));
         yield return Frames(2);
         var board = Object.FindFirstObjectByType<CurtainPatternView>().Board;
         var draft = order.PatternDraft;
@@ -1633,7 +1648,7 @@ public sealed class WorkshopOrderSceneTests
         if (verifyPreview && turtle)
         {
             Assert.That(GameObject.Find("穿线顺序").GetComponent<Text>().text, Does.Contain("道 ←"));
-            yield return CaptureFrame("pattern-shuttle.png");
+            yield return CaptureFrame(board.GetComponentInParent<Canvas>(), "pattern-shuttle.png");
             Vector2 firstCrossing = draft.GuidePosition(0, .24f);
             yield return SetShuttleInput(keyboard, mouse, board, 0, draft.Shuttle, under: true);
             yield return SetShuttleInput(keyboard, mouse, board, 0, firstCrossing, under: true);
@@ -1659,7 +1674,7 @@ public sealed class WorkshopOrderSceneTests
             yield return Press(keyboard, Key.E);
             Assert.That(station.IsOpen, Is.True);
             Assert.That(GameObject.Find("纹样选样页"), Is.Not.Null);
-            Click(GameObject.Find(patternCard));
+            yield return ClickAfterLayout(GameObject.Find(patternCard));
             yield return Frames(2);
             Assert.That(order.PatternDraft, Is.SameAs(draft));
             Assert.That(draft.Shuttle.x, Is.EqualTo(.24f).Within(.002f));
@@ -1675,7 +1690,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         Assert.That(GameObject.Find("计分").GetComponent<Text>().text, Does.Contain("纹样 D"));
         if (verifyPreview && turtle)
-            yield return CaptureFrame("pattern-turtle-inspection.png", image =>
+            yield return CaptureFrame(board.GetComponentInParent<Canvas>(), "pattern-turtle-inspection.png", image =>
             {
                 AssertFullTurtle(image, board);
                 AssertFullTurtle(image, GameObject.Find("样稿").GetComponent<CurtainPatternGraphic>());
@@ -1690,7 +1705,7 @@ public sealed class WorkshopOrderSceneTests
                     }
                 Assert.That(hasVermilion, Is.True, "成品对样保留错针的朱色线结");
             });
-        Click(GameObject.Find("返回修补"));
+        yield return ClickAfterLayout(GameObject.Find("返回修补"));
         Assert.That(GameObject.Find("计分"), Is.Null);
         Click(GameObject.Find("预览纹样"));
         Click(GameObject.Find("预览纹样"));
@@ -1756,7 +1771,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(draft.SealedCorners, Is.EqualTo(VermilionTrimDraft.SideCount));
 
         if (verifyResume)
-            yield return CaptureFrame("vermilion-trim.png", image =>
+            yield return CaptureFrame(board.GetComponentInParent<Canvas>(), "vermilion-trim.png", image =>
             {
                 Color32 bamboo = PixelAt(image, ScreenAt(board, board.ClothPoint(new Vector2(.45f, .45f))));
                 Assert.That(bamboo.g > bamboo.r + 10 && bamboo.g > bamboo.b + 12, Is.True, $"青竹帘面 {bamboo}");
@@ -1834,16 +1849,31 @@ public sealed class WorkshopOrderSceneTests
         double deadline = EditorApplication.timeSinceStartup + 10d;
         while (GameObject.Find("关闭手册") == null)
         {
+            // Batch mode may not finish the journal's end-of-frame screenshot.
+            // Its button still lets us verify the recorded entry and resume gameplay.
+            if (Application.isBatchMode && GameObject.Find("打开手册") is GameObject openBook)
+            {
+                Click(openBook);
+                yield return Frames(2);
+                break;
+            }
             Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待手册弹出");
             yield return null;
         }
         if (checkPeople)
         {
-            Assert.That(GameObject.Find("事件截图").GetComponent<RawImage>().texture, Is.Not.Null);
+            string firstEntry = WorkshopOrder.Current.DayName + " · " + WorkshopOrder.Current.OrderName;
+            Assert.That(GameObject.Find("条目标题").GetComponent<Text>().text, Is.EqualTo(firstEntry));
+            if (!Application.isBatchMode)
+                Assert.That(GameObject.Find("事件截图").GetComponent<RawImage>().texture, Is.Not.Null);
             Click(GameObject.Find("人物书签"));
+            Assert.That(GameObject.Find("条目标题").GetComponent<Text>().text, Is.EqualTo("村口大爷"));
+            Click(GameObject.Find("上一页"));
             Assert.That(GameObject.Find("条目标题").GetComponent<Text>().text, Is.EqualTo("舅舅"));
             Click(GameObject.Find("事件书签"));
-            Assert.That(GameObject.Find("事件截图").GetComponent<RawImage>().texture, Is.Not.Null);
+            Assert.That(GameObject.Find("条目标题").GetComponent<Text>().text, Is.EqualTo(firstEntry));
+            if (!Application.isBatchMode)
+                Assert.That(GameObject.Find("事件截图").GetComponent<RawImage>().texture, Is.Not.Null);
         }
         Click(GameObject.Find("关闭手册"));
         yield return Frames(2);
@@ -1863,37 +1893,75 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         string details = Find(computer.Screen, "结算明细").GetComponent<TMP_Text>().text;
         Assert.That(details, Does.Contain(expectedIncome).And.Not.Contain("朱边 "));
-        if (WorkshopOrder.Current.IsPatternOrder)
+        WorkshopOrder order = WorkshopOrder.Current;
+        if (order.IsPatternOrder || (order.Days == 4 && order.DeliveredCount == 1))
             Assert.That(details, Does.Contain("纹样 D"));
         else
             Assert.That(details, Does.Not.Contain("纹样 "));
     }
 
-    static IEnumerator CaptureFrame(string fileName, Action<Texture2D> verify = null)
+    static IEnumerator CaptureFrame(Canvas canvas, string fileName, Action<Texture2D> verify = null)
     {
-        yield return Frames(2);
-        string path = Path.Combine("Logs", "BambooHarvest", fileName);
-        DateTime previousWrite = File.GetLastWriteTimeUtc(path);
-        ScreenCapture.CaptureScreenshot(path);
-        double deadline = EditorApplication.timeSinceStartup + 15d;
-        while (File.GetLastWriteTimeUtc(path) == previousWrite)
-        {
-            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待纹样台实机画面");
-            yield return null;
-        }
-        yield return Frames(1);
-        if (verify == null)
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
             yield break;
-
-        var screenshot = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        yield return Frames(2);
+        string directory = Path.Combine("Logs", "BambooHarvest");
+        Directory.CreateDirectory(directory);
+        int width = 1920;
+        float captureScale = width / (float)Screen.width;
+        int height = Mathf.RoundToInt(Screen.height * captureScale);
+        var screenshot = new Texture2D(width, height, TextureFormat.RGB24, false);
         try
         {
-            Assert.That(screenshot.LoadImage(File.ReadAllBytes(path)), Is.True);
-            verify(screenshot);
+            CaptureCanvas(canvas, screenshot, captureScale);
+            File.WriteAllBytes(Path.Combine(directory, fileName), screenshot.EncodeToPNG());
+            verify?.Invoke(screenshot);
         }
         finally
         {
             Object.DestroyImmediate(screenshot);
+        }
+    }
+
+    static void CaptureCanvas(Canvas canvas, Texture2D screenshot, float scale)
+    {
+        // Render the real UI without waiting for the Game window to present a frame or write a file.
+        RenderMode previousMode = canvas.renderMode;
+        Camera previousCamera = canvas.worldCamera;
+        float previousDistance = canvas.planeDistance;
+        float previousScale = canvas.scaleFactor;
+        RenderTexture previousTarget = RenderTexture.active;
+        var target = RenderTexture.GetTemporary(screenshot.width, screenshot.height, 24);
+        var camera = new GameObject("UI evidence camera").AddComponent<Camera>();
+        try
+        {
+            camera.enabled = false;
+            camera.transform.position = Vector3.up * 1000f;
+            camera.farClipPlane = 10f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.targetTexture = target;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = camera;
+            canvas.planeDistance = 1f;
+            canvas.scaleFactor = previousScale * scale;
+            Canvas.ForceUpdateCanvases();
+            camera.Render();
+            RenderTexture.active = target;
+            screenshot.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            screenshot.Apply();
+        }
+        finally
+        {
+            canvas.worldCamera = previousCamera;
+            canvas.planeDistance = previousDistance;
+            canvas.renderMode = previousMode;
+            canvas.scaleFactor = previousScale;
+            camera.targetTexture = null;
+            RenderTexture.active = previousTarget;
+            RenderTexture.ReleaseTemporary(target);
+            Object.DestroyImmediate(camera.gameObject);
+            Canvas.ForceUpdateCanvases();
         }
     }
 
@@ -1902,13 +1970,16 @@ public sealed class WorkshopOrderSceneTests
         for (int row = 0; row < 3; row++)
             for (int column = 0; column < 4; column++)
             {
-                Vector2 min = ScreenAt(graphic, graphic.ClothPoint(new Vector2(column * .25f + .06f, row / 3f + .06f)));
-                Vector2 max = ScreenAt(graphic, graphic.ClothPoint(new Vector2((column + 1) * .25f - .06f, (row + 1) / 3f - .06f)));
+                Vector2Int min = ImagePoint(image,
+                    ScreenAt(graphic, graphic.ClothPoint(new Vector2(column * .25f + .06f, row / 3f + .06f))));
+                Vector2Int max = ImagePoint(image,
+                    ScreenAt(graphic, graphic.ClothPoint(new Vector2((column + 1) * .25f - .06f, (row + 1) / 3f - .06f))));
+                // Count stitches at the capture resolution, even when the Game view is small.
                 int seams = 0;
-                for (float y = min.y; y <= max.y && seams < 10; y += 2f)
-                    for (float x = min.x; x <= max.x && seams < 10; x += 2f)
+                for (int y = min.y; y <= max.y && seams < 10; y += 2)
+                    for (int x = min.x; x <= max.x && seams < 10; x += 2)
                     {
-                        Color32 pixel = PixelAt(image, new Vector2(x, y));
+                        Color32 pixel = image.GetPixel(x, y);
                         if (pixel.r < 187 && pixel.g < 180 && pixel.b < 151)
                             seams++;
                     }
@@ -1918,10 +1989,13 @@ public sealed class WorkshopOrderSceneTests
 
     static Color32 PixelAt(Texture2D screenshot, Vector2 screen)
     {
-        int x = Mathf.Clamp(Mathf.FloorToInt(screen.x * screenshot.width / Screen.width), 0, screenshot.width - 1);
-        int y = Mathf.Clamp(Mathf.FloorToInt(screen.y * screenshot.height / Screen.height), 0, screenshot.height - 1);
-        return screenshot.GetPixel(x, y);
+        Vector2Int pixel = ImagePoint(screenshot, screen);
+        return screenshot.GetPixel(pixel.x, pixel.y);
     }
+
+    static Vector2Int ImagePoint(Texture2D screenshot, Vector2 screen) =>
+        new(Mathf.Clamp(Mathf.FloorToInt(screen.x * screenshot.width / Screen.width), 0, screenshot.width - 1),
+            Mathf.Clamp(Mathf.FloorToInt(screen.y * screenshot.height / Screen.height), 0, screenshot.height - 1));
 
     static Vector2 ScreenAt(CurtainPatternGraphic board, Vector2 local) =>
         RectTransformUtility.WorldToScreenPoint(null, board.rectTransform.TransformPoint(local));
@@ -1932,7 +2006,7 @@ public sealed class WorkshopOrderSceneTests
         var draftField = typeof(CurtainPatternView).GetField("draft", BindingFlags.Instance | BindingFlags.NonPublic);
         foreach (string name in new[] { "单丝路", "双丝路", "罗纹", "龟纹", "扎花" })
         {
-            Click(GameObject.Find("选样_" + name));
+            yield return ClickAfterLayout(GameObject.Find("选样_" + name));
             yield return Frames(2);
             var draft = (CurtainPatternDraft)draftField.GetValue(view);
             Assert.That(GameObject.Find("穿线顺序").GetComponent<Text>().text, Does.Contain("第 3 道"));
@@ -2048,24 +2122,52 @@ public sealed class WorkshopOrderSceneTests
 
     static void Click(GameObject button)
     {
+        var hits = new List<RaycastResult>();
+        PointerEventData pointer = RaycastButton(button, hits);
+        AssertClickTarget(button, pointer, hits);
+        ExecuteEvents.Execute(button, pointer, ExecuteEvents.pointerClickHandler);
+    }
+
+    static IEnumerator ClickAfterLayout(GameObject button)
+    {
+        var hits = new List<RaycastResult>();
+        double deadline = EditorApplication.timeSinceStartup + 5d;
+        PointerEventData pointer = RaycastButton(button, hits);
+        while (!ButtonIsFrontmost(button, hits) && EditorApplication.timeSinceStartup < deadline)
+        {
+            yield return null;
+            pointer = RaycastButton(button, hits);
+        }
+        AssertClickTarget(button, pointer, hits);
+        ExecuteEvents.Execute(button, pointer, ExecuteEvents.pointerClickHandler);
+    }
+
+    static PointerEventData RaycastButton(GameObject button, List<RaycastResult> hits)
+    {
         Assert.That(button, Is.Not.Null);
-        string name = button.name;
-        Assert.That(button.activeInHierarchy, Is.True, name);
+        Assert.That(button.activeInHierarchy, Is.True, button.name);
         Assert.That(EventSystem.current, Is.Not.Null);
         Canvas.ForceUpdateCanvases();
         var rect = button.GetComponent<RectTransform>();
+        Camera eventCamera = button.GetComponentInParent<GraphicRaycaster>()?.eventCamera;
         var pointer = new PointerEventData(EventSystem.current)
         {
-            position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center))
+            position = RectTransformUtility.WorldToScreenPoint(eventCamera, rect.TransformPoint(rect.rect.center))
         };
-        var hits = new List<RaycastResult>();
+        hits.Clear();
         EventSystem.current.RaycastAll(pointer, hits);
-        Assert.That(hits.Count, Is.GreaterThan(0), name);
+        return pointer;
+    }
+
+    static bool ButtonIsFrontmost(GameObject button, List<RaycastResult> hits) =>
+        hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>()?.gameObject == button;
+
+    static void AssertClickTarget(GameObject button, PointerEventData pointer, List<RaycastResult> hits)
+    {
         string front = string.Join(", ", hits.Take(5).Select(hit =>
             (hit.gameObject.transform.parent ? hit.gameObject.transform.parent.name + "/" : "") + hit.gameObject.name));
-        Assert.That(hits[0].gameObject.GetComponentInParent<Button>()?.gameObject, Is.EqualTo(button),
-            $"{name} at {pointer.position}, raycasts: {front}");
-        ExecuteEvents.Execute(button, pointer, ExecuteEvents.pointerClickHandler);
+        Assert.That(ButtonIsFrontmost(button, hits), Is.True,
+            $"{button.name} at {pointer.position}, raycast count: {hits.Count}, front: {front}");
     }
 
     static void MoveNear(Transform target) => MoveTo(target.position - Vector3.right * 1.3f + Vector3.up * .15f);

@@ -43,9 +43,10 @@ public sealed partial class WorkshopOrder
     public int AvailableOrderCurtains => CountOrderCurtains();
     public int CurtainRevision { get; private set; }
     public bool IsDrying => FirstCurtain(CurtainState.Drying) != null;
-    public bool CanUsePatternStation => !DayEnded && !running.HasValue && FirstPlainCurtain() != null;
-    public bool CanUseTrimStation => CanUsePatternStation;
+    public bool CanUsePatternStation => !DayEnded && !running.HasValue && PatternCurtain() != null;
+    public bool CanUseTrimStation => !DayEnded && !running.HasValue && TrimCurtain() != null;
     public bool CanStartDrying => !DayEnded && !running.HasValue && FirstCurtain(CurtainState.Lacquered) != null;
+    internal int MinutesNeededForPatternConfirmation => PatternMinutes + (IsTeachingDay ? 1 : 0);
     int CalendarMinute => (Days - 1) * FirstDayEndMinute + minuteOfDay;
     public int RemainingDryingMinutes
     {
@@ -76,9 +77,34 @@ public sealed partial class WorkshopOrder
         return count;
     }
 
-    Curtain FirstPlainCurtain() => curtainStock.Find(curtain => curtain.IsPlain);
+    Curtain FirstPlainCurtain()
+    {
+        foreach (Curtain curtain in curtainStock)
+            if (curtain.IsPlain && curtain != ailinCurtain &&
+                (Days != 4 || (curtain != threadRepairCurtain && curtain != warpRepairCurtain)))
+                return curtain;
+        return null;
+    }
 
-    bool MatchesOrder(Curtain curtain) => curtain.State == CurtainState.Dried && NeedsStyle(curtain.Style);
+    Curtain PatternCurtain()
+    {
+        if (IsTeachingDay)
+            return CanTeachLesson && CurrentLesson == LessonBeat.Pattern && ailinCurtain?.IsPlain == true
+                ? ailinCurtain : null;
+        return HasThreadRepairBlank ? threadRepairCurtain : FirstPlainCurtain();
+    }
+
+    Curtain TrimCurtain() => HasWarpRepairBlank ? warpRepairCurtain : FirstPlainCurtain();
+
+    bool IsOrderCurtain(Curtain curtain)
+    {
+        if (IsTeachingDay || curtain.State != CurtainState.Dried)
+            return false;
+        if (Days != 4)
+            return true;
+        return (curtain == threadRepairCurtain && curtain.Style.Matches(RequestedSheet(0))) ||
+            (curtain == warpRepairCurtain && curtain.Style.Matches(RequestedSheet(1)));
+    }
 
     int CountOrderCurtains()
     {
@@ -96,7 +122,7 @@ public sealed partial class WorkshopOrder
         if (needed <= 0)
             return false;
         foreach (Curtain curtain in curtainStock)
-            if (curtain.State == CurtainState.Dried && curtain.Style.Matches(style) && --needed == 0)
+            if (IsOrderCurtain(curtain) && curtain.Style.Matches(style) && --needed == 0)
                 return true;
         return false;
     }
@@ -104,14 +130,14 @@ public sealed partial class WorkshopOrder
     Curtain FindDeliverable()
     {
         foreach (Curtain curtain in curtainStock)
-            if (MatchesOrder(curtain))
+            if (IsOrderCurtain(curtain) && NeedsStyle(curtain.Style))
                 return curtain;
         return null;
     }
 
     void UpdateOrderPhase()
     {
-        if (CurrentPhase is Phase.Production or Phase.ReadyToSubmit)
+        if (!IsTeachingDay && (CurrentPhase is Phase.Production or Phase.ReadyToSubmit))
             CurrentPhase = FindDeliverable() == null ? Phase.Production : Phase.ReadyToSubmit;
     }
 
@@ -212,10 +238,11 @@ public sealed partial class WorkshopOrder
 
     public bool TrySelectPattern(CurtainPatternKind selection)
     {
-        Curtain curtain = FirstPlainCurtain();
+        Curtain curtain = PatternCurtain();
         if (DayEnded || running.HasValue || curtain == null || CurtainPatternDesign.Get(selection) == null)
             return false;
-        if (IsTeachingDay && (CurrentLesson != LessonBeat.Pattern || selection != AilinPattern))
+        if ((IsTeachingDay && selection != AilinPattern) ||
+            (curtain == threadRepairCurtain && Days == 4 && selection != RequestedSheet(0).Pattern))
             return false;
         if (!curtain.PatternDrafts.TryGetValue(selection, out CurtainPatternDraft draft))
         {
@@ -228,9 +255,9 @@ public sealed partial class WorkshopOrder
 
     public bool TryConfirmPattern()
     {
-        Curtain curtain = FirstPlainCurtain();
+        Curtain curtain = PatternCurtain();
         if (DayEnded || running.HasValue || curtain == null || PatternDraft?.CanConfirm != true ||
-            !curtain.PatternDrafts.ContainsValue(PatternDraft) || MinutesUntilClose < PatternMinutes)
+            !curtain.PatternDrafts.ContainsValue(PatternDraft) || MinutesUntilClose < MinutesNeededForPatternConfirmation)
             return false;
         curtain.Pattern = PatternDraft.Kind;
         curtain.PatternGrade = PatternDraft.Grade;
@@ -246,8 +273,9 @@ public sealed partial class WorkshopOrder
 
     public VermilionTrimDraft OpenTrimDraft(CurtainEdgeStyle style = CurtainEdgeStyle.VermilionJade)
     {
-        Curtain curtain = FirstPlainCurtain();
-        if (!CanUseTrimStation || curtain == null || !CurtainEdgePalette.IsFinish(style))
+        Curtain curtain = TrimCurtain();
+        if (DayEnded || running.HasValue || curtain == null || !CurtainEdgePalette.IsFinish(style) ||
+            (curtain == warpRepairCurtain && Days == 4 && style != RequestedSheet(1).Edge))
             return null;
         if (!curtain.TrimDrafts.TryGetValue(style, out var selected))
         {
@@ -259,7 +287,7 @@ public sealed partial class WorkshopOrder
 
     public bool TryConfirmVermilionTrim()
     {
-        Curtain curtain = FirstPlainCurtain();
+        Curtain curtain = TrimCurtain();
         if (DayEnded || running.HasValue || curtain == null || TrimDraft?.Complete != true ||
             !curtain.TrimDrafts.ContainsValue(TrimDraft) || MinutesUntilClose < TrimMinutes)
             return false;

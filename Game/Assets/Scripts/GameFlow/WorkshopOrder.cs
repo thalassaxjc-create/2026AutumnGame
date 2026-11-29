@@ -193,7 +193,7 @@ public sealed partial class WorkshopOrder
     public int Hour => minuteOfDay / 60;
     public int Minute => minuteOfDay % 60;
     public int ElapsedGameMinutes => elapsedGameMinutes;
-    int SheetSteps => IsPatternOrder || RequiresVermilionTrim ? 7 : 6;
+    int SheetSteps => IsPatternOrder || RequiresVermilionTrim || Days == 4 ? 7 : 6;
     public int DeliveredCount => IsTeachingDay && TaughtLesson.HasValue ? 1 : deliveries.Count;
     public int CurrentSheetNumber => Mathf.Min(DeliveredCount + 1, RequiredSheets);
     public int TodayIncome { get; private set; }
@@ -247,7 +247,8 @@ public sealed partial class WorkshopOrder
                 return SheetSteps - 1;
             if (CurrentPhase != Phase.Production)
                 return 0;
-            if ((IsPatternOrder || RequiresVermilionTrim || Days == 4) && FirstPlainCurtain() != null)
+            if (((IsPatternOrder || RequiresVermilionTrim) && FirstPlainCurtain() != null) ||
+                HasThreadRepairBlank || HasWarpRepairBlank)
                 return (int)Stage.Pattern;
             if (FirstCurtain(CurtainState.Lacquered) != null || IsDrying)
                 return (int)Stage.Drying;

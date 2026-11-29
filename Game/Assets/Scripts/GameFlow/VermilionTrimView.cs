@@ -39,13 +39,16 @@ public sealed class VermilionTrimView : MonoBehaviour
         draft = null;
         work.SetActive(false);
         catalog.SetActive(true);
-        catalogNote.text = order == null ? "开发试玩" : $"阴干素帘 ×{order.PlainCurtains}";
+        bool repairing = order?.HasWarpRepairBlank == true;
+        catalogNote.text = order == null ? "开发试玩"
+            : repairing ? "老周的退修帘 · 收朱边青" : $"阴干素帘 ×{order.PlainCurtains}";
         for (int i = 0; i < choices.Length; i++)
         {
             var style = new WorkshopOrder.SheetStyle(CurtainPatternKind.None, CurtainEdgePalette.Choices[i]);
-            bool requested = order?.NeedsStyle(style) == true;
+            bool requested = order?.NeedsStyle(style) == true && (order.Days != 4 || repairing);
             choices[i].image.color = requested ? OrderCard : SampleCard;
             choiceStatus[i].text = requested ? "今日待交" : "";
+            choices[i].interactable = !repairing || style.Edge == order.RequestedSheet(1).Edge;
         }
     }
 

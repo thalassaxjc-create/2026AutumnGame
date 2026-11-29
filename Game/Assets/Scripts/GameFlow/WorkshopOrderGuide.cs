@@ -442,11 +442,11 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     {
         if (order.NeedsThreadRepair)
             return "去院子找老周，把断掉的龟纹线补上";
-        if (order.Days == 4 && order.DeliveredCount == 0 && order.PlainCurtains > 0)
+        if (order.HasThreadRepairBlank)
             return "到纹样台，把这张旧帘改成扎花";
         if (order.NeedsWarpRepair)
             return "去院子找老周，压平翘边";
-        if (order.Days == 4 && order.WarpRepaired && order.PlainCurtains > 0)
+        if (order.HasWarpRepairBlank)
             return "到上漆边台，给这张帘收朱边青";
         if (order.NeedsBamboo)
             return order.HarvestedStalks.Count >= BambooHarvest.HarvestCount
