@@ -8,6 +8,35 @@
 - **趁帘在阴干，决定怎么赚钱。** 两小时的等待可以拿去帮茶摊王老板写告示、卖青竹，或赶在下午替府上验纸。第一天写好告示，第二天还能多做一张罗纹帘卖给富商。李婶的斑竹能让整张帘的订单底价翻倍，被巡逻的黄狗逮住却要赔 100 元。交完订单以后，你还能接着挣钱，自己决定几点收工。
 - **最后要把学会的手艺教出去。** 第四天接纸坊退回来的帘，补好断线、压平翘边。第五天带艾琳到工位刮青、编帘、扎花。她把第二道的穿线方向记反时，你要抓住木梭，用空格帮她纠正。做完以后，一起决定把她的第一张帘留在哪儿。
 
+## 主要角色
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><img src="docs/characters/uncle.png" width="220" alt="舅舅立绘"></p>
+      <p><strong>舅舅</strong></p>
+      <p>宣纸帘工坊的师傅。他发起五天比试、布置委托，最后按三人的账本定继承人。</p>
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><img src="docs/characters/protagonist.png" width="220" alt="主角（玩家）立绘"></p>
+      <p><strong>主角（玩家）</strong></p>
+      <p>带着行李回村的大学生。你从一根青竹做起，在做帘、赶集和村里的差事之间安排时间。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><img src="docs/characters/xiaopi.png" width="220" alt="小皮立绘"></p>
+      <p><strong>小皮</strong></p>
+      <p>不服输的同场对手。他也接委托、做帘，赚到的钱记进自己的账本。</p>
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><img src="docs/characters/xiaobai.png" width="220" alt="小白立绘"></p>
+      <p><strong>小白</strong></p>
+      <p>嘴里叼着竹丝的小狗，也是五天比试的参赛者。每天收工，三个对手的收入一起上榜。</p>
+    </td>
+  </tr>
+</table>
+
 ## 开始游戏
 
 1. 用 Unity Hub 打开仓库里的 [Game 工程](Game/)，编辑器版本为 `6000.3.27f1`。
