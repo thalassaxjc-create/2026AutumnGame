@@ -59,7 +59,8 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         // A single fixed reference-size group keeps artwork and text together at every aspect ratio.
         var footer=WorkshopStoryUI.Region(root,"右下HUD布局",new Rect(1,0,0,0));
         footer.pivot=new Vector2(1,0);footer.sizeDelta=new Vector2(1161.6f,151.2f);
-        Art(footer, "常驻右下底边栏", FooterRect(.395f, 0, .605f, .14f));
+        var strip=Art(footer, "常驻右下底边栏", FooterRect(.395f, 0, .605f, .14f));
+        ((RectTransform)strip.transform.parent).anchoredPosition += new Vector2(24,-18);
         Icon(footer, "背包图标", FooterRect(.47f, .015f, .06f, .09f), () => Open("背包"));
         var journal = Icon(footer, "手册图标", FooterRect(.54f, .015f, .06f, .09f), () => Open("手册"));
         if (journalAction != null)
@@ -103,8 +104,8 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         portrait = Art(root, "小皮头像", new Rect(.38f, .36f, .24f, .35f));
         WorkshopStoryUI.Button(root, "关闭", "关闭", new Rect(.52f, .17f, .10f, .05f),
             WorkshopStoryUI.Green, 25, Close);
-        save = Icon(root, "保存图标", new Rect(.44f, .51f, .12f, .19f), () => body.text = "存档功能暂未开放");
-        menu = Icon(root, "主菜单图标", new Rect(.44f, .27f, .12f, .19f), ReturnToMenu);
+        save = Icon(root, "保存图标", new Rect(.4325f, .498125f, .135f, .21375f), () => body.text = "存档功能暂未开放");
+        menu = Icon(root, "主菜单图标", new Rect(.4325f, .258125f, .135f, .21375f), ReturnToMenu);
         modal.SetActive(false);
     }
 
@@ -305,7 +306,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
                 body.text = $"{DogName}  ¥{order.XiaoBaiFunds}";
                 break;
             case "设置":
-                body.text = "设置";
+                body.text = "";
                 break;
         }
     }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,6 +13,7 @@ public sealed class DialoguePanelV2 : MonoBehaviour
     RawImage portrait;
     ScrollRect scroll;
     RectTransform viewport;
+    RectTransform backgroundRect;
     string fallback;
     string shownPortrait;
     Action<int> choose;
@@ -21,7 +22,12 @@ public sealed class DialoguePanelV2 : MonoBehaviour
     {
         panel.rectTransform.anchorMin = new Vector2(.702f, .12f);
         panel.rectTransform.anchorMax = new Vector2(.965f, 1f);
-        panel.color = new Color32(45, 40, 36, 225);
+        // Keep the existing content geometry (especially portrait size) unchanged.
+        // Only the visible background ends above the footer.
+        panel.color = Color.clear;
+        var background=WorkshopStoryUI.Panel(panel.transform,"对话背景",new Rect(0,0,1,1),new Color32(45,40,36,225));
+        backgroundRect=background.rectTransform;backgroundRect.SetAsFirstSibling();
+        OnRectTransformDimensionsChange();
 
         body = existing;
         body.alignment = TextAnchor.UpperLeft;
@@ -64,6 +70,13 @@ public sealed class DialoguePanelV2 : MonoBehaviour
             choiceLabels[i] = label;
             button.gameObject.SetActive(false);
         }
+    }
+
+    void OnRectTransformDimensionsChange()
+    {
+        if(backgroundRect==null)return;
+        float height=((RectTransform)transform).rect.height;
+        backgroundRect.offsetMin=new Vector2(0,Mathf.Max(0,145.2f-height*.12f));
     }
 
     public void ResetSpeaker(string value) => fallback = value;

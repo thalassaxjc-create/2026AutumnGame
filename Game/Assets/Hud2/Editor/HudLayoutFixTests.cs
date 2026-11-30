@@ -11,7 +11,32 @@ using UnityEngine.UI;
 using Object=UnityEngine.Object;
 public sealed class HudLayoutFixTests
 {
+ int recordedChoice;
+ void RecordChoice(int value)=>recordedChoice=value;
  [UnityTearDown] public IEnumerator Cleanup(){if(Application.isPlaying)yield return new ExitPlayMode();}
+ [UnityTest] public IEnumerator LongDialogueAndEightChoicesKeepFooterClear()
+ {
+  EditorSceneManager.OpenScene("Assets/Scenes/WorkshopScene.unity");yield return new EnterPlayMode();
+  var root=new GameObject("长对话布局验证",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
+  var canvas=root.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;
+  var scaler=root.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1920,1080);scaler.matchWidthOrHeight=.5f;
+  var panel=new GameObject("对话容器",typeof(RectTransform),typeof(Image));panel.transform.SetParent(root.transform,false);((RectTransform)panel.transform).sizeDelta=Vector2.zero;
+  var label=new GameObject("台词",typeof(RectTransform),typeof(Text));label.transform.SetParent(panel.transform,false);
+  var text=label.GetComponent<Text>();text.font=GameUIFontSettings.Current.regular;text.color=Color.white;
+  var view=root.AddComponent<DialoguePanelV2>();view.Build(panel.GetComponent<Image>(),text);view.ResetSpeaker("舅舅");
+  view.Display(new[]{"舅舅："+new string('帘',2000)},0,false,new string[0],0,"E / Enter 继续    Esc 跳过",null);
+  yield return null;Canvas.ForceUpdateCanvases();
+  var scroll=root.GetComponentInChildren<ScrollRect>();Assert.That(scroll.content.rect.height,Is.GreaterThan(scroll.viewport.rect.height));
+  var bg=panel.transform.Find("对话背景").GetComponent<RectTransform>();
+  Assert.That(((RectTransform)root.transform).rect.height*.12f+bg.offsetMin.y,Is.GreaterThanOrEqualTo(145.1f));
+  Render(canvas,new Vector2Int(1920,1080),"-long-dialogue");
+  recordedChoice=-1;view.Display(new[]{"舅舅：请选择。"},0,true,Enumerable.Range(1,8).Select(n=>"选项 "+n).ToArray(),0,"",RecordChoice);
+  yield return null;Assert.That(root.GetComponentsInChildren<Button>().Length,Is.EqualTo(8));
+  foreach(var b in root.GetComponentsInChildren<Button>())Assert.That(((RectTransform)b.transform).anchorMin.y,Is.GreaterThan(.2f));
+  Render(canvas,new Vector2Int(1920,1080),"-eight-choices");
+  root.GetComponentsInChildren<Button>().Single(b=>b.name=="剧情选项 7").onClick.Invoke();Assert.That(recordedChoice,Is.EqualTo(7));
+  Object.Destroy(root);yield return null;yield return new ExitPlayMode();
+ }
  [UnityTest] public IEnumerator LiveGuideLayoutAndClockPopup()
  {
   EditorSceneManager.OpenScene("Assets/Scenes/WorldScene.unity");yield return new EnterPlayMode();
@@ -33,11 +58,20 @@ public sealed class HudLayoutFixTests
   Assert.That(((RectTransform)next.transform).anchoredPosition.y,Is.EqualTo(((RectTransform)clock.transform).anchoredPosition.y));
   Click(clock.GetComponentsInChildren<Button>().Single(b=>b.name=="时间 · 2×"));Assert.That(order.Speed,Is.EqualTo(WorkshopOrder.ClockSpeed.Double));
   Click(guide.transform.Find("时间面板外部关闭").GetComponent<Button>(),new Vector2(Screen.width*.5f,Screen.height*.5f));Assert.That(overlay.ClockExpanded,Is.False);
+  Assert.That(Mathf.Abs(((RectTransform)clock.transform).anchoredPosition.y-26+((RectTransform)guide.transform).rect.height*.0635f),Is.LessThan(.1f));
   foreach(var size in new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720),new Vector2Int(1600,1200)})Render(guide.GetComponent<Canvas>(),size);
+  var hud=guide.GetComponent<WorkshopHudV2>();hud.Open("设置");yield return null;
+  var modal=guide.transform.Find("随身界面");
+  Assert.That(modal.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="内容").text,Is.Empty);
+  var save=modal.GetComponentsInChildren<Button>().Single(b=>b.name=="保存图标按钮");
+  Assert.That(((RectTransform)save.transform).anchorMax.x-((RectTransform)save.transform).anchorMin.x,Is.EqualTo(.135f).Within(.0001f));
+  Render(guide.GetComponent<Canvas>(),new Vector2Int(1920,1080),"-settings");
+  Click(save);Assert.That(modal.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="内容").text,Is.EqualTo("存档功能暂未开放"));
+  hud.Close();yield return null;
   Click(button);yield return null;Click(button);Assert.That(clock.activeSelf,Is.False);
   if(order.CanCloseDay&&!order.TaughtLesson.HasValue){Click(button);yield return null;Click(next.GetComponent<Button>());for(int i=0;i<240&&order.Days==1;i++)yield return null;Assert.That(order.Days,Is.EqualTo(2));}
   yield return new ExitPlayMode();
  }
  static void Click(Button button,Vector2? point=null){Canvas.ForceUpdateCanvases();var r=(RectTransform)button.transform;var p=new PointerEventData(EventSystem.current){position=point??RectTransformUtility.WorldToScreenPoint(null,r.TransformPoint(r.rect.center))};var hits=new System.Collections.Generic.List<RaycastResult>();EventSystem.current.RaycastAll(p,hits);Assert.That(hits.Count,Is.GreaterThan(0),button.name);Assert.That(hits[0].gameObject.GetComponentInParent<Button>(),Is.EqualTo(button),button.name);ExecuteEvents.Execute(button.gameObject,p,ExecuteEvents.pointerClickHandler);}
- static void Render(Canvas canvas,Vector2Int size){Directory.CreateDirectory("Logs/BambooHarvest/HudLayoutFix");var camera=new GameObject("HUD verification").AddComponent<Camera>();var rt=new RenderTexture(size.x,size.y,24);var previous=RenderTexture.active;Texture2D image=null;try{rt.Create();camera.targetTexture=rt;canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=rt;image=new Texture2D(size.x,size.y,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,size.x,size.y),0,0);image.Apply();File.WriteAllBytes($"Logs/BambooHarvest/HudLayoutFix/{size.x}x{size.y}.png",image.EncodeToPNG());}finally{canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.worldCamera=null;camera.targetTexture=null;RenderTexture.active=previous;if(image!=null)Object.DestroyImmediate(image);rt.Release();Object.DestroyImmediate(rt);Object.DestroyImmediate(camera.gameObject);}}
+ static void Render(Canvas canvas,Vector2Int size,string suffix=""){Directory.CreateDirectory("Logs/BambooHarvest/HudLayoutFix");var camera=new GameObject("HUD verification").AddComponent<Camera>();var rt=new RenderTexture(size.x,size.y,24);var previous=RenderTexture.active;Texture2D image=null;try{rt.Create();camera.targetTexture=rt;canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=rt;image=new Texture2D(size.x,size.y,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,size.x,size.y),0,0);image.Apply();File.WriteAllBytes($"Logs/BambooHarvest/HudLayoutFix/{size.x}x{size.y}{suffix}.png",image.EncodeToPNG());}finally{canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.worldCamera=null;camera.targetTexture=null;RenderTexture.active=previous;if(image!=null)Object.DestroyImmediate(image);rt.Release();Object.DestroyImmediate(rt);Object.DestroyImmediate(camera.gameObject);}}
 }

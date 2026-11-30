@@ -69,6 +69,15 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
         endDayRect.sizeDelta = new Vector2(176, 52);
         endDayLabel = endDay.GetComponentInChildren<Text>();
         endDay.gameObject.SetActive(false);
+        OnRectTransformDimensionsChange();
+    }
+
+    void OnRectTransformDimensionsChange()
+    {
+        if(clockBar==null||endDay==null)return;
+        float top=((RectTransform)transform).rect.height*.0635f-26f;
+        ((RectTransform)clockBar.transform).anchoredPosition=new Vector2(235,-top);
+        ((RectTransform)endDay.transform).anchoredPosition=new Vector2(660,-top);
     }
 
     public void Refresh(bool worldVisible)
