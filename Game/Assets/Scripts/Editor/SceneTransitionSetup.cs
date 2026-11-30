@@ -1,4 +1,5 @@
 using System.Text;
+using CurtainVillageArt;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -101,26 +102,31 @@ public static class SceneTransitionSetup
             SceneTransitionState.SpawnWorkshopEntranceSouth,
             SceneTransitionState.SpawnWorkshopSouth);
 
-        Transform homeDoor = FindDeep("HomeEntranceMarker");
-        Transform homeEastDoor = FindDeep("HomeEastEntranceMarker");
-        if (homeDoor == null || homeEastDoor == null)
-            return "WorldScene: 找不到家西门或东门标记，已中止该场景配置。";
-        ConfigureWorldDoor(
-            root,
-            "HomeEntranceTrigger",
-            "HomeExteriorSpawn",
-            homeDoor,
-            SceneTransitionState.HomeSceneName,
-            SceneTransitionState.SpawnHomeEntrance,
-            SceneTransitionState.SpawnHomeExterior);
-        ConfigureWorldDoor(
-            root,
-            "HomeEastEntranceTrigger",
-            "HomeEastExteriorSpawn",
-            homeEastDoor,
-            SceneTransitionState.HomeSceneName,
-            SceneTransitionState.SpawnHomeEntranceEast,
-            SceneTransitionState.SpawnHomeExteriorEast);
+        if (FindDeep(CourtyardHouseSetup.HallMarkerName) is { } hallDoor)
+            CourtyardHouseSetup.ConnectWorld(root, hallDoor);
+        else
+        {
+            Transform homeDoor = FindDeep("HomeEntranceMarker");
+            Transform homeEastDoor = FindDeep("HomeEastEntranceMarker");
+            if (homeDoor == null || homeEastDoor == null)
+                return "WorldScene: 找不到家西门或东门标记，已中止该场景配置。";
+            ConfigureWorldDoor(
+                root,
+                "HomeEntranceTrigger",
+                "HomeExteriorSpawn",
+                homeDoor,
+                SceneTransitionState.HomeSceneName,
+                SceneTransitionState.SpawnHomeEntrance,
+                SceneTransitionState.SpawnHomeExterior);
+            ConfigureWorldDoor(
+                root,
+                "HomeEastEntranceTrigger",
+                "HomeEastExteriorSpawn",
+                homeEastDoor,
+                SceneTransitionState.HomeSceneName,
+                SceneTransitionState.SpawnHomeEntranceEast,
+                SceneTransitionState.SpawnHomeExteriorEast);
+        }
 
         DestroyIfFound("WorkshopEntranceTrigger");
         DestroyIfFound("WorkshopExteriorSpawn");
@@ -186,19 +192,25 @@ public static class SceneTransitionSetup
         EnsurePromptCanvas();
         RemoveDuplicateEventSystems();
 
-        Transform door = FindDeep("HomeDoor");
+        Transform hallDoor = FindDeep(CourtyardHouseSetup.HallDoorName);
+        Transform door = hallDoor ?? FindDeep("HomeDoor");
         Transform doorEast = FindDeep("HomeDoorEast");
-        if (door == null || doorEast == null)
+        if (door == null || (hallDoor == null && doorEast == null))
             return "HomeScene: 找不到 HomeDoor 或 HomeDoorEast，已中止该场景配置。";
 
         DestroyIfFound("WorkshopExitTriggerA");
         DestroyIfFound("WorkshopExitTriggerB");
         DestroyIfFound("WorkshopEntranceSpawn");
         DestroyIfFound("WorkshopEntranceSpawnSouth");
-        ConfigureExit(root, "HomeExitTrigger", door, SceneTransitionState.SpawnHomeExterior, "");
-        ConfigureExit(root, "HomeEastExitTrigger", doorEast, SceneTransitionState.SpawnHomeExteriorEast, "");
-        ConfigureInteriorSpawn(root, "HomeEntranceSpawn", door, FindDeep("Spawn_HomeInside"), SceneTransitionState.SpawnHomeEntrance);
-        ConfigureInteriorSpawn(root, "HomeEastEntranceSpawn", doorEast, FindDeep("Spawn_HomeInsideEast"), SceneTransitionState.SpawnHomeEntranceEast);
+        if (hallDoor != null)
+            CourtyardHouseSetup.ConnectHome(root, hallDoor);
+        else
+        {
+            ConfigureExit(root, "HomeExitTrigger", door, SceneTransitionState.SpawnHomeExterior, "");
+            ConfigureExit(root, "HomeEastExitTrigger", doorEast, SceneTransitionState.SpawnHomeExteriorEast, "");
+            ConfigureInteriorSpawn(root, "HomeEntranceSpawn", door, FindDeep("Spawn_HomeInside"), SceneTransitionState.SpawnHomeEntrance);
+            ConfigureInteriorSpawn(root, "HomeEastEntranceSpawn", doorEast, FindDeep("Spawn_HomeInsideEast"), SceneTransitionState.SpawnHomeEntranceEast);
+        }
         ApplyGameplayCamera();
 
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
@@ -576,3 +588,5 @@ public static class SceneTransitionSetup
         return value.sqrMagnitude < 0.0001f ? Vector3.forward : value.normalized;
     }
 }
+
+

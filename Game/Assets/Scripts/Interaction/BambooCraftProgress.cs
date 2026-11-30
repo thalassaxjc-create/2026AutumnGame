@@ -57,7 +57,7 @@ public sealed partial class BambooCraftProgress
     public int Damage { get; private set; }
     public int Revision { get; private set; }
     public bool LastDefective { get; private set; }
-    public string Message { get; private set; } = "按空格放置 1 根完整青竹";
+    public string Message { get; private set; } = "选一根竹子开始加工";
     public float GuideY => 0.5f;
     public float Coverage => removedCount / (float)removed.Length;
     public float SplitAccuracy => splitAttempts == 0 ? 1f : splitScoreSum / splitAttempts;

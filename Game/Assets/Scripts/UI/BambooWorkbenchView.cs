@@ -22,6 +22,7 @@ public class BambooWorkbenchView : MonoBehaviour
     readonly Vector2[] peelStart = new Vector2[16];
     readonly float[] peelAge = new float[16];
     int nextPeel, lastRevision = -1, lastRaw = -1;
+    int? lastSpotted;
     float lastPeelTime;
     int lastFeedbackSerial;
     float nextFinishingTextTime;
@@ -211,8 +212,12 @@ public class BambooWorkbenchView : MonoBehaviour
 
     public void Refresh()
     {
-        if (lastRevision == progress.Revision && lastRaw == GreenBambooBag.Count) return;
-        lastRevision = progress.Revision; lastRaw = GreenBambooBag.Count;
+        int raw = GreenBambooBag.Count;
+        int? spotted = WorkshopOrder.Current?.SpottedBamboo;
+        if (lastRevision == progress.Revision && lastRaw == raw && lastSpotted == spotted) return;
+        lastRevision = progress.Revision;
+        lastRaw = raw;
+        lastSpotted = spotted;
         var step = progress.Stage;
         bool splitting = step == BambooCraftProgress.Step.Splitting || step == BambooCraftProgress.Step.RoughReady;
         bool waiting = step == BambooCraftProgress.Step.PlaceBamboo;
@@ -226,7 +231,7 @@ public class BambooWorkbenchView : MonoBehaviour
         if (finishing)
         {
             finishingSurface.SetVerticesDirty();
-            if (lastFinishingStep != step || Time.unscaledTime >= nextFinishingTextTime)
+            if (step == BambooCraftProgress.Step.CraftFinished || lastFinishingStep != step || Time.unscaledTime >= nextFinishingTextTime)
             {
                 lastFinishingStep = step;
                 nextFinishingTextTime = Time.unscaledTime + 0.08f;
@@ -238,17 +243,19 @@ public class BambooWorkbenchView : MonoBehaviour
         surface.SetVerticesDirty();
         int rounds = progress.ScrapingRoundCount;
         int round = Mathf.Min(progress.ScrapingRoundsCompleted + (step == BambooCraftProgress.Step.StripFinished ? 0 : 1), rounds);
-        stage.text = waiting ? "准备 / 放置完整青竹" : splitting ? "01 / 劈竹     " + progress.Splits + " / 1 刀"
+        stage.text = waiting ? "准备 / 放置竹材" : splitting ? "01 / 劈竹     " + progress.Splits + " / 1 刀"
             : $"02 / 剐竹青     第 {round} / {rounds} 轮 · 本轮 {progress.ScrapingPiecesThisRound} 块";
         quality.text = waiting ? "准确率  —" : "准确率  " + Mathf.RoundToInt(progress.Accuracy * 100) + "%";
         stats.text = splitting ? $"粗竹片  {progress.RoughCount} / {BambooCraftProgress.PiecesPerBatch}"
             : "刮青完成  " + Mathf.FloorToInt(progress.Coverage * 100) + "%";
         coverageFill.sizeDelta = new Vector2(246 * (splitting ? progress.Splits : progress.Coverage), 9);
         detail.text = "深痕 " + progress.Damage + "  /  残次风险 " + Mathf.RoundToInt(progress.DefectChance * 100) + "%\n精竹片 " + progress.FineCount + "   残次 " + progress.DefectiveCount;
-        inventory.text = "青竹 " + GreenBambooBag.Count + "   粗片 " + progress.RoughCount + "   精片 " + progress.FineCount + "   残次 " + progress.DefectiveCount;
+        string spottedStock = spotted.HasValue ? $"   斑竹 {spotted.Value}" : "";
+        inventory.text = $"青竹 {raw}{spottedStock}   粗片 {progress.RoughCount}   精片 {progress.FineCount}   残次 {progress.DefectiveCount}";
         instruction.text = progress.Message;
-        prompt.text = splitting ? "左右均可；大致顺着亮线划过，无需紧贴或划满全长" : "按住左键持续持刀，移回竹面继续；竹节处避免猛划";
-        action.text = waiting ? "空格  放置青竹"
+        prompt.text = waiting ? "" : splitting ? "左右均可；大致顺着亮线划过，无需紧贴或划满全长"
+            : "按住左键持续持刀，移回竹面继续；竹节处避免猛划";
+        action.text = waiting ? (spotted.HasValue ? "空格 放青竹  ·  V 放入斑竹" : "空格  放置青竹")
             : step == BambooCraftProgress.Step.BatchFinished ? "空格  继续过剑门"
             : step == BambooCraftProgress.Step.RoughReady || step == BambooCraftProgress.Step.StripFinished ? "空格  开始下一轮" : "左键按住并拖动";
         if (step == BambooCraftProgress.Step.BatchFinished)
@@ -297,6 +304,8 @@ public class BambooWorkbenchView : MonoBehaviour
         action.text = gate ? "W / S  调整高度"
             : step == BambooCraftProgress.Step.DrawingReady ? "空格  开始下一组"
             : complete ? (WorkshopOrder.Current != null ? "Esc  返回工坊编帘" : "空格  加工下一批") : "右键按住 / 松开";
+        if (complete && lastSpotted is > 0)
+            action.text = "V 放入斑竹  ·  Esc 返回";
     }
 
     void Update()

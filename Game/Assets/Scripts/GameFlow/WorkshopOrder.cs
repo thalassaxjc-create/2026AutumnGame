@@ -275,6 +275,21 @@ public sealed partial class WorkshopOrder
             FirstDayStartMinute, FirstDayEndMinute);
     }
 
+#if UNITY_EDITOR
+    internal static WorkshopOrder StartDayThreeRecording(WorkshopOrderSettings settings)
+    {
+        var order = new WorkshopOrder(settings) { Funds = 435 };
+        order.CompleteOpening();
+        order.CloseIntroduction(Phase.Village);
+        while (order.Days < 3)
+        {
+            if (!order.CloseDay() || !order.TryStartNextDay())
+                throw new InvalidOperationException("无法准备第三天的录制起点。");
+        }
+        return order;
+    }
+#endif
+
     public void CompleteOpening()
     {
         if (CurrentPhase != Phase.Opening)

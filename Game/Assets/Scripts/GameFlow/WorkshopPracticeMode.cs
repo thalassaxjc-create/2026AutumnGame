@@ -11,7 +11,8 @@ public static class WorkshopPracticeMode
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void StartSession()
     {
-        Enabled = UnityEditor.SessionState.GetBool(PreferenceKey, false);
+        Enabled = !WorkshopOrderGuide.DayThreeRecordingRequested &&
+            UnityEditor.SessionState.GetBool(PreferenceKey, false);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

@@ -18,6 +18,7 @@ public static class SceneTransitionState
     public const string SpawnHomeEntranceEast = "HomeEntranceEast";
     public const string SpawnHomeExterior = "HomeExterior";
     public const string SpawnHomeExteriorEast = "HomeExteriorEast";
+    public const string SpawnHomeCourtyard = "HomeCourtyard";
 
     public static string PendingSpawnId { get; set; }
     public static bool IsLoading { get; set; }
@@ -54,3 +55,4 @@ public static class SceneTransitionState
         return id;
     }
 }
+
