@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -56,17 +56,21 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         hud = root.gameObject;
         Icon(root, "设置图标", new Rect(.022f, .895f, .045f, .083f), () => Open("设置"));
         Icon(root, "时间控制图标", new Rect(.073f, .895f, .045f, .083f), ToggleClock);
-        Art(root, "常驻右下底边栏", new Rect(.395f, 0, .605f, .14f));
-        Icon(root, "背包图标", new Rect(.47f, .008f, .06f, .09f), () => Open("背包"));
-        var journal = Icon(root, "手册图标", new Rect(.54f, .008f, .06f, .09f), () => Open("手册"));
+        // A single fixed reference-size group keeps artwork and text together at every aspect ratio.
+        var footer=WorkshopStoryUI.Region(root,"右下HUD布局",new Rect(1,0,0,0));
+        footer.pivot=new Vector2(1,0);footer.sizeDelta=new Vector2(1161.6f,151.2f);
+        Art(footer, "常驻右下底边栏", FooterRect(.395f, 0, .605f, .14f));
+        Icon(footer, "背包图标", FooterRect(.47f, .015f, .06f, .09f), () => Open("背包"));
+        var journal = Icon(footer, "手册图标", FooterRect(.54f, .015f, .06f, .09f), () => Open("手册"));
         if (journalAction != null)
             journal.gameObject.name = "打开手册";
-        Icon(root, "小皮图标", new Rect(.61f, .008f, .065f, .09f), () => Open("小皮"));
-        Icon(root, "七坨图标", new Rect(.68f, .008f, .06f, .09f), () => Open(DogName));
-        Art(root, "CurrencyIcon", new Rect(.77f, .058f, .028f, .05f));
-        funds = Label(root, "资金", new Rect(.805f, .052f, .09f, .067f), 36, TextAlignmentOptions.MidlineLeft);
-        clock = Label(root, "时间", new Rect(.90f, .048f, .095f, .065f), 57);
-        day = Label(root, "天数", new Rect(.90f, .002f, .095f, .055f), 36);
+        Icon(footer, "小皮图标", FooterRect(.61f, .015f, .065f, .09f), () => Open("小皮"));
+        Icon(footer, "七坨图标", FooterRect(.68f, .015f, .06f, .09f), () => Open(DogName));
+        Art(footer, "CurrencyIcon", FooterRect(.77f, .058f, .028f, .05f));
+        funds = Label(footer, "资金", FooterRect(.805f, .052f, .09f, .067f), 36, TextAlignmentOptions.MidlineLeft);
+        clock = Label(footer, "时间", FooterRect(.90f, .048f, .095f, .065f), 57);
+        clock.font = GameUIFontSettings.Current.boldTMP;
+        day = Label(footer, "天数", FooterRect(.90f, .002f, .095f, .055f), 36);
         for (int i = 0; i < gainLabels.Length; i++)
         {
             gainLabels[i] = Label(root, "材料获得提示 " + i,
@@ -258,7 +262,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
             previousBrightener = order.Brightener;
             funds.text = order.Funds.ToString();
             clock.text = $"{order.Hour:00}:{order.Minute:00}";
-            day.text = $"第 {order.Days} 天";
+            day.text = $"天数 {order.Days:00}";
             if (activePage != null)
                 RefreshPage(order);
         }
@@ -412,6 +416,9 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         button.onClick.AddListener(action);
         return button;
     }
+
+    static Rect FooterRect(float x,float y,float width,float height) =>
+        new Rect((x-.395f)/.605f,y/.14f,width/.605f,height/.14f);
 
     static TMP_Text Label(Transform parent, string name, Rect anchors, float size,
         TextAlignmentOptions alignment = TextAlignmentOptions.Center)

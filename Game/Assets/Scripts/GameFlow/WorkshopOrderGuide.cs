@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -198,27 +198,27 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     void BuildHud()
     {
         task = CreateLabel("任务提示", 30, new Vector2(780, 58));
-        task.alignment = TextAnchor.MiddleRight;
-        AnchorTopRight(task.rectTransform, new Vector2(-32, -48));
+        task.alignment = TextAnchor.MiddleLeft;
+        AnchorTopLeft(task.rectTransform, new Vector2(46, -145));
 
         teaHint = CreateLabel("茶摊支线提示", 24, new Vector2(720, 44));
-        teaHint.alignment = TextAnchor.MiddleRight;
+        teaHint.alignment = TextAnchor.MiddleLeft;
         teaHint.color = new Color32(255, 225, 156, 255);
         teaHint.text = "茶摊支线 · 村口过桥右转，帮王老板写告示";
-        AnchorTopRight(teaHint.rectTransform, new Vector2(-32, -112));
+        AnchorTopLeft(teaHint.rectTransform, new Vector2(46, -204));
         teaHint.enabled = false;
 
         collectorHint = CreateLabel("富商情报提示", 24, new Vector2(760, 44));
-        collectorHint.alignment = TextAnchor.MiddleRight;
+        collectorHint.alignment = TextAnchor.MiddleLeft;
         collectorHint.color = new Color32(255, 225, 156, 255);
-        AnchorTopRight(collectorHint.rectTransform, new Vector2(-32, -112));
+        AnchorTopLeft(collectorHint.rectTransform, new Vector2(46, -258));
         collectorHint.enabled = false;
 
         nightTraderHint = WorkshopStoryUI.Panel(transform, "夜间小贩提示", new Rect(1, 1, 0, 0), NightTraderHintColor);
         nightTraderHint.rectTransform.sizeDelta = new Vector2(650, 53);
-        AnchorTopRight(nightTraderHint.rectTransform, new Vector2(-32, -162));
+        AnchorTopLeft(nightTraderHint.rectTransform, new Vector2(46, -312));
         WorkshopStoryUI.Label(nightTraderHint.transform, "提示文字", "18:00 · 黑衣小贩已到村口牌楼旁，按 E 交易",
-            new Rect(.03f, .07f, .94f, .86f), 25, WorkshopStoryUI.Paper, TextAnchor.MiddleRight, bold: true);
+            new Rect(.03f, .07f, .94f, .86f), 25, WorkshopStoryUI.Paper, TextAnchor.MiddleLeft, bold: true);
         nightTraderHint.gameObject.SetActive(false);
 
         marker = CreateLabel("当前目标", 54, new Vector2(64, 76));
@@ -282,7 +282,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         if (order.TakeNightTraderArrivalNotice())
             nightTraderHighlightUntil = Time.unscaledTime + NightTraderHighlightSeconds;
         nightTraderHint.color = Time.unscaledTime < nightTraderHighlightUntil ? NightTraderArrivalColor : NightTraderHintColor;
-        nightTraderHint.rectTransform.anchoredPosition = new Vector2(-32, teaHint.enabled || collectorHint.enabled ? -162 : -112);
+        nightTraderHint.rectTransform.anchoredPosition = new Vector2(46, -204 - (teaHint.enabled ? 54 : 0) - (collectorHint.enabled ? 54 : 0));
     }
 
     void RefreshHud(WorkshopOrder order)
@@ -587,6 +587,10 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         shadow.effectColor = new Color(.16f, .10f, .07f, .95f);
         shadow.effectDistance = new Vector2(2, -2);
         return label;
+    }
+
+    static void AnchorTopLeft(RectTransform rect,Vector2 position) {
+        rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(0,1);rect.anchoredPosition=position;
     }
 
     static void AnchorTopRight(RectTransform rect, Vector2 position)

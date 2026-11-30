@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -433,6 +433,7 @@ public sealed class WorkshopOrderSceneTests
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
         Assert.That(GameObject.Find("打听消息"), Is.Null);
         yield return Press(keyboard, Key.Escape);
+        yield return OpenHudClock();
         Click(GameObject.Find("进入下一天"));
         yield return WaitForMorning(order, 2);
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
@@ -772,15 +773,15 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(dog.DisplayName, Is.EqualTo("七坨"));
         Assert.That(GameObject.Find("七坨图标按钮"), Is.Not.Null);
         var task = GameObject.Find("任务提示").GetComponent<RectTransform>();
-        Assert.That(task.anchorMin, Is.EqualTo(Vector2.one));
-        Assert.That(task.anchorMax, Is.EqualTo(Vector2.one));
-        Assert.That(task.pivot, Is.EqualTo(Vector2.one));
-        Assert.That(task.anchoredPosition, Is.EqualTo(new Vector2(-32f, -48f)),
-            "订单任务应独占右上区域，不能与左上角竹子背包重叠");
+        Assert.That(task.anchorMin, Is.EqualTo(new Vector2(0, 1)));
+        Assert.That(task.anchorMax, Is.EqualTo(new Vector2(0, 1)));
+        Assert.That(task.pivot, Is.EqualTo(new Vector2(0, 1)));
+        Assert.That(task.anchoredPosition, Is.EqualTo(new Vector2(46f, -145f)),
+            "订单任务应在左侧图标下方，保持左对齐");
         var booklet = GameObject.Find("打开手册").GetComponent<RectTransform>();
-        Assert.That(booklet.anchorMin.x, Is.GreaterThan(.5f));
-        Assert.That(booklet.anchorMax.y, Is.LessThan(.12f),
-            "手册按钮应在右下 HUD，避开右上角任务提示");
+        Assert.That(booklet.parent.name, Is.EqualTo("右下HUD布局"));
+        Assert.That(((RectTransform)booklet.parent).anchorMin, Is.EqualTo(new Vector2(1, 0)),
+            "手册随统一 HUD 容器锚定右下角");
         var elder = GameObject.Find("村口大爷").GetComponent<TemporaryDialogueEntryPoint>();
         var uncle = GameObject.Find("舅舅").GetComponent<TemporaryDialogueEntryPoint>();
         MoveNear(uncle.transform);
@@ -905,7 +906,10 @@ public sealed class WorkshopOrderSceneTests
             Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.OrderComplete));
             Assert.That(order.CanExplore, Is.True);
             if (day < WorkshopOrder.LastStoryDay)
+            {
+                yield return OpenHudClock();
                 Click(GameObject.Find("进入下一天"));
+            }
             else
             {
                 MoveNear(GameObject.Find("舅舅").transform);
@@ -1079,6 +1083,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.Brightener, Is.Zero);
         Assert.That(order.XiaoPiFunds, Is.Zero, "扣款在收工结算时生效");
         yield return Press(keyboard, Key.Escape);
+        yield return OpenHudClock();
         Click(GameObject.Find("进入下一天"));
         yield return WaitForMorning(order, 2);
         Assert.That((order.Funds, order.XiaoPiFunds, order.XiaoBaiFunds), Is.EqualTo((-60, 90, 150)));
@@ -2121,6 +2126,12 @@ public sealed class WorkshopOrderSceneTests
         screen.GetComponentsInChildren<Transform>(true).Single(item => item.name == name).gameObject;
 
     static void Click(ComputerUI screen, string name) => Click(Find(screen, name));
+
+    static IEnumerator OpenHudClock()
+    {
+        var overlay=Object.FindFirstObjectByType<WorkshopDayOverlay>();
+        if(!overlay.ClockExpanded){Click(GameObject.Find("时间控制图标按钮"));yield return Frames(2);}
+    }
 
     static void Click(GameObject button)
     {

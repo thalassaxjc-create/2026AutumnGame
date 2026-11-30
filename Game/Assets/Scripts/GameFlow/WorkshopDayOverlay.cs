@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,7 +15,12 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
     readonly Button[] speedButtons = new Button[Speeds.Length];
     WorkshopOrder order;
     GameObject clockBar;
-    public bool ClockExpanded { get; set; }
+    GameObject clockDismiss;
+    bool clockExpanded;
+    public bool ClockExpanded {
+        get=>clockExpanded;
+        set { clockExpanded=value;if(order!=null&&endDay!=null)Refresh(!GameFlowModalState.IsModalOpen&&!SceneTransitionState.IsLoading); }
+    }
     Button endDay;
     Text endDayLabel;
     WorkshopOrder.ClockSpeed renderedSpeed = (WorkshopOrder.ClockSpeed)(-1);
@@ -34,8 +39,13 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
     public void Build(WorkshopOrder story)
     {
         order = story;
+        clockExpanded=false;
+        var dismiss=WorkshopStoryUI.Panel(transform,"时间面板外部关闭",new Rect(0,0,1,1),Color.clear,true);
+        dismiss.canvasRenderer.cullTransparentMesh=false;
+        dismiss.gameObject.AddComponent<Button>().onClick.AddListener(()=>ClockExpanded=false);
+        clockDismiss=dismiss.gameObject;clockDismiss.SetActive(false);
         var bar = WorkshopStoryUI.Panel(transform, "时间倍率", new Rect(0, 1, 0, 0),
-            new Color32(45, 35, 27, 232));
+            new Color32(45, 35, 27, 232), true);
         bar.rectTransform.pivot = new Vector2(0, 1);
         bar.rectTransform.anchoredPosition = new Vector2(235, -88);
         bar.rectTransform.sizeDelta = new Vector2(405, 52);
@@ -55,19 +65,21 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
             WorkshopStoryUI.Green, 24, EndDay);
         var endDayRect = (RectTransform)endDay.transform;
         endDayRect.pivot = new Vector2(0, 1);
-        endDayRect.anchoredPosition = new Vector2(248, -20);
-        endDayRect.sizeDelta = new Vector2(176, 44);
+        endDayRect.anchoredPosition = new Vector2(660, -88);
+        endDayRect.sizeDelta = new Vector2(176, 52);
         endDayLabel = endDay.GetComponentInChildren<Text>();
+        endDay.gameObject.SetActive(false);
     }
 
     public void Refresh(bool worldVisible)
     {
         bool showClock = ClockExpanded && worldVisible && order.CurrentPhase != WorkshopOrder.Phase.Complete;
+        clockDismiss.SetActive(showClock);
         if (clockBar.activeSelf != showClock)
             clockBar.SetActive(showClock);
         if (showClock)
             DrawSpeed();
-        bool showEndDay = worldVisible && order.CanCloseDay && !order.TaughtLesson.HasValue;
+        bool showEndDay = ClockExpanded && worldVisible && order.CanCloseDay && !order.TaughtLesson.HasValue;
         if (endDay.gameObject.activeSelf != showEndDay)
             endDay.gameObject.SetActive(showEndDay);
         if (showEndDay)
