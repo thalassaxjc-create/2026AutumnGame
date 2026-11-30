@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -22,18 +21,12 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     WorkshopDayOverlay dayOverlay;
     ChopableBamboo forestTarget;
     Camera sceneCamera;
-    Text status;
-    Text inventory;
     Text task;
     Text teaHint;
     Text collectorHint;
     Image nightTraderHint;
     Text marker;
     float nightTraderHighlightUntil;
-    bool inventoryExpanded;
-    int displayedOrderRevision = -1;
-    int displayedInventoryRevision = -1;
-    int displayedCurtainRevision = -1;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetSession()
@@ -44,7 +37,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     // 室内独立预览保持可用；第一次进入村庄时才开启完整游戏。
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void StartStory()
+    internal static void StartStory()
     {
         if (WorkshopPracticeMode.Enabled)
             return;
@@ -91,7 +84,9 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         WorkshopOrder order = WorkshopOrder.Current;
         dayOverlay = gameObject.AddComponent<WorkshopDayOverlay>();
         dayOverlay.Build(order);
-        gameObject.AddComponent<WorkshopJournalView>().Build(order.Journal);
+        var journal = gameObject.AddComponent<WorkshopJournalView>();
+        journal.Build(order.Journal);
+        gameObject.AddComponent<WorkshopHudV2>().Build(dayOverlay, journal.OpenBook);
 
         if (scene.name == SceneTransitionState.WorldSceneName)
         {
@@ -202,14 +197,6 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     void BuildHud()
     {
-        status = CreateLabel("主线状态", 28, new Vector2(850, 54));
-        AnchorTopLeft(status.rectTransform, new Vector2(32, -24));
-        status.alignment = TextAnchor.MiddleLeft;
-
-        inventory = CreateLabel("背包", 25, new Vector2(650, 250));
-        AnchorTopLeft(inventory.rectTransform, new Vector2(32, -86));
-        inventory.alignment = TextAnchor.UpperLeft;
-
         task = CreateLabel("任务提示", 30, new Vector2(780, 58));
         task.alignment = TextAnchor.MiddleRight;
         AnchorTopRight(task.rectTransform, new Vector2(-32, -48));
@@ -247,12 +234,6 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
         bool unobstructed = !GameFlowModalState.IsModalOpen && !SceneTransitionState.IsLoading;
         order.Tick(Time.unscaledDeltaTime, unobstructed);
-        Keyboard keyboard = Keyboard.current;
-        if (unobstructed && keyboard != null && keyboard.bKey.wasPressedThisFrame)
-        {
-            inventoryExpanded = !inventoryExpanded;
-            displayedInventoryRevision = -1;
-        }
     }
 
     void LateUpdate()
@@ -263,9 +244,9 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
         RefreshHud(order);
         bool unobstructed = !GameFlowModalState.IsModalOpen && !SceneTransitionState.IsLoading;
-        dayOverlay.Refresh(unobstructed, inventoryExpanded);
+        dayOverlay.Refresh(unobstructed);
         unobstructed = !GameFlowModalState.IsModalOpen && !SceneTransitionState.IsLoading;
-        task.enabled = status.enabled = inventory.enabled = unobstructed;
+        task.enabled = unobstructed;
         RefreshVillageHints(order, unobstructed);
 
         Transform target = FindTarget(order);
@@ -306,11 +287,6 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     void RefreshHud(WorkshopOrder order)
     {
-        if (displayedOrderRevision != order.Revision)
-        {
-            displayedOrderRevision = order.Revision;
-            status.text = $"{order.DayName}  {order.Hour:00}:{order.Minute:00}    主角 ¥{order.Funds}    小皮 ¥{order.XiaoPiFunds}    小白 ¥{order.XiaoBaiFunds}";
-        }
         string next = TaskText(order);
         string shown = !order.IsTeachingDay && (order.CurrentPhase == WorkshopOrder.Phase.Production ||
             order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
@@ -318,19 +294,6 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             : next;
         if (task.text != shown)
             task.text = shown;
-
-        if (displayedInventoryRevision == WorkshopInventory.Revision && displayedCurtainRevision == order.CurtainRevision)
-            return;
-        displayedInventoryRevision = WorkshopInventory.Revision;
-        displayedCurtainRevision = order.CurtainRevision;
-        inventory.text = inventoryExpanded
-            ? $"背包  [B 收起]\n完整青竹 ×{WorkshopInventory.GreenBamboo}    斑竹 ×{order.SpottedBamboo}    增白剂 ×{order.Brightener}\n粗竹片 ×{WorkshopInventory.RoughPieces}    精竹片 ×{WorkshopInventory.FinePieces}    残次竹片 ×{WorkshopInventory.DefectivePieces}\n竹条 ×{WorkshopInventory.BambooRods}    残次竹条 ×{WorkshopInventory.DefectiveRods}\n竹丝 ×{WorkshopInventory.BambooThreads}    残次竹丝 ×{WorkshopInventory.DefectiveThreads}    其中斑竹丝 ×{WorkshopInventory.SpottedThreads}"
-            : $"背包 [B 展开]    青竹 ×{WorkshopInventory.GreenBamboo}    斑竹 ×{order.SpottedBamboo}    竹丝 ×{WorkshopInventory.TotalThreads}";
-        if (inventoryExpanded)
-            inventory.text += $"\n编好帘 ×{order.WovenCurtains}    漆帘 ×{order.LacqueredCurtains}    阴干中 ×{order.DryingCurtains}" +
-                $"\n阴干素帘 ×{order.PlainCurtains}    花纹／包边帘 ×{order.FinishedCurtains}";
-        else if (order.PlainCurtains > 0)
-            inventory.text += $"    阴干素帘 ×{order.PlainCurtains}";
     }
 
     Transform FindTarget(WorkshopOrder order)
@@ -567,7 +530,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                 Vector3.one * .48f, new Color32(246, 241, 222, 255));
             CreatePrimitivePart(dog.transform, PrimitiveType.Cube, "BambooThread", new Vector3(0f, .12f, 1.02f),
                 new Vector3(.08f, .08f, .95f), new Color32(222, 190, 111, 255), new Vector3(0f, 90f, 0f));
-            NpcDialogueInteraction interaction = ConfigureRuntimeNpc(dog, "小白", "小白叼着竹丝，冲你摇了摇尾巴。", 1.45f);
+            NpcDialogueInteraction interaction = ConfigureRuntimeNpc(dog, WorkshopHudV2.DogName, "七坨叼着竹丝，冲你摇了摇尾巴。", 1.45f);
             Transform nameplate = dog.transform.Find("Nameplate");
             if (nameplate != null)
                 nameplate.localPosition = Vector3.up * 1.05f;
@@ -624,13 +587,6 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         shadow.effectColor = new Color(.16f, .10f, .07f, .95f);
         shadow.effectDistance = new Vector2(2, -2);
         return label;
-    }
-
-    static void AnchorTopLeft(RectTransform rect, Vector2 position)
-    {
-        rect.anchorMin = rect.anchorMax = Vector2.up;
-        rect.pivot = Vector2.up;
-        rect.anchoredPosition = position;
     }
 
     static void AnchorTopRight(RectTransform rect, Vector2 position)

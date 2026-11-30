@@ -757,6 +757,8 @@ public sealed class WorkshopOrderSceneTests
         opening.CompleteImmediately();
         yield return Frames(2);
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Village));
+        Click(GameObject.Find("时间控制图标按钮"));
+        yield return Frames(2);
         Click(GameObject.Find("时间 · 暂停"));
         Assert.That(order.Speed, Is.EqualTo(WorkshopOrder.ClockSpeed.Paused));
         Click(GameObject.Find("时间 · 2×"));
@@ -766,7 +768,9 @@ public sealed class WorkshopOrderSceneTests
         Click(GameObject.Find("时间 · 正常"));
         Assert.That(order.Speed, Is.EqualTo(WorkshopOrder.ClockSpeed.Normal));
         Assert.That(GameObject.Find("小皮"), Is.Not.Null);
-        Assert.That(GameObject.Find("小白"), Is.Not.Null);
+        var dog = GameObject.Find("小白").GetComponent<NpcCharacter>();
+        Assert.That(dog.DisplayName, Is.EqualTo("七坨"));
+        Assert.That(GameObject.Find("七坨图标按钮"), Is.Not.Null);
         var task = GameObject.Find("任务提示").GetComponent<RectTransform>();
         Assert.That(task.anchorMin, Is.EqualTo(Vector2.one));
         Assert.That(task.anchorMax, Is.EqualTo(Vector2.one));
@@ -774,11 +778,9 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(task.anchoredPosition, Is.EqualTo(new Vector2(-32f, -48f)),
             "订单任务应独占右上区域，不能与左上角竹子背包重叠");
         var booklet = GameObject.Find("打开手册").GetComponent<RectTransform>();
-        Assert.That(booklet.anchorMin, Is.EqualTo(Vector2.zero));
-        Assert.That(booklet.anchorMax, Is.EqualTo(Vector2.zero));
-        Assert.That(booklet.pivot, Is.EqualTo(Vector2.zero));
-        Assert.That(booklet.anchoredPosition, Is.EqualTo(new Vector2(32f, 26f)),
-            "手册按钮应在左下角，避免与右上角任务提示重叠");
+        Assert.That(booklet.anchorMin.x, Is.GreaterThan(.5f));
+        Assert.That(booklet.anchorMax.y, Is.LessThan(.12f),
+            "手册按钮应在右下 HUD，避开右上角任务提示");
         var elder = GameObject.Find("村口大爷").GetComponent<TemporaryDialogueEntryPoint>();
         var uncle = GameObject.Find("舅舅").GetComponent<TemporaryDialogueEntryPoint>();
         MoveNear(uncle.transform);

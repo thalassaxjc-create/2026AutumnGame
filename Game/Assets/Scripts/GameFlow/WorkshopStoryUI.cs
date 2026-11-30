@@ -115,15 +115,15 @@ internal static class WorkshopStoryUI
         text.Append(CumulativeFundsText(record));
         if (record.Day == WorkshopOrder.LastStoryDay)
             text.Append($"\n五日名次    主角 第{record.RankOf(record.PlayerTotal)}    " +
-                $"小皮 第{record.RankOf(record.XiaoPiTotal)}    小白 第{record.RankOf(record.XiaoBaiTotal)}");
+                $"小皮 第{record.RankOf(record.XiaoPiTotal)}    {WorkshopHudV2.DogName} 第{record.RankOf(record.XiaoBaiTotal)}");
         return text.ToString();
     }
 
     internal static string DailyIncomeText(WorkshopOrder.DaySettlement record, string title) =>
-        $"{title}    主角 {record.PlayerIncome:+0;-0;0}    小皮 {record.XiaoPiIncome:+0;-0;0}    小白 {record.XiaoBaiIncome:+0;-0;0}";
+        $"{title}    主角 {record.PlayerIncome:+0;-0;0}    小皮 {record.XiaoPiIncome:+0;-0;0}    {WorkshopHudV2.DogName} {record.XiaoBaiIncome:+0;-0;0}";
 
     internal static string CumulativeFundsText(WorkshopOrder.DaySettlement record) =>
-        $"累计资金    主角 ¥{record.PlayerTotal}    小皮 ¥{record.XiaoPiTotal}    小白 ¥{record.XiaoBaiTotal}";
+        $"累计资金    主角 ¥{record.PlayerTotal}    小皮 ¥{record.XiaoPiTotal}    {WorkshopHudV2.DogName} ¥{record.XiaoBaiTotal}";
 
     internal static string SabotageText =>
         $"舅舅验出小皮的帘子发白，扣款 {WorkshopOrder.SabotagePenalty} 元。";

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -141,7 +141,6 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
     Phase phase = Phase.Closed;
     Action exitRequested;
-    Font uiFont;
     AudioSource audioSource;
     AudioClip leftClip;
     AudioClip rightClip;
@@ -956,11 +955,6 @@ public sealed class WeavingMinigameController : MonoBehaviour
         if (canvasRoot.GetComponent<GraphicRaycaster>() == null)
             canvasRoot.AddComponent<GraphicRaycaster>();
 
-        uiFont = Font.CreateDynamicFontFromOSFont(
-            new[] { "Microsoft YaHei", "微软雅黑", "SimHei", "黑体", "Arial Unicode MS", "Arial" }, 32);
-        if (uiFont == null)
-            uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
         RectTransform canvasRect = canvasRoot.GetComponent<RectTransform>();
         RectTransform backdrop = canvasRoot.transform.Find("LoomBackdrop") as RectTransform;
         if (backdrop == null)
@@ -1124,9 +1118,9 @@ public sealed class WeavingMinigameController : MonoBehaviour
     {
         RectTransform rect = CreateRect(parent, name, new Vector2(0.5f, 0.5f), position, size);
         Text text = rect.gameObject.AddComponent<Text>();
-        text.font = uiFont;
         text.fontSize = fontSize;
         text.fontStyle = FontStyle.Normal;
+        InteractionPromptUI.EnsureChineseFont(text);
         text.alignment = alignment;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Overflow;

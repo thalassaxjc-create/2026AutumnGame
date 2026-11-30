@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -21,6 +21,15 @@ public static class GreenBambooBag
         Count = 0;
         label = null;
         Changed = null;
+    }
+
+    public static void ClearForNewGame()
+    {
+        Count = 0;
+        if (label != null)
+            label.text = ItemName + " ×0";
+        WorkshopInventory.NotifyGreenBambooChanged();
+        Changed?.Invoke();
     }
 
     public static void AddOne()

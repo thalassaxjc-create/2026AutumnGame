@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1612172027c5099488e0d969d374559b, type: 3}
+  m_Name: GameUIFontSettings
+  m_EditorClassIdentifier: Assembly-CSharp::GameUIFontSettings
+  regular: {fileID: 12800000, guid: 6a593f0a801ae4e499f1d36495d2f581, type: 3}
+  bold: {fileID: 12800000, guid: 20f69aea553d7bd40844167172af65d4, type: 3}
+  regularTMP: {fileID: 11400000, guid: 38b11713f62e90142806c9b941208d7d, type: 2}
+  boldTMP: {fileID: 11400000, guid: 760979ccf202bc14ab6d1a71c3fdb510, type: 2}

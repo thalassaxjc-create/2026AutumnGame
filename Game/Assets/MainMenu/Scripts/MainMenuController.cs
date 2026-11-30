@@ -37,8 +37,19 @@ public sealed class MainMenuController : MonoBehaviour
 
         loading = true;
         startButton.interactable = quitButton.interactable = false;
+        SceneManager.sceneLoaded += StartStoryIfNeeded;
         SceneManager.LoadSceneAsync(SceneTransitionState.WorldScenePath, LoadSceneMode.Single);
     }
+
+    static void StartStoryIfNeeded(Scene scene, LoadSceneMode mode)
+    {
+        SceneManager.sceneLoaded -= StartStoryIfNeeded;
+        if (scene.path == SceneTransitionState.WorldScenePath && WorkshopOrder.Current == null)
+            WorkshopOrderGuide.StartStory();
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetCallbacks() => SceneManager.sceneLoaded -= StartStoryIfNeeded;
 
     public void QuitGame()
     {

@@ -15,6 +15,7 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
     readonly Button[] speedButtons = new Button[Speeds.Length];
     WorkshopOrder order;
     GameObject clockBar;
+    public bool ClockExpanded { get; set; }
     Button endDay;
     Text endDayLabel;
     WorkshopOrder.ClockSpeed renderedSpeed = (WorkshopOrder.ClockSpeed)(-1);
@@ -33,12 +34,13 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
     public void Build(WorkshopOrder story)
     {
         order = story;
-        var bar = WorkshopStoryUI.Panel(transform, "时间倍率", new Rect(1, 0, 0, 0),
+        var bar = WorkshopStoryUI.Panel(transform, "时间倍率", new Rect(0, 1, 0, 0),
             new Color32(45, 35, 27, 232));
-        bar.rectTransform.pivot = new Vector2(1, 0);
-        bar.rectTransform.anchoredPosition = new Vector2(-30, 26);
+        bar.rectTransform.pivot = new Vector2(0, 1);
+        bar.rectTransform.anchoredPosition = new Vector2(235, -88);
         bar.rectTransform.sizeDelta = new Vector2(405, 52);
         clockBar = bar.gameObject;
+        clockBar.SetActive(false);
         WorkshopStoryUI.Label(bar.transform, "标题", "时间", new Rect(.015f, .09f, .16f, .82f),
             24, WorkshopStoryUI.Paper, bold: true);
         for (int i = 0; i < Speeds.Length; i++)
@@ -53,14 +55,14 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
             WorkshopStoryUI.Green, 24, EndDay);
         var endDayRect = (RectTransform)endDay.transform;
         endDayRect.pivot = new Vector2(0, 1);
-        endDayRect.anchoredPosition = new Vector2(32, -333);
+        endDayRect.anchoredPosition = new Vector2(248, -20);
         endDayRect.sizeDelta = new Vector2(176, 44);
         endDayLabel = endDay.GetComponentInChildren<Text>();
     }
 
-    public void Refresh(bool worldVisible, bool inventoryExpanded)
+    public void Refresh(bool worldVisible)
     {
-        bool showClock = worldVisible && order.CurrentPhase != WorkshopOrder.Phase.Complete;
+        bool showClock = ClockExpanded && worldVisible && order.CurrentPhase != WorkshopOrder.Phase.Complete;
         if (clockBar.activeSelf != showClock)
             clockBar.SetActive(showClock);
         if (showClock)
@@ -70,7 +72,6 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
             endDay.gameObject.SetActive(showEndDay);
         if (showEndDay)
         {
-            ((RectTransform)endDay.transform).anchoredPosition = new Vector2(32, inventoryExpanded ? -338 : -129);
             endDayLabel.text = order.Days < WorkshopOrder.LastStoryDay ? "进入下一天" : "结算比赛";
             endDay.interactable = !VillageSpottedGrove.IsSneaking;
         }

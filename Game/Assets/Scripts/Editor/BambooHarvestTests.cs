@@ -171,7 +171,7 @@ public class BambooHarvestTests
         yield return SceneManager.LoadSceneAsync(SceneTransitionState.WorkshopSceneName);
         yield return null;
         Assert.That(GreenBambooBag.Count, Is.EqualTo(6));
-        Assert.That(GameObject.Find("背包"), Is.Not.Null, "正常剧情使用统一背包 HUD。");
+        Assert.That(GameObject.Find("背包图标按钮"), Is.Not.Null, "进入工坊后仍能从常驻 HUD 打开背包。");
         yield return SceneManager.LoadSceneAsync(SceneTransitionState.WorldSceneName);
         yield return null;
         harvest = Object.FindFirstObjectByType<BambooHarvest>();

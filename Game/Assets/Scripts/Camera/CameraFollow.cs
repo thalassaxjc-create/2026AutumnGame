@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 固定斜俯视跟随。镜头锁死不转、不晃，角色大致在画面中下，世界跟着平移。
@@ -33,6 +33,15 @@ public class CameraFollow : MonoBehaviour
     float orthographicSize = 13f;
 
     bool warnedMissingTarget;
+    Camera lens;
+    Transform dialogueFocus;
+    bool returningFromDialogue;
+
+    public void SetDialogueFocus(Transform focus)
+    {
+        dialogueFocus = focus;
+        returningFromDialogue = true;
+    }
 
     public Transform Target => target;
 
@@ -73,7 +82,29 @@ public class CameraFollow : MonoBehaviour
             return;
         }
 
-        transform.SetPositionAndRotation(LockedPosition(target.position), LockedRotation(target.position));
+        bool inDialogue = dialogueFocus != null;
+        Vector3 focus = inDialogue ? dialogueFocus.position : target.position;
+        Vector3 desired = LockedPosition(focus);
+        Quaternion rotation = LockedRotation(focus);
+        if (inDialogue)
+        {
+            float distance = Vector3.Distance(desired, focus);
+            float halfWidth = distance * Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad) * lens.aspect;
+            desired += rotation * Vector3.right * (halfWidth * .25f);
+            desired -= rotation * Vector3.up * (distance * .15f);
+        }
+
+        if (inDialogue || returningFromDialogue)
+        {
+            float blend = 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime);
+            transform.SetPositionAndRotation(Vector3.Lerp(transform.position, desired, blend),
+                Quaternion.Slerp(transform.rotation, rotation, blend));
+            returningFromDialogue = inDialogue || (transform.position - desired).sqrMagnitude >= .000025f;
+        }
+        else
+        {
+            transform.SetPositionAndRotation(desired, rotation);
+        }
     }
 
     public void SnapToTarget()
@@ -112,13 +143,14 @@ public class CameraFollow : MonoBehaviour
 
     void ApplyLens()
     {
-        Camera cameraComponent = GetComponent<Camera>();
-        if (cameraComponent == null)
+        if (lens == null)
+            lens = GetComponent<Camera>();
+        if (lens == null)
             return;
 
-        cameraComponent.orthographic = false;
-        cameraComponent.fieldOfView = fieldOfView;
-        cameraComponent.nearClipPlane = 0.2f;
-        cameraComponent.farClipPlane = 600f;
+        lens.orthographic = false;
+        lens.fieldOfView = fieldOfView;
+        lens.nearClipPlane = 0.2f;
+        lens.farClipPlane = 600f;
     }
 }

@@ -48,16 +48,19 @@ internal sealed class VillageActivityView
         WorkshopStoryUI.EnsureEventSystem(Root.transform);
         var dim = WorkshopStoryUI.Panel(Root.transform, "遮罩", new Rect(0, 0, 1, 1),
             new Color32(26, 19, 13, 166), true);
-        card = WorkshopStoryUI.Panel(dim.transform, "告示与交易", new Rect(.22f, .13f, .56f, .74f),
-            WorkshopStoryUI.Paper).transform;
-        WorkshopStoryUI.Panel(card, "木色横边", new Rect(0, .98f, 1, .02f), WorkshopStoryUI.Wood);
-        title = WorkshopStoryUI.Label(card, "标题", "", new Rect(.06f, .84f, .88f, .11f),
-            48, WorkshopStoryUI.Ink, TextAnchor.MiddleLeft, true);
-        headerAction = WorkshopStoryUI.Button(card, "茶摊消息", "", new Rect(.655f, .855f, .285f, .072f),
+        card = WorkshopStoryUI.Panel(dim.transform, "告示与交易", new Rect(.50f, .09f, .465f, .86f),
+            new Color32(45, 40, 36, 239)).transform;
+        WorkshopStoryUI.Panel(card, "木色横边", new Rect(0, .987f, 1, .013f), WorkshopStoryUI.Wood);
+        string portrait = DialoguePanelV2.PortraitFor(parent.GetComponent<NpcCharacter>()?.DisplayName);
+        if (portrait != null)
+            WorkshopHudV2.Art(card, portrait, new Rect(.87f, .838f, .085f, .13f));
+        title = WorkshopStoryUI.Label(card, "标题", "", new Rect(.06f, .84f, .79f, .11f),
+            38, WorkshopStoryUI.Paper, TextAnchor.MiddleLeft, true);
+        headerAction = WorkshopStoryUI.Button(card, "茶摊消息", "", new Rect(.60f, .855f, .26f, .072f),
             WorkshopStoryUI.Green, 24, NoAction);
         headerActionLabel = headerAction.GetComponentInChildren<Text>();
         body = WorkshopStoryUI.Label(card, "说明", "", new Rect(.06f, .54f, .88f, .28f),
-            31, WorkshopStoryUI.Ink, TextAnchor.UpperLeft);
+            26, WorkshopStoryUI.Paper, TextAnchor.UpperLeft);
         draft = WorkshopStoryUI.Label(card, "告示草稿", "", new Rect(.06f, .54f, .88f, .10f),
             29, WorkshopStoryUI.Green, TextAnchor.MiddleLeft, true);
         draft.gameObject.SetActive(false);
@@ -66,7 +69,7 @@ internal sealed class VillageActivityView
         {
             options[i] = WorkshopStoryUI.Button(card, "选项", "",
                 new Rect(.06f + (i % 2) * .45f, .435f - (i / 2) * .098f, .43f, .081f),
-                WorkshopStoryUI.Wood, 29, NoAction);
+                WorkshopStoryUI.Wood, 24, NoAction);
             optionLabels[i] = options[i].GetComponentInChildren<Text>();
         }
         WorkshopStoryUI.Button(card, "离开", "离开  Esc", new Rect(.06f, .035f, .27f, .078f),
@@ -100,7 +103,7 @@ internal sealed class VillageActivityView
             Layout(optionLabels[i].rectTransform, new Rect(.04f, .03f, .92f, .94f));
         }
         headerAction.gameObject.SetActive(false);
-        Layout(title.rectTransform, new Rect(.06f, .84f, .88f, .11f));
+        Layout(title.rectTransform, new Rect(.06f, .84f, .79f, .11f));
         primary.gameObject.SetActive(false);
         secondary.gameObject.SetActive(false);
         undo.gameObject.SetActive(false);
@@ -133,7 +136,7 @@ internal sealed class VillageActivityView
         {
             pullGauges = WorkshopStoryUI.Region(card, "试捞操作", new Rect(.10f, .17f, .80f, .34f));
             var wood = WorkshopStoryUI.Wood;
-            var ink = WorkshopStoryUI.Ink;
+            var ink = WorkshopStoryUI.Paper;
             WorkshopStoryUI.Label(pullGauges, "平衡", "帘面平衡", new Rect(0f, .71f, .25f, .20f), 24, ink);
             balanceTrack = WorkshopStoryUI.Panel(pullGauges, "平衡槽", new Rect(.28f, .73f, .70f, .16f), wood).rectTransform;
             WorkshopStoryUI.Panel(balanceTrack, "平稳区", new Rect(.39f, 0f, .22f, 1f), WorkshopStoryUI.Green);
@@ -215,7 +218,7 @@ internal sealed class VillageActivityView
 
     internal void SetHeaderAction(string caption, UnityAction action, bool enabled = true)
     {
-        Layout(title.rectTransform, new Rect(.06f, .84f, .565f, .11f));
+        Layout(title.rectTransform, new Rect(.06f, .84f, .52f, .11f));
         Bind(headerAction, headerActionLabel, caption, action, enabled);
     }
 

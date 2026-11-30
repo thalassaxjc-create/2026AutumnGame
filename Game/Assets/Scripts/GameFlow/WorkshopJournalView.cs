@@ -7,7 +7,6 @@ using UnityEngine.UI;
 internal sealed class WorkshopJournalView : MonoBehaviour
 {
     WorkshopJournal journal;
-    Button open;
     GameObject page;
     SettlementExitController modal;
     Text title;
@@ -27,12 +26,6 @@ internal sealed class WorkshopJournalView : MonoBehaviour
     internal void Build(WorkshopJournal book)
     {
         journal = book;
-        open = WorkshopStoryUI.Button(transform, "打开手册", "手册 [N]",
-            new Rect(0, 0, 0, 0), WorkshopStoryUI.Wood, 24, OpenBook);
-        var openRect = (RectTransform)open.transform;
-        openRect.pivot = new Vector2(0, 0);
-        openRect.anchoredPosition = new Vector2(32, 26);
-        openRect.sizeDelta = new Vector2(176, 44);
         var modalOwner = new GameObject("手册交互");
         modalOwner.transform.SetParent(transform, false);
         modal = modalOwner.AddComponent<SettlementExitController>();
@@ -49,7 +42,6 @@ internal sealed class WorkshopJournalView : MonoBehaviour
 
         bool available = !SceneTransitionState.IsLoading && !GameFlowModalState.IsModalOpen &&
             WorkshopOrder.Current?.CurrentPhase != WorkshopOrder.Phase.Opening;
-        open.gameObject.SetActive(available);
         Keyboard keyboard = Keyboard.current;
         if (modal.IsSettlementActive && keyboard != null &&
             (keyboard.escapeKey.wasPressedThisFrame || keyboard.nKey.wasPressedThisFrame))
@@ -106,7 +98,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         }
     }
 
-    void OpenBook()
+    internal void OpenBook()
     {
         if (GameFlowModalState.IsModalOpen || SceneTransitionState.IsLoading)
             return;

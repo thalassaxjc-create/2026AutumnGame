@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
@@ -9,6 +9,7 @@ public class InteractionPromptUI : MonoBehaviour
 {
     static InteractionPromptUI instance;
     static Font sharedChineseFont;
+    static bool ownsFallbackFont;
 
     public static bool IsVisible => instance != null && instance.label != null && instance.label.enabled;
     public static string CurrentMessage => IsVisible ? instance.label.text : string.Empty;
@@ -92,13 +93,17 @@ public class InteractionPromptUI : MonoBehaviour
         // 不能放在每帧 Show/Hide 的路径上反复创建。
         if (sharedChineseFont == null)
         {
-            sharedChineseFont = Font.CreateDynamicFontFromOSFont(
-                new[] { "Microsoft YaHei", "微软雅黑", "SimHei", "黑体", "Arial Unicode MS", "Arial" },
-                28);
+            var settings = GameUIFontSettings.Current;
+            sharedChineseFont = settings != null ? settings.regular : null;
+            ownsFallbackFont = sharedChineseFont == null;
+            if (ownsFallbackFont)
+                sharedChineseFont = Font.CreateDynamicFontFromOSFont(
+                    new[] { "Microsoft YaHei", "微软雅黑", "SimHei", "黑体", "Arial Unicode MS", "Arial" }, 28);
             if (sharedChineseFont == null)
                 return;
 
-            sharedChineseFont.hideFlags = HideFlags.HideAndDontSave;
+            if (ownsFallbackFont)
+                sharedChineseFont.hideFlags = HideFlags.HideAndDontSave;
 
 #if UNITY_EDITOR
             // 场景生成工具也会调用此方法；在静态引用丢失前释放编辑器中的原生字体。
@@ -112,8 +117,9 @@ public class InteractionPromptUI : MonoBehaviour
 #endif
         }
 
-        if (text.font != sharedChineseFont)
-            text.font = sharedChineseFont;
+        Font font = GameUIFontSettings.ForStyle(text.fontStyle) ?? sharedChineseFont;
+        if (text.font != font)
+            text.font = font;
     }
 
     static void ReleaseChineseFont()
@@ -121,11 +127,15 @@ public class InteractionPromptUI : MonoBehaviour
         if (sharedChineseFont == null)
             return;
 
+        if (ownsFallbackFont)
+        {
 #if UNITY_EDITOR
-        DestroyImmediate(sharedChineseFont);
+            DestroyImmediate(sharedChineseFont);
 #else
-        Destroy(sharedChineseFont);
+            Destroy(sharedChineseFont);
 #endif
+        }
         sharedChineseFont = null;
+        ownsFallbackFont = false;
     }
 }
