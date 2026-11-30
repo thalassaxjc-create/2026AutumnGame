@@ -180,7 +180,9 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     void UpdateMarker()
     {
         EnsureMarker();
-        bool visible = StoryAvailable && !dialogueOpen && !GameFlowModalState.IsModalOpen &&
+        bool showPrompt = nearbyPlayer != null && StoryAvailable && !dialogueOpen &&
+            !GameFlowModalState.IsInteractionBlocked && !SceneTransitionState.IsLoading;
+        bool visible = showPrompt || StoryAvailable && !dialogueOpen && !GameFlowModalState.IsModalOpen &&
             !SceneTransitionState.IsLoading &&
             !(WorkshopOrder.Current != null && dialogueEntryPoint is TemporaryDialogueEntryPoint dialogue &&
                 dialogue.HasReminderFor(WorkshopOrder.Current.CurrentPhase));
@@ -189,6 +191,10 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         if (!visible)
             return;
 
+        string caption = showPrompt ? promptText : "!";
+        if(markerLabel.text != caption)markerLabel.text=caption;
+        markerLabel.fontSize=showPrompt?28:72;
+        ((RectTransform)markerPivot).sizeDelta=new Vector2(showPrompt?480:100,100);
         markerPivot.localPosition = Vector3.up *
             (markerHeight + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4.5f)) * .12f);
         Camera camera = Camera.main;

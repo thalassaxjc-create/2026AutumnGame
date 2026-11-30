@@ -59,6 +59,10 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         // A single fixed reference-size group keeps artwork and text together at every aspect ratio.
         var footer=WorkshopStoryUI.Region(root,"右下HUD布局",new Rect(1,0,0,0));
         footer.pivot=new Vector2(1,0);footer.sizeDelta=new Vector2(1161.6f,151.2f);
+        // Preserve footer geometry; render it above the dialogue's overlay (320).
+        var footerCanvas=footer.gameObject.AddComponent<Canvas>();
+        footerCanvas.overrideSorting=true;footerCanvas.sortingOrder=321;
+        footer.gameObject.AddComponent<GraphicRaycaster>();
         var strip=Art(footer, "常驻右下底边栏", FooterRect(.395f, 0, .605f, .14f));
         ((RectTransform)strip.transform.parent).anchoredPosition += new Vector2(24,-18);
         Icon(footer, "背包图标", FooterRect(.47f, .015f, .06f, .09f), () => Open("背包"));

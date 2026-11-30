@@ -23,7 +23,7 @@ public sealed class DialoguePanelV2 : MonoBehaviour
         panel.rectTransform.anchorMin = new Vector2(.702f, .12f);
         panel.rectTransform.anchorMax = new Vector2(.965f, 1f);
         // Keep the existing content geometry (especially portrait size) unchanged.
-        // Only the visible background ends above the footer.
+        // Extend only the background behind the foreground footer.
         panel.color = Color.clear;
         var background=WorkshopStoryUI.Panel(panel.transform,"对话背景",new Rect(0,0,1,1),new Color32(45,40,36,225));
         backgroundRect=background.rectTransform;backgroundRect.SetAsFirstSibling();
@@ -76,7 +76,7 @@ public sealed class DialoguePanelV2 : MonoBehaviour
     {
         if(backgroundRect==null)return;
         float height=((RectTransform)transform).rect.height;
-        backgroundRect.offsetMin=new Vector2(0,Mathf.Max(0,145.2f-height*.12f));
+        backgroundRect.offsetMin=new Vector2(0,-height*.12f);
     }
 
     public void ResetSpeaker(string value) => fallback = value;
