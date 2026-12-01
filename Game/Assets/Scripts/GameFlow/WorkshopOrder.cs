@@ -10,6 +10,7 @@ public sealed partial class WorkshopOrder
     public enum QualityGrade { SPlus = -1, S, A, B, C, D }
     public enum ClockSpeed { Paused = 0, Normal = 1, Double = 2, Quadruple = 4 }
 
+    [Serializable]
     public readonly struct SheetStyle
     {
         public CurtainPatternKind Pattern { get; }
@@ -26,8 +27,10 @@ public sealed partial class WorkshopOrder
         internal bool Matches(SheetStyle other) => Pattern == other.Pattern && Edge == other.Edge;
     }
 
+    [Serializable]
     public readonly struct SheetDelivery
     {
+        public string CurtainId { get; }
         public SheetStyle Style { get; }
         public QualityGrade Weaving { get; }
         public QualityGrade Lacquer { get; }
@@ -39,8 +42,9 @@ public sealed partial class WorkshopOrder
         public int Reward { get; }
 
         internal SheetDelivery(SheetStyle style, QualityGrade weaving, QualityGrade lacquer, QualityGrade? patternGrade,
-            QualityGrade grade, decimal qualityMultiplier, decimal materialMultiplier, bool usedSpottedBamboo, int reward)
+            QualityGrade grade, decimal qualityMultiplier, decimal materialMultiplier, bool usedSpottedBamboo, int reward, string curtainId = null)
         {
+            CurtainId = curtainId;
             Style = style;
             Weaving = weaving;
             Lacquer = lacquer;
@@ -53,6 +57,7 @@ public sealed partial class WorkshopOrder
         }
     }
 
+    [Serializable]
     public readonly struct DaySettlement
     {
         public int Day { get; }
@@ -83,6 +88,22 @@ public sealed partial class WorkshopOrder
             PlayerTotal = order.Funds;
             XiaoPiTotal = order.XiaoPiFunds;
             XiaoBaiTotal = order.XiaoBaiFunds;
+        }
+
+        internal DaySettlement(DaySettlementSnapshot data)
+        {
+            Day = data.Day;
+            DeliveredCount = data.DeliveredCount;
+            RequiredSheets = data.RequiredSheets;
+            ReachedMidnight = data.ReachedMidnight;
+            BatchBonus = data.BatchBonus;
+            XiaoPiPenalized = data.XiaoPiPenalized;
+            PlayerIncome = data.PlayerIncome;
+            XiaoPiIncome = data.XiaoPiIncome;
+            XiaoBaiIncome = data.XiaoBaiIncome;
+            PlayerTotal = data.PlayerTotal;
+            XiaoPiTotal = data.XiaoPiTotal;
+            XiaoBaiTotal = data.XiaoBaiTotal;
         }
 
         public int RankOf(int funds) => 1 + (PlayerTotal > funds ? 1 : 0) +
@@ -411,7 +432,7 @@ public sealed partial class WorkshopOrder
         curtainStock.Remove(curtain);
         CurtainRevision++;
         deliveries.Add(new SheetDelivery(curtain.Style, curtain.Weaving, curtain.Lacquer, curtain.PatternGrade, grade,
-            quality, material, curtain.UsedSpotted, reward));
+            quality, material, curtain.UsedSpotted, reward, curtain.Id));
         ChangeFunds(reward);
         if (DeliveredCount == RequiredSheets)
         {
@@ -474,6 +495,7 @@ public sealed partial class WorkshopOrder
         orderRead = false;
         DayEnded = false;
         HarvestedStalks.Clear();
+        HarvestStates.Clear();
         deliveries.Clear();
         TodayIncome = 0;
         BatchBonus = 0;

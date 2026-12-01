@@ -6,7 +6,7 @@ using UnityEngine.UI;
 /// <summary>
 /// 本局背包里的完整青竹数量。
 /// </summary>
-public static class GreenBambooBag
+public static partial class GreenBambooBag
 {
     public const string ItemName = "完整青竹";
 

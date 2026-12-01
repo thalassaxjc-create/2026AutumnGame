@@ -33,11 +33,11 @@ internal sealed class WorkshopJournalView : MonoBehaviour
 
     void LateUpdate()
     {
-        if (journal == null)
+        if (journal == null || SceneTransitionState.IsLoading)
             return;
         if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
-            journal.Unphotographed.Clear();
-        if (capture == null && journal.Unphotographed.Count > 0 && !SceneTransitionState.IsLoading)
+            ResolvePendingPhotos(null);
+        if (capture == null && HasNewPending(journal.Unphotographed, journal.RestoredPhotos))
             capture = StartCoroutine(CaptureEventFrame());
 
         bool available = !SceneTransitionState.IsLoading && !GameFlowModalState.IsModalOpen &&
@@ -51,8 +51,25 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         }
         if (!available || capture != null)
             return;
-        if (journal.Unread.Count > 0 || (keyboard != null && keyboard.nKey.wasPressedThisFrame))
-            OpenBook();
+        if (keyboard != null && keyboard.nKey.wasPressedThisFrame) OpenBook();
+        else if (HasNewPending(journal.Unread, journal.RestoredUnread)) OpenBook(true);
+    }
+
+    static bool HasNewPending(Queue<WorkshopJournal.Entry> queue, HashSet<WorkshopJournal.Entry> historical)
+    {
+        foreach (var entry in queue) if (!historical.Contains(entry)) return true;
+        return false;
+    }
+
+    void ResolvePendingPhotos(byte[] jpeg)
+    {
+        int count = journal.Unphotographed.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var entry = journal.Unphotographed.Dequeue();
+            if (journal.RestoredPhotos.Contains(entry)) journal.Unphotographed.Enqueue(entry);
+            else entry.Photo = jpeg;
+        }
     }
 
     IEnumerator CaptureEventFrame()
@@ -80,12 +97,11 @@ internal sealed class WorkshopJournalView : MonoBehaviour
                     jpeg = ImageConversion.EncodeToJPG(reduced, 78);
                 }
             }
-            while (journal.Unphotographed.Count > 0)
-                journal.Unphotographed.Dequeue().Photo = jpeg;
+            ResolvePendingPhotos(jpeg);
         }
         catch (System.Exception error)
         {
-            journal.Unphotographed.Clear();
+            ResolvePendingPhotos(null);
             Debug.LogWarning($"手册截图失败，文字记录仍可查看：{error.Message}", this);
         }
         finally
@@ -98,7 +114,9 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         }
     }
 
-    internal void OpenBook()
+    internal void OpenBook() => OpenBook(false);
+
+    void OpenBook(bool newOnly)
     {
         if (GameFlowModalState.IsModalOpen || SceneTransitionState.IsLoading)
             return;
@@ -108,7 +126,16 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         if (journal.Unread.Count > 0)
         {
             people = false;
-            index = journal.Events.IndexOf(journal.Unread.Dequeue());
+            WorkshopJournal.Entry selected = null;
+            int count = journal.Unread.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var entry = journal.Unread.Dequeue();
+                if (selected == null && (!newOnly || !journal.RestoredUnread.Contains(entry))) selected = entry;
+                else journal.Unread.Enqueue(entry);
+            }
+            journal.RestoredUnread.Remove(selected);
+            index = Mathf.Max(0, journal.Events.IndexOf(selected));
         }
         else
         {
@@ -206,7 +233,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         if (capture != null)
             StopCoroutine(capture);
         capture = null;
-        journal?.Unphotographed.Clear();
+        if (journal != null && !GamePersistence.GameSessionBootstrap.IsSwitching) ResolvePendingPhotos(null);
         if (modal != null && modal.IsSettlementActive)
             modal.CloseAndResume();
         ReleasePhoto();

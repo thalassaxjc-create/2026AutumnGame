@@ -69,6 +69,7 @@ public sealed partial class WorkshopOrder
 
     void ChangeFunds(int amount)
     {
+        GamePersistence.SaveSafety.StateChanging();
         Funds += amount;
         TodayIncome += amount;
         Revision++;

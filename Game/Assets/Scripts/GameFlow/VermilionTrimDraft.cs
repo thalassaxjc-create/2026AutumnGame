@@ -45,7 +45,7 @@ internal readonly struct CurtainEdgePalette
 }
 
 /// <summary>The roller lays each straight edge and then follows the rounded fold into the next side.</summary>
-public sealed class VermilionTrimDraft
+public sealed partial class VermilionTrimDraft
 {
     public const int SideCount = 4;
     public const int SectionsPerSide = 8;

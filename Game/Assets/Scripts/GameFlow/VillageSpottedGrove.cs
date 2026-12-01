@@ -337,7 +337,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
     void OnDisable()
     {
         // Leaving a scene during the live QTE must not erase the risk or award materials.
-        if (timing && active == this && Application.isPlaying)
+        if (timing && active == this && Application.isPlaying && !GamePersistence.GameSessionBootstrap.IsSwitching)
             WorkshopOrder.Current?.TryResolveSpottedBambooTheft(caught: true);
         CloseTimingView();
         HideEntrancePrompt();

@@ -93,6 +93,17 @@ public class SceneTransitionManager : MonoBehaviour
         return SceneTransitionState.IsLoading;
     }
 
+    internal static bool CanLoadSessionScene(string path) =>
+        (path == SceneTransitionState.WorldScenePath || path == SceneTransitionState.WorkshopScenePath || path == SceneTransitionState.HomeScenePath)
+        && SceneUtility.GetBuildIndexByScenePath(path) >= 0;
+
+    // Session bootstrap retains the old scene for rollback; all spawn/input logic remains on this manager.
+    internal static AsyncOperation LoadForSession(string path)
+    {
+        if (!CanLoadSessionScene(path)) return null;
+        return SceneManager.LoadSceneAsync(SceneUtility.GetBuildIndexByScenePath(path), LoadSceneMode.Additive);
+    }
+
     void ApplyPendingSpawn()
     {
         string spawnId = SceneTransitionState.ConsumePendingSpawnId();
@@ -240,7 +251,7 @@ public class SceneTransitionManager : MonoBehaviour
         return match;
     }
 
-    static bool IsInsideAnyDoor(Transform player)
+    internal static bool IsInsideAnyDoor(Transform player)
     {
         DoorTransition[] doors = Object.FindObjectsByType<DoorTransition>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         for (int i = 0; i < doors.Length; i++)

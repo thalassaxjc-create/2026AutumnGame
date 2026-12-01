@@ -4,7 +4,7 @@ using UnityEngine;
 public enum CurtainPatternKind { None, Turtle, SingleThread, DoubleThread, Ribbed, TiedFlower }
 
 /// <summary>Records the shuttle position and the fixed scoring points on each pass.</summary>
-public sealed class CurtainPatternDraft
+public sealed partial class CurtainPatternDraft
 {
     public enum CrossingResult { Pending, Correct, Wrong }
 
