@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>挂在 BambooAreaMat 上：区域内 E 进入、空格放料、鼠标加工、Esc 返回。</summary>
@@ -90,7 +90,7 @@ public class BambooWorkbench : MonoBehaviour
             if (order?.CurrentLesson == WorkshopOrder.LessonBeat.Scrape)
             {
                 if (inArea)
-                    InteractionPromptUI.Show("按 E 教艾琳刮青");
+                    InteractionPromptUI.ShowAt("按 E 教艾琳刮青", transform);
                 else if (wasInArea)
                     InteractionPromptUI.Hide();
                 wasInArea = inArea;
@@ -99,10 +99,10 @@ public class BambooWorkbench : MonoBehaviour
                 return;
             }
             bool canWork = order == null || order.CanWorkBamboo;
-            if (inArea) InteractionPromptUI.Show(!canWork
+            if (inArea) InteractionPromptUI.ShowAt(!canWork
                 ? order.DayEnded ? "今日已收工" : order.IntroductionHint ?? "先采集完整青竹或到集市购买斑竹"
                 : order != null && order.SpottedBamboo > 0
-                    ? "按 E 篾竹，进台后按 V 放置斑竹" : "按 E 进入篾竹工作台");
+                    ? "按 E 篾竹，进台后按 V 放置斑竹" : "按 E 进入篾竹工作台", transform);
             else if (wasInArea) InteractionPromptUI.Hide();
             wasInArea = inArea;
             if (inArea && canWork && (order == null ? keyboard?.eKey.wasPressedThisFrame == true

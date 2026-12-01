@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>晾晒架交互与世界空间倒计时。阴干期间玩家可自由离开工坊。</summary>
@@ -31,7 +31,7 @@ public sealed class DryingStationTrigger : MonoBehaviour
             <= InteractionDistance * InteractionDistance;
         bool canStart = inRange && order.CanStartDrying;
         if (canStart)
-            InteractionPromptUI.Show(Prompt);
+            InteractionPromptUI.ShowAt(Prompt, transform);
         else if (wasInRange && InteractionPromptUI.CurrentMessage == Prompt)
             InteractionPromptUI.Hide();
         wasInRange = canStart;

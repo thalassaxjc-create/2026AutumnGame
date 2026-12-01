@@ -1,15 +1,17 @@
 using System.Collections.Generic;
 
-internal sealed class WorkshopJournal
+public sealed partial class WorkshopJournal
 {
     internal sealed class Entry
     {
+        public string Id { get; }
         public string Title { get; }
         public string Notes { get; }
         public byte[] Photo { get; set; }
 
-        public Entry(string title, string notes)
+        public Entry(string title, string notes, string id = null)
         {
+            Id = id ?? System.Guid.NewGuid().ToString("N");
             Title = title;
             Notes = notes;
         }
@@ -19,6 +21,9 @@ internal sealed class WorkshopJournal
     internal readonly List<Entry> People = new();
     internal readonly Queue<Entry> Unphotographed = new();
     internal readonly Queue<Entry> Unread = new();
+    // Historical pending records must not be photographed again in a different scene or auto-consumed by loading.
+    internal readonly HashSet<Entry> RestoredPhotos = new();
+    internal readonly HashSet<Entry> RestoredUnread = new();
     readonly HashSet<string> knownPeople = new();
 
     internal void AddEvent(string title, string notes, bool announce)

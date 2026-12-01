@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 
 /// <summary>工坊材料背包。工位与编帘共用同一批可消耗的材料。</summary>
-public static class WorkshopInventory
+public static partial class WorkshopInventory
 {
     internal static BambooCraftProgress TrackedCraft { get; private set; }
     public static int RoughPieces { get; private set; }
@@ -85,6 +85,7 @@ public static class WorkshopInventory
 
     internal static void NotifyChanged()
     {
+        GamePersistence.SaveSafety.StateChanging();
         Revision++;
         Changed?.Invoke();
     }

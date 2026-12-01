@@ -90,6 +90,9 @@ public sealed class AilinCompanion : MonoBehaviour
         part.transform.localScale = scale;
         Destroy(part.GetComponent<Collider>());
         var renderer = part.GetComponent<Renderer>();
-        renderer.material.color = color;
+        var properties = new MaterialPropertyBlock();
+        properties.SetColor("_BaseColor", color);
+        properties.SetColor("_Color", color);
+        renderer.SetPropertyBlock(properties);
     }
 }

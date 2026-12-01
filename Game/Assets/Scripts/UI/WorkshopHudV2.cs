@@ -35,6 +35,8 @@ public sealed class WorkshopHudV2 : MonoBehaviour
     RawImage background;
     Button save;
     Button menu;
+    Button load;
+    System.IDisposable settingsPause;
     RenderTexture backdrop;
     PlayerController player;
     bool playerEnabled;
@@ -56,26 +58,20 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         hud = root.gameObject;
         Icon(root, "设置图标", new Rect(.022f, .895f, .045f, .083f), () => Open("设置"));
         Icon(root, "时间控制图标", new Rect(.073f, .895f, .045f, .083f), ToggleClock);
-        // A single fixed reference-size group keeps artwork and text together at every aspect ratio.
-        var footer=WorkshopStoryUI.Region(root,"右下HUD布局",new Rect(1,0,0,0));
-        footer.pivot=new Vector2(1,0);footer.sizeDelta=new Vector2(1161.6f,151.2f);
-        // Preserve footer geometry; render it above the dialogue's overlay (320).
-        var footerCanvas=footer.gameObject.AddComponent<Canvas>();
-        footerCanvas.overrideSorting=true;footerCanvas.sortingOrder=321;
-        footer.gameObject.AddComponent<GraphicRaycaster>();
-        var strip=Art(footer, "常驻右下底边栏", FooterRect(.395f, 0, .605f, .14f));
-        ((RectTransform)strip.transform.parent).anchoredPosition += new Vector2(24,-18);
-        Icon(footer, "背包图标", FooterRect(.47f, .015f, .06f, .09f), () => Open("背包"));
-        var journal = Icon(footer, "手册图标", FooterRect(.54f, .015f, .06f, .09f), () => Open("手册"));
-        if (journalAction != null)
-            journal.gameObject.name = "打开手册";
-        Icon(footer, "小皮图标", FooterRect(.61f, .015f, .065f, .09f), () => Open("小皮"));
-        Icon(footer, "七坨图标", FooterRect(.68f, .015f, .06f, .09f), () => Open(DogName));
-        Art(footer, "CurrencyIcon", FooterRect(.77f, .058f, .028f, .05f));
-        funds = Label(footer, "资金", FooterRect(.805f, .052f, .09f, .067f), 36, TextAlignmentOptions.MidlineLeft);
-        clock = Label(footer, "时间", FooterRect(.90f, .048f, .095f, .065f), 57);
-        clock.font = GameUIFontSettings.Current.boldTMP;
-        day = Label(footer, "天数", FooterRect(.90f, .002f, .095f, .055f), 36);
+        var footerAsset=Resources.Load<WorkshopFooterView>("Hud2/WorkshopFooter");
+        if(footerAsset==null)throw new System.InvalidOperationException("Missing Hud2/WorkshopFooter prefab.");
+        var footer=Instantiate(footerAsset,root,false);
+        footer.name="右下HUD预制体";
+        // Only the outer shell follows the screen. Child layout stays authored in the prefab.
+        var shell=(RectTransform)footer.transform;
+        shell.anchorMin=Vector2.zero;shell.anchorMax=Vector2.one;shell.pivot=new Vector2(.5f,.5f);
+        shell.offsetMin=shell.offsetMax=Vector2.zero;shell.localScale=Vector3.one;
+        footer.backpack.onClick.AddListener(()=>Open("背包"));
+        footer.journal.onClick.AddListener(()=>Open("手册"));
+        footer.xiaoPi.onClick.AddListener(()=>Open("小皮"));
+        footer.dog.onClick.AddListener(()=>Open(DogName));
+        if(journalAction!=null)footer.journal.name="打开手册";
+        funds=footer.funds;clock=footer.clock;day=footer.day;
         for (int i = 0; i < gainLabels.Length; i++)
         {
             gainLabels[i] = Label(root, "材料获得提示 " + i,
@@ -88,6 +84,31 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         WorkshopInventory.Changed += OnStockChanged;
         BuildModal();
     }
+
+#if UNITY_EDITOR
+    public static void BuildFooterForMigration(Transform root)
+    {
+        // A single fixed reference-size group keeps artwork and text together at every aspect ratio.
+        var footer=WorkshopStoryUI.Region(root,"右下HUD布局",new Rect(1,0,0,0));
+        footer.pivot=new Vector2(1,0);footer.sizeDelta=new Vector2(1161.6f,151.2f);
+        // Preserve footer geometry; render it above the dialogue's overlay (320).
+        var footerCanvas=footer.gameObject.AddComponent<Canvas>();
+        footerCanvas.overrideSorting=true;footerCanvas.sortingOrder=321;
+        footer.gameObject.AddComponent<GraphicRaycaster>();
+        var strip=Art(footer, "常驻右下底边栏", FooterRect(.395f, 0, .605f, .14f));
+        ((RectTransform)strip.transform.parent).anchoredPosition += new Vector2(24,-18);
+        Icon(footer, "背包图标", FooterRect(.47f, .015f, .06f, .09f), () => {});
+        var journal = Icon(footer, "手册图标", FooterRect(.54f, .015f, .06f, .09f), () => {});
+
+        Icon(footer, "小皮图标", FooterRect(.61f, .015f, .065f, .09f), () => {});
+        Icon(footer, "七坨图标", FooterRect(.68f, .015f, .06f, .09f), () => {});
+        Art(footer, "CurrencyIcon", FooterRect(.77f, .058f, .028f, .05f));
+        var funds = Label(footer, "资金", FooterRect(.805f, .052f, .09f, .067f), 36, TextAlignmentOptions.MidlineLeft);
+        var clock = Label(footer, "时间", FooterRect(.90f, .048f, .095f, .065f), 57);
+        clock.font = GameUIFontSettings.Current.boldTMP;
+        var day = Label(footer, "天数", FooterRect(.90f, .002f, .095f, .055f), 36);
+    }
+#endif
 
     void BuildModal()
     {
@@ -108,8 +129,10 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         portrait = Art(root, "小皮头像", new Rect(.38f, .36f, .24f, .35f));
         WorkshopStoryUI.Button(root, "关闭", "关闭", new Rect(.52f, .17f, .10f, .05f),
             WorkshopStoryUI.Green, 25, Close);
-        save = Icon(root, "保存图标", new Rect(.4325f, .498125f, .135f, .21375f), () => body.text = "存档功能暂未开放");
-        menu = Icon(root, "主菜单图标", new Rect(.4325f, .258125f, .135f, .21375f), ReturnToMenu);
+        save = Icon(root, "保存图标", new Rect(.4325f, .61f, .135f, .13f), SaveFromSettings);
+        load = Icon(root, "读取图标", new Rect(.4325f, .425f, .135f, .13f), OpenSaveList);
+        menu = Icon(root, "主菜单图标", new Rect(.4325f, .24f, .135f, .13f),
+            () => GamePersistence.SaveMenuUI.Instance.AskReturnToMenu(ReturnToMenu));
         modal.SetActive(false);
     }
 
@@ -146,10 +169,12 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         bool isPerson = page is "小皮" or DogName;
         bool isInventory = page == "背包";
         bool isSettings = page == "设置";
+        if (isSettings) settingsPause = GamePersistence.SaveSafety.Pause("设置菜单已打开。");
         portrait.gameObject.SetActive(isPerson);
         if (isPerson)
             SetArt(portrait, page + "头像");
         save.gameObject.SetActive(isSettings);
+        load.gameObject.SetActive(isSettings);
         menu.gameObject.SetActive(isSettings);
         secondColumn.gameObject.SetActive(isInventory);
         body.rectTransform.anchorMin = isPerson ? new Vector2(.37f, .255f) : new Vector2(.375f, .29f);
@@ -195,6 +220,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
             return;
 
         activePage = null;
+        settingsPause?.Dispose(); settingsPause = null;
         modal.SetActive(false);
         background.enabled = false;
         if (player != null)
@@ -221,11 +247,38 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         SceneManager.LoadScene("MainMenu");
     }
 
+    void OpenSaveList()
+    {
+        GamePersistence.SaveMenuUI.Instance.OpenList(true, () =>
+        {
+            // A failed scene load may have disabled/closed the original settings view during rollback.
+            if (this != null && activePage == null) Open("设置");
+        });
+    }
+
+    void SaveFromSettings()
+    {
+        // Synchronous capture: keep the view/player lock, release only this menu's safety restrictions for the call.
+        settingsPause?.Dispose(); settingsPause = null;
+        GameFlowModalState.Release(this, false);
+        GamePersistence.SaveRequestResult result = null;
+        try { result = GamePersistence.SaveManager.Instance?.SaveManual(); }
+        finally
+        {
+            GameFlowModalState.Acquire(this);
+            settingsPause = GamePersistence.SaveSafety.Pause("设置菜单已打开。");
+        }
+        GamePersistence.SaveMenuUI.Instance.Notify(result == null ? "当前游戏会话尚未就绪。" :
+            result.Success ? "保存成功" : "保存失败：" + result.Message);
+    }
+
     void Update()
     {
         var keyboard = Keyboard.current;
         if (hud == null || keyboard == null)
             return;
+
+        if (GamePersistence.SaveMenuUI.ConsumesInput) return;
 
         if (activePage != null)
         {
@@ -379,7 +432,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
 
     internal static void SetArt(RawImage image, string name)
     {
-        var texture = Resources.Load<Texture2D>("Hud2/" + name);
+        var texture = name == "读取图标" ? Resources.Load<Texture2D>("SaveUI/读取图标") : Resources.Load<Texture2D>("Hud2/" + name);
         image.texture = texture;
         if (texture == null)
             return;
@@ -388,6 +441,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         {
             "七坨图标" => new Rect(817, 1428, 850, 870),
             "主菜单图标" or "保存图标" => new Rect(813, 1093, 1888, 692),
+            "读取图标" => new Rect(805, 1086, 1913, 711),
             "小皮图标" => new Rect(650, 1574, 1113, 667),
             "常驻右下底边栏" => new Rect(41, 557, 1186, 150),
             "手册图标" => new Rect(820, 1320, 676, 732),

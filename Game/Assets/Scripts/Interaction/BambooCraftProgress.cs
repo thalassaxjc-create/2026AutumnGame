@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>本局工坊材料和加工进度；退出工位/切换场景后继续，新一局重置。</summary>
-public static class BambooCraftSession
+public static partial class BambooCraftSession
 {
     public static BambooCraftProgress Current { get; private set; } = new BambooCraftProgress();
 

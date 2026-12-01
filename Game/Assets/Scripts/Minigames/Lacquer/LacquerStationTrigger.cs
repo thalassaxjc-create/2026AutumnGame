@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 刷大漆工作台的世界交互入口。负责玩家检测、交互提示与移动锁定；
@@ -41,7 +41,7 @@ public sealed class LacquerStationTrigger : MonoBehaviour
         if (minigameOpen || playerInRange == null || !IsAvailable || GameFlowModalState.IsInteractionBlocked)
             return;
 
-        InteractionPromptUI.Show(promptText);
+        InteractionPromptUI.ShowAt(promptText, transform);
         if (SceneTransitionManager.TryConsumeInteractPress())
             OpenMinigame();
     }
@@ -55,7 +55,7 @@ public sealed class LacquerStationTrigger : MonoBehaviour
         playerInRange = player;
         playerBody = player.GetComponent<CharacterController>();
         if (!minigameOpen && IsAvailable && !GameFlowModalState.IsInteractionBlocked)
-            InteractionPromptUI.Show(promptText);
+            InteractionPromptUI.ShowAt(promptText, transform);
     }
 
     void OnTriggerExit(Collider other)

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 /// 一根可砍的青竹。空格连砍到指定次数后倒下，并留下可拾取的完整青竹。
 /// </summary>
 [DisallowMultipleComponent]
-public class ChopableBamboo : MonoBehaviour
+public partial class ChopableBamboo : MonoBehaviour
 {
     public enum Stage
     {
@@ -128,14 +128,16 @@ public class ChopableBamboo : MonoBehaviour
 
         if (Application.isPlaying && enabled)
         {
+            InitializeSnapshotBinding();
             EnsureSource();
             BuildPlayVisuals();
-            if (WorkshopOrder.Current?.HarvestedStalks.Contains(name) == true)
+            if ((WorkshopOrder.Current?.HarvestedStalks.Contains(name) == true || WorkshopOrder.Current?.HarvestedStalks.Contains(PersistenceId) == true))
             {
                 stage = Stage.Collected;
                 visualRoot.gameObject.SetActive(false);
                 mark.SetActive(false);
             }
+            RestoreBoundSnapshot();
         }
     }
 
@@ -171,6 +173,7 @@ public class ChopableBamboo : MonoBehaviour
 
         if (breaking)
             BeginFall(playerPosition);
+        RememberSnapshot();
 
         return true;
     }
@@ -204,7 +207,8 @@ public class ChopableBamboo : MonoBehaviour
         dropLabel = null;
         drop = null;
         stage = Stage.Collected;
-        WorkshopOrder.Current?.HarvestedStalks.Add(name);
+        WorkshopOrder.Current?.HarvestedStalks.Add(PersistenceId);
+        RememberSnapshot();
         GreenBambooBag.AddOne();
         return true;
     }

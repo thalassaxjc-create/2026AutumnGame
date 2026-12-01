@@ -87,6 +87,9 @@ public sealed class DialoguePanelV2 : MonoBehaviour
         choose = selecting ? confirmChoice : null;
         index = Mathf.Clamp(index, 0, lines.Length - 1);
         string speaker = Speaker(lines[index]);
+        bool systemNotice=!selecting&&lines[index].StartsWith("【主线任务");
+        portrait.gameObject.SetActive(!systemNotice);
+        viewport.anchorMax=new Vector2(.945f,systemNotice ? .92f : .57f);
         string asset = selecting ? "主角头像" : PortraitFor(speaker) ?? "头像背景";
         if (asset != shownPortrait)
         {

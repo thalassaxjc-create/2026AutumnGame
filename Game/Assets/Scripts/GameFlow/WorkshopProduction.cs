@@ -7,6 +7,7 @@ public sealed partial class WorkshopOrder
 
     sealed class Curtain
     {
+        public string Id { get; }
         public QualityGrade Weaving { get; }
         public QualityGrade Lacquer { get; set; }
         public bool UsedDefective { get; }
@@ -22,8 +23,9 @@ public sealed partial class WorkshopOrder
         public bool IsPlain => State == CurtainState.Dried && Pattern == CurtainPatternKind.None && Edge == CurtainEdgeStyle.None;
         public QualityGrade Grade => CombineGrades(Weaving, Lacquer, PatternGrade);
 
-        public Curtain(QualityGrade weaving, bool defective, bool spotted)
+        public Curtain(QualityGrade weaving, bool defective, bool spotted, string id = null)
         {
+            Id = id ?? Guid.NewGuid().ToString("N");
             Weaving = weaving;
             UsedDefective = defective;
             UsedSpotted = spotted;
@@ -143,6 +145,7 @@ public sealed partial class WorkshopOrder
 
     void StockChanged(int workMinutes = 0)
     {
+        GamePersistence.SaveSafety.StateChanging();
         CurtainRevision++;
         UpdateOrderPhase();
         Revision++;

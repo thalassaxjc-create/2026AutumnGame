@@ -13,6 +13,12 @@ public static class GameFlowModalState
     public static bool WaitForInteractRelease { get; private set; }
     public static bool IsInteractionBlocked => IsModalOpen || WaitForInteractRelease;
 
+    public static bool HasOwner<T>()
+    {
+        foreach (var owner in Owners) if (owner is T) return true;
+        return false;
+    }
+
     public static bool Acquire(object owner)
     {
         if (owner == null)
@@ -46,4 +52,7 @@ public static class GameFlowModalState
         Owners.Clear();
         WaitForInteractRelease = false;
     }
+
+    // Called only after old scene roots have been disabled and their owners released.
+    internal static void ResetForSessionSwitch() => ResetState();
 }

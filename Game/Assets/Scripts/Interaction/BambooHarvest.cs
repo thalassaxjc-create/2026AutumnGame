@@ -6,7 +6,7 @@ using UnityEngine.UI;
 /// <summary>
 /// 本局背包里的完整青竹数量。
 /// </summary>
-public static class GreenBambooBag
+public static partial class GreenBambooBag
 {
     public const string ItemName = "完整青竹";
 
@@ -238,7 +238,7 @@ public class BambooHarvest : MonoBehaviour
             if (!order.DayEnded && hint != null && FindNearest(pos) != null)
             {
                 shownPrompt = hint;
-                InteractionPromptUI.Show(hint);
+                InteractionPromptUI.ShowAt(hint, FindNearest(pos).transform);
             }
             else ClearPrompt();
             return;
@@ -269,7 +269,7 @@ public class BambooHarvest : MonoBehaviour
         if (prompt != null)
         {
             shownPrompt = prompt;
-            InteractionPromptUI.Show(prompt);
+            InteractionPromptUI.ShowAt(prompt, (target != null ? target.transform : player.transform));
         }
         else
             ClearPrompt();

@@ -88,7 +88,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (!IsDialogueAvailable || closedCallback != null)
             return false;
-        view ??= new VillageActivityView(transform, Close);
+        view ??= new VillageActivityView(transform, Close, alignSideDialogueBackground: true);
         feedback = null;
         viewingOfficialTip = false;
         chosenWords.Clear();
