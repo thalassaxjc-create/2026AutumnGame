@@ -28,6 +28,18 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     Text marker;
     float nightTraderHighlightUntil;
 
+#if UNITY_EDITOR
+    public const string DayThreeRecordingKey = "AutumnGame.Recording.DayThree";
+    internal static bool DayThreeRecordingRequested => UnityEditor.SessionState.GetBool(DayThreeRecordingKey, false);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void SetRecordingSpawn()
+    {
+        if (DayThreeRecordingRequested)
+            SceneTransitionState.PendingSpawnId = SceneTransitionState.SpawnHomeExteriorEast;
+    }
+#endif
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetSession()
     {
@@ -66,7 +78,17 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                 return;
             }
             WorkshopInventory.StartFirstDay();
-            WorkshopOrder.Current = new WorkshopOrder(settings);
+#if UNITY_EDITOR
+            if (DayThreeRecordingRequested)
+            {
+                UnityEditor.SessionState.EraseBool(DayThreeRecordingKey);
+                WorkshopOrder.Current = WorkshopOrder.StartDayThreeRecording(settings);
+            }
+            else
+#endif
+            {
+                WorkshopOrder.Current = new WorkshopOrder(settings);
+            }
         }
 
         var root = new GameObject("主线订单引导", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),

@@ -336,7 +336,7 @@ public sealed partial class BambooCraftProgress
         if (Stage == Step.CraftFinished && TotalThreads == 0)
         {
             Stage = Step.PlaceBamboo;
-            Say("按空格放置下一根完整青竹");
+            Say("选下一根竹子继续加工");
         }
         else
             Revision++;
