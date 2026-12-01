@@ -56,26 +56,20 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         hud = root.gameObject;
         Icon(root, "设置图标", new Rect(.022f, .895f, .045f, .083f), () => Open("设置"));
         Icon(root, "时间控制图标", new Rect(.073f, .895f, .045f, .083f), ToggleClock);
-        // A single fixed reference-size group keeps artwork and text together at every aspect ratio.
-        var footer=WorkshopStoryUI.Region(root,"右下HUD布局",new Rect(1,0,0,0));
-        footer.pivot=new Vector2(1,0);footer.sizeDelta=new Vector2(1161.6f,151.2f);
-        // Preserve footer geometry; render it above the dialogue's overlay (320).
-        var footerCanvas=footer.gameObject.AddComponent<Canvas>();
-        footerCanvas.overrideSorting=true;footerCanvas.sortingOrder=321;
-        footer.gameObject.AddComponent<GraphicRaycaster>();
-        var strip=Art(footer, "常驻右下底边栏", FooterRect(.395f, 0, .605f, .14f));
-        ((RectTransform)strip.transform.parent).anchoredPosition += new Vector2(24,-18);
-        Icon(footer, "背包图标", FooterRect(.47f, .015f, .06f, .09f), () => Open("背包"));
-        var journal = Icon(footer, "手册图标", FooterRect(.54f, .015f, .06f, .09f), () => Open("手册"));
-        if (journalAction != null)
-            journal.gameObject.name = "打开手册";
-        Icon(footer, "小皮图标", FooterRect(.61f, .015f, .065f, .09f), () => Open("小皮"));
-        Icon(footer, "七坨图标", FooterRect(.68f, .015f, .06f, .09f), () => Open(DogName));
-        Art(footer, "CurrencyIcon", FooterRect(.77f, .058f, .028f, .05f));
-        funds = Label(footer, "资金", FooterRect(.805f, .052f, .09f, .067f), 36, TextAlignmentOptions.MidlineLeft);
-        clock = Label(footer, "时间", FooterRect(.90f, .048f, .095f, .065f), 57);
-        clock.font = GameUIFontSettings.Current.boldTMP;
-        day = Label(footer, "天数", FooterRect(.90f, .002f, .095f, .055f), 36);
+        var footerAsset=Resources.Load<WorkshopFooterView>("Hud2/WorkshopFooter");
+        if(footerAsset==null)throw new System.InvalidOperationException("Missing Hud2/WorkshopFooter prefab.");
+        var footer=Instantiate(footerAsset,root,false);
+        footer.name="右下HUD预制体";
+        // Only the outer shell follows the screen. Child layout stays authored in the prefab.
+        var shell=(RectTransform)footer.transform;
+        shell.anchorMin=Vector2.zero;shell.anchorMax=Vector2.one;shell.pivot=new Vector2(.5f,.5f);
+        shell.offsetMin=shell.offsetMax=Vector2.zero;shell.localScale=Vector3.one;
+        footer.backpack.onClick.AddListener(()=>Open("背包"));
+        footer.journal.onClick.AddListener(()=>Open("手册"));
+        footer.xiaoPi.onClick.AddListener(()=>Open("小皮"));
+        footer.dog.onClick.AddListener(()=>Open(DogName));
+        if(journalAction!=null)footer.journal.name="打开手册";
+        funds=footer.funds;clock=footer.clock;day=footer.day;
         for (int i = 0; i < gainLabels.Length; i++)
         {
             gainLabels[i] = Label(root, "材料获得提示 " + i,
@@ -88,6 +82,31 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         WorkshopInventory.Changed += OnStockChanged;
         BuildModal();
     }
+
+#if UNITY_EDITOR
+    public static void BuildFooterForMigration(Transform root)
+    {
+        // A single fixed reference-size group keeps artwork and text together at every aspect ratio.
+        var footer=WorkshopStoryUI.Region(root,"右下HUD布局",new Rect(1,0,0,0));
+        footer.pivot=new Vector2(1,0);footer.sizeDelta=new Vector2(1161.6f,151.2f);
+        // Preserve footer geometry; render it above the dialogue's overlay (320).
+        var footerCanvas=footer.gameObject.AddComponent<Canvas>();
+        footerCanvas.overrideSorting=true;footerCanvas.sortingOrder=321;
+        footer.gameObject.AddComponent<GraphicRaycaster>();
+        var strip=Art(footer, "常驻右下底边栏", FooterRect(.395f, 0, .605f, .14f));
+        ((RectTransform)strip.transform.parent).anchoredPosition += new Vector2(24,-18);
+        Icon(footer, "背包图标", FooterRect(.47f, .015f, .06f, .09f), () => {});
+        var journal = Icon(footer, "手册图标", FooterRect(.54f, .015f, .06f, .09f), () => {});
+
+        Icon(footer, "小皮图标", FooterRect(.61f, .015f, .065f, .09f), () => {});
+        Icon(footer, "七坨图标", FooterRect(.68f, .015f, .06f, .09f), () => {});
+        Art(footer, "CurrencyIcon", FooterRect(.77f, .058f, .028f, .05f));
+        var funds = Label(footer, "资金", FooterRect(.805f, .052f, .09f, .067f), 36, TextAlignmentOptions.MidlineLeft);
+        var clock = Label(footer, "时间", FooterRect(.90f, .048f, .095f, .065f), 57);
+        clock.font = GameUIFontSettings.Current.boldTMP;
+        var day = Label(footer, "天数", FooterRect(.90f, .002f, .095f, .055f), 36);
+    }
+#endif
 
     void BuildModal()
     {
