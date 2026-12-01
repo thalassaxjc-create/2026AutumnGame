@@ -256,6 +256,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         marker = CreateLabel("当前目标", 54, new Vector2(64, 76));
         marker.rectTransform.anchorMin = marker.rectTransform.anchorMax = Vector2.zero;
         marker.text = "!";
+        WorkshopMarkerGraphic.Attach(marker, transform, false);
     }
 
     void Update()
@@ -282,6 +283,9 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         RefreshVillageHints(order, unobstructed);
 
         Transform target = FindTarget(order);
+        // Only the presentation adapter follows this target; the original availability/interaction logic stays below.
+        var markerGraphic = marker.GetComponent<WorkshopMarkerGraphic>();
+        if (markerGraphic != null) markerGraphic.SetTarget(target);
         marker.enabled = false;
         if (!unobstructed || target == null || sceneCamera == null)
             return;

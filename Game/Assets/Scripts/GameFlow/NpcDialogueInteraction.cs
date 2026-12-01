@@ -233,6 +233,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         var outline = labelObject.AddComponent<Outline>();
         outline.effectColor = new Color(.12f, .07f, .02f, .96f);
         outline.effectDistance = new Vector2(2f, -2f);
+        WorkshopMarkerGraphic.Attach(markerLabel, transform, true);
         root.SetActive(false);
     }
 

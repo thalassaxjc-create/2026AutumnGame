@@ -13,11 +13,25 @@ public class InteractionPromptUI : MonoBehaviour
     Transform worldTarget;
     bool trackingWorldTarget;
     Camera promptCamera;
+    readonly Vector3[] promptCorners = new Vector3[4];
     Transform measuredTarget;
     Renderer targetRenderer;
 
     public static bool IsVisible => instance != null && instance.label != null && instance.label.enabled;
     public static string CurrentMessage => IsVisible ? instance.label.text : string.Empty;
+
+    // Read-only layout query used solely by workshop marker presentation. Does not change prompt text or placement.
+    public static bool TryGetWorldPromptBounds(Transform target, out Rect bounds)
+    {
+        bounds = default;
+        if (!IsVisible || !instance.trackingWorldTarget || instance.worldTarget == null || target == null) return false;
+        var source = instance.worldTarget;
+        if (source != target && !source.IsChildOf(target) && !target.IsChildOf(source)) return false;
+        var canvas = instance.label.canvas;
+        bounds = WorkshopMarkerGraphic.ScreenBounds(instance.label.rectTransform,
+            canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, instance.promptCorners);
+        return true;
+    }
 
     [SerializeField] Text label;
     [SerializeField] CanvasGroup canvasGroup;

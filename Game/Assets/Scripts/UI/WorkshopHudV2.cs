@@ -35,6 +35,8 @@ public sealed class WorkshopHudV2 : MonoBehaviour
     RawImage background;
     Button save;
     Button menu;
+    Button load;
+    System.IDisposable settingsPause;
     RenderTexture backdrop;
     PlayerController player;
     bool playerEnabled;
@@ -127,8 +129,10 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         portrait = Art(root, "小皮头像", new Rect(.38f, .36f, .24f, .35f));
         WorkshopStoryUI.Button(root, "关闭", "关闭", new Rect(.52f, .17f, .10f, .05f),
             WorkshopStoryUI.Green, 25, Close);
-        save = Icon(root, "保存图标", new Rect(.4325f, .498125f, .135f, .21375f), () => body.text = "存档功能暂未开放");
-        menu = Icon(root, "主菜单图标", new Rect(.4325f, .258125f, .135f, .21375f), ReturnToMenu);
+        save = Icon(root, "保存图标", new Rect(.4325f, .61f, .135f, .13f), SaveFromSettings);
+        load = Icon(root, "读取图标", new Rect(.4325f, .425f, .135f, .13f), OpenSaveList);
+        menu = Icon(root, "主菜单图标", new Rect(.4325f, .24f, .135f, .13f),
+            () => GamePersistence.SaveMenuUI.Instance.AskReturnToMenu(ReturnToMenu));
         modal.SetActive(false);
     }
 
@@ -165,10 +169,12 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         bool isPerson = page is "小皮" or DogName;
         bool isInventory = page == "背包";
         bool isSettings = page == "设置";
+        if (isSettings) settingsPause = GamePersistence.SaveSafety.Pause("设置菜单已打开。");
         portrait.gameObject.SetActive(isPerson);
         if (isPerson)
             SetArt(portrait, page + "头像");
         save.gameObject.SetActive(isSettings);
+        load.gameObject.SetActive(isSettings);
         menu.gameObject.SetActive(isSettings);
         secondColumn.gameObject.SetActive(isInventory);
         body.rectTransform.anchorMin = isPerson ? new Vector2(.37f, .255f) : new Vector2(.375f, .29f);
@@ -214,6 +220,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
             return;
 
         activePage = null;
+        settingsPause?.Dispose(); settingsPause = null;
         modal.SetActive(false);
         background.enabled = false;
         if (player != null)
@@ -240,11 +247,38 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         SceneManager.LoadScene("MainMenu");
     }
 
+    void OpenSaveList()
+    {
+        GamePersistence.SaveMenuUI.Instance.OpenList(true, () =>
+        {
+            // A failed scene load may have disabled/closed the original settings view during rollback.
+            if (this != null && activePage == null) Open("设置");
+        });
+    }
+
+    void SaveFromSettings()
+    {
+        // Synchronous capture: keep the view/player lock, release only this menu's safety restrictions for the call.
+        settingsPause?.Dispose(); settingsPause = null;
+        GameFlowModalState.Release(this, false);
+        GamePersistence.SaveRequestResult result = null;
+        try { result = GamePersistence.SaveManager.Instance?.SaveManual(); }
+        finally
+        {
+            GameFlowModalState.Acquire(this);
+            settingsPause = GamePersistence.SaveSafety.Pause("设置菜单已打开。");
+        }
+        GamePersistence.SaveMenuUI.Instance.Notify(result == null ? "当前游戏会话尚未就绪。" :
+            result.Success ? "保存成功" : "保存失败：" + result.Message);
+    }
+
     void Update()
     {
         var keyboard = Keyboard.current;
         if (hud == null || keyboard == null)
             return;
+
+        if (GamePersistence.SaveMenuUI.ConsumesInput) return;
 
         if (activePage != null)
         {
@@ -398,7 +432,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
 
     internal static void SetArt(RawImage image, string name)
     {
-        var texture = Resources.Load<Texture2D>("Hud2/" + name);
+        var texture = name == "读取图标" ? Resources.Load<Texture2D>("SaveUI/读取图标") : Resources.Load<Texture2D>("Hud2/" + name);
         image.texture = texture;
         if (texture == null)
             return;
@@ -407,6 +441,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         {
             "七坨图标" => new Rect(817, 1428, 850, 870),
             "主菜单图标" or "保存图标" => new Rect(813, 1093, 1888, 692),
+            "读取图标" => new Rect(805, 1086, 1913, 711),
             "小皮图标" => new Rect(650, 1574, 1113, 667),
             "常驻右下底边栏" => new Rect(41, 557, 1186, 150),
             "手册图标" => new Rect(820, 1320, 676, 732),

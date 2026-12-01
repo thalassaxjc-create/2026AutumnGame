@@ -33,7 +33,9 @@ internal sealed class VillageActivityView
 
     internal GameObject Root { get; }
 
-    internal VillageActivityView(Transform parent, UnityAction close)
+    internal VillageActivityView(Transform parent, UnityAction close) : this(parent, close, false) { }
+
+    internal VillageActivityView(Transform parent, UnityAction close, bool alignSideDialogueBackground)
     {
         Root = new GameObject("村里活动", typeof(RectTransform), typeof(Canvas),
             typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -50,6 +52,13 @@ internal sealed class VillageActivityView
             new Color32(26, 19, 13, 166), true);
         card = WorkshopStoryUI.Panel(dim.transform, "告示与交易", new Rect(.50f, .16f, .50f, .84f),
             new Color32(45, 40, 36, 239)).transform;
+        if (alignSideDialogueBackground)
+        {
+            var original = card.GetComponent<Image>();
+            var background = WorkshopStoryUI.Panel(card, "支线深色背景", new Rect(0, 0, 1, 1), original.color);
+            original.color = Color.clear;
+            background.gameObject.AddComponent<SideDialogueBackgroundFit>();
+        }
         WorkshopStoryUI.Panel(card, "木色横边", new Rect(0, .987f, 1, .013f), WorkshopStoryUI.Wood);
         string portrait = DialoguePanelV2.PortraitFor(parent.GetComponent<NpcCharacter>()?.DisplayName);
         if (portrait != null)
