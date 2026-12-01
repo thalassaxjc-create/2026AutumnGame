@@ -147,8 +147,9 @@ public sealed class WorkshopPromptSeamTests
         Assert.That(merchant.GetComponent<NpcDialogueInteraction>().TryBeginInteraction(), Is.True); yield return Frames();
         var fit = merchant.GetComponentInChildren<SideDialogueBackgroundFit>(); var background = (RectTransform)fit.transform;
         var card = (RectTransform)background.parent;
-        Assert.That(card.anchorMin, Is.EqualTo(new Vector2(.5f, .16f))); Assert.That(card.anchorMax, Is.EqualTo(Vector2.one));
-        var body = card.Find("说明").GetComponent<RectTransform>(); var min = body.anchorMin; var max = body.anchorMax;
+        Assert.That(card.anchorMin, Is.EqualTo(new Vector2(.66f, .16f)));
+        Assert.That(Vector2.Distance(card.anchorMax, new Vector2(.965f, 1)), Is.LessThan(.0001f));
+        var body = card.GetComponentsInChildren<Text>().Single(x => x.name == "说明").rectTransform; var min = body.anchorMin; var max = body.anchorMax;
         var footer = Object.FindFirstObjectByType<WorkshopFooterView>().GetComponentsInChildren<RawImage>().Single(x => x.name == "常驻右下底边栏");
         Assert.That(Bounds(background).yMin, Is.EqualTo(Bounds(footer.rectTransform).yMax - .5f).Within(1));
         Assert.That(Bounds(background).yMax, Is.EqualTo(Bounds(card).yMax).Within(.1f));

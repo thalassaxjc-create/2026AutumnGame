@@ -6,8 +6,11 @@ using UnityEngine.UI;
 internal sealed class VillageActivityView
 {
     const int OptionCount = 8;
+    static readonly Rect SideDialogueBounds = new(.66f, .16f, .305f, .84f);
     readonly Text title;
     readonly Text body;
+    readonly RectTransform bodyViewport;
+    readonly ScrollRect bodyScroll;
     readonly Button[] options = new Button[OptionCount];
     readonly Text[] optionLabels = new Text[OptionCount];
     readonly Transform card;
@@ -50,7 +53,8 @@ internal sealed class VillageActivityView
         WorkshopStoryUI.EnsureEventSystem(Root.transform);
         var dim = WorkshopStoryUI.Panel(Root.transform, "遮罩", new Rect(0, 0, 1, 1),
             new Color32(26, 19, 13, 166), true);
-        card = WorkshopStoryUI.Panel(dim.transform, "告示与交易", new Rect(.50f, .16f, .50f, .84f),
+        card = WorkshopStoryUI.Panel(dim.transform, "告示与交易",
+            alignSideDialogueBackground ? SideDialogueBounds : new Rect(.50f, .16f, .50f, .84f),
             new Color32(45, 40, 36, 239)).transform;
         if (alignSideDialogueBackground)
         {
@@ -70,8 +74,31 @@ internal sealed class VillageActivityView
         headerActionLabel = headerAction.GetComponentInChildren<Text>();
         body = WorkshopStoryUI.Label(card, "说明", "", new Rect(.06f, .54f, .88f, .28f),
             26, WorkshopStoryUI.Paper, TextAnchor.UpperLeft);
+        if (alignSideDialogueBackground)
+        {
+            title.resizeTextForBestFit = false;
+            title.horizontalOverflow = HorizontalWrapMode.Wrap;
+            body.resizeTextForBestFit = false;
+            body.horizontalOverflow = HorizontalWrapMode.Wrap;
+            body.verticalOverflow = VerticalWrapMode.Overflow;
+            var area = WorkshopStoryUI.Panel(card, "支线正文滚动区域", new Rect(.06f, .54f, .88f, .28f), Color.clear, true);
+            area.canvasRenderer.cullTransparentMesh = false;
+            bodyViewport = area.rectTransform;
+            area.gameObject.AddComponent<RectMask2D>();
+            body.transform.SetParent(bodyViewport, false);
+            body.rectTransform.anchorMin = new Vector2(0, 1);
+            body.rectTransform.anchorMax = Vector2.one;
+            body.rectTransform.pivot = new Vector2(0, 1);
+            body.rectTransform.offsetMin = body.rectTransform.offsetMax = Vector2.zero;
+            body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            bodyScroll = area.gameObject.AddComponent<ScrollRect>();
+            bodyScroll.viewport = bodyViewport; bodyScroll.content = body.rectTransform;
+            bodyScroll.horizontal = false; bodyScroll.scrollSensitivity = 32;
+            bodyScroll.movementType = ScrollRect.MovementType.Clamped;
+        }
         draft = WorkshopStoryUI.Label(card, "告示草稿", "", new Rect(.06f, .54f, .88f, .10f),
             29, WorkshopStoryUI.Green, TextAnchor.MiddleLeft, true);
+        if (alignSideDialogueBackground) draft.resizeTextForBestFit = false;
         draft.gameObject.SetActive(false);
 
         for (int i = 0; i < options.Length; i++)
@@ -80,8 +107,10 @@ internal sealed class VillageActivityView
                 new Rect(.06f + (i % 2) * .45f, .435f - (i / 2) * .098f, .43f, .081f),
                 WorkshopStoryUI.Wood, 24, NoAction);
             optionLabels[i] = options[i].GetComponentInChildren<Text>();
+            if (alignSideDialogueBackground) optionLabels[i].resizeTextForBestFit = false;
         }
-        WorkshopStoryUI.Button(card, "离开", "离开  Esc", new Rect(.76f, .045f, .18f, .055f),
+        WorkshopStoryUI.Button(card, "离开", "离开  Esc",
+            alignSideDialogueBackground ? new Rect(.68f, .045f, .26f, .055f) : new Rect(.76f, .045f, .18f, .055f),
             WorkshopStoryUI.Wood, 26, close);
         secondary = WorkshopStoryUI.Button(card, "清空词组", "清空", new Rect(.37f, .035f, .22f, .078f),
             WorkshopStoryUI.Wood, 26, NoAction);
@@ -117,7 +146,7 @@ internal sealed class VillageActivityView
         secondary.gameObject.SetActive(false);
         undo.gameObject.SetActive(false);
         draft.gameObject.SetActive(false);
-        Layout(body.rectTransform, new Rect(.06f, .54f, .88f, .28f));
+        Layout(bodyViewport != null ? bodyViewport : body.rectTransform, new Rect(.06f, .54f, .88f, .28f));
         Layout((RectTransform)secondary.transform, new Rect(.37f, .035f, .22f, .078f));
     }
 
@@ -215,9 +244,17 @@ internal sealed class VillageActivityView
         }
     }
 
-    internal void SetBody(string description) => body.text = description;
+    internal void SetBody(string description)
+    {
+        body.text = description;
+        if (bodyScroll != null)
+        {
+            bodyScroll.StopMovement();
+            body.rectTransform.anchoredPosition = Vector2.zero;
+        }
+    }
 
-    internal void SetExpandedBody() => Layout(body.rectTransform, new Rect(.06f, .17f, .88f, .65f));
+    internal void SetExpandedBody() => Layout(bodyViewport != null ? bodyViewport : body.rectTransform, new Rect(.06f, .17f, .88f, .65f));
 
     internal void SetOption(int index, string caption, UnityAction action, bool enabled = true) =>
         Bind(options[index], optionLabels[index], caption, action, enabled);
@@ -248,7 +285,7 @@ internal sealed class VillageActivityView
 
     internal void SetTeaDraft(string sentence, UnityAction withdraw, bool canWithdraw)
     {
-        Layout(body.rectTransform, new Rect(.06f, .66f, .88f, .17f));
+        Layout(bodyViewport != null ? bodyViewport : body.rectTransform, new Rect(.06f, .66f, .88f, .17f));
         Layout((RectTransform)secondary.transform, new Rect(.49f, .035f, .13f, .078f));
         draft.text = sentence;
         draft.gameObject.SetActive(true);
