@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
@@ -48,7 +48,7 @@ internal sealed class VillageActivityView
         WorkshopStoryUI.EnsureEventSystem(Root.transform);
         var dim = WorkshopStoryUI.Panel(Root.transform, "遮罩", new Rect(0, 0, 1, 1),
             new Color32(26, 19, 13, 166), true);
-        card = WorkshopStoryUI.Panel(dim.transform, "告示与交易", new Rect(.50f, .09f, .465f, .86f),
+        card = WorkshopStoryUI.Panel(dim.transform, "告示与交易", new Rect(.50f, .16f, .50f, .84f),
             new Color32(45, 40, 36, 239)).transform;
         WorkshopStoryUI.Panel(card, "木色横边", new Rect(0, .987f, 1, .013f), WorkshopStoryUI.Wood);
         string portrait = DialoguePanelV2.PortraitFor(parent.GetComponent<NpcCharacter>()?.DisplayName);
@@ -72,7 +72,7 @@ internal sealed class VillageActivityView
                 WorkshopStoryUI.Wood, 24, NoAction);
             optionLabels[i] = options[i].GetComponentInChildren<Text>();
         }
-        WorkshopStoryUI.Button(card, "离开", "离开  Esc", new Rect(.06f, .035f, .27f, .078f),
+        WorkshopStoryUI.Button(card, "离开", "离开  Esc", new Rect(.76f, .045f, .18f, .055f),
             WorkshopStoryUI.Wood, 26, close);
         secondary = WorkshopStoryUI.Button(card, "清空词组", "清空", new Rect(.37f, .035f, .22f, .078f),
             WorkshopStoryUI.Wood, 26, NoAction);
@@ -80,7 +80,7 @@ internal sealed class VillageActivityView
         undo = WorkshopStoryUI.Button(card, "撤回词组", "撤回", new Rect(.34f, .035f, .13f, .078f),
             WorkshopStoryUI.Wood, 26, NoAction);
         undo.gameObject.SetActive(false);
-        primary = WorkshopStoryUI.Button(card, "确认动作", "", new Rect(.64f, .035f, .30f, .078f),
+        primary = WorkshopStoryUI.Button(card, "确认动作", "", new Rect(.06f, .035f, .27f, .078f),
             WorkshopStoryUI.Green, 27, NoAction);
         primaryLabel = primary.GetComponentInChildren<Text>();
         Root.SetActive(false);

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(SettlementExitController))]
@@ -33,7 +33,7 @@ public sealed class VermilionTrimStation : MonoBehaviour
             HidePrompt();
             return;
         }
-        InteractionPromptUI.Show(Prompt);
+        InteractionPromptUI.ShowAt(Prompt, transform);
         if (SceneTransitionManager.TryConsumeInteractPress())
             Open(WorkshopPracticeMode.Enabled ? null : order);
     }

@@ -62,7 +62,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         if (dialogueOpen || nearbyPlayer == null || !StoryAvailable || GameFlowModalState.IsInteractionBlocked)
             return;
 
-        InteractionPromptUI.Show(promptText);
+
         if (SceneTransitionManager.TryConsumeInteractPress())
             TryBeginInteraction();
     }

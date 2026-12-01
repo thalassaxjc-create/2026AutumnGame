@@ -238,7 +238,7 @@ public class BambooHarvest : MonoBehaviour
             if (!order.DayEnded && hint != null && FindNearest(pos) != null)
             {
                 shownPrompt = hint;
-                InteractionPromptUI.Show(hint);
+                InteractionPromptUI.ShowAt(hint, FindNearest(pos).transform);
             }
             else ClearPrompt();
             return;
@@ -269,7 +269,7 @@ public class BambooHarvest : MonoBehaviour
         if (prompt != null)
         {
             shownPrompt = prompt;
-            InteractionPromptUI.Show(prompt);
+            InteractionPromptUI.ShowAt(prompt, (target != null ? target.transform : player.transform));
         }
         else
             ClearPrompt();

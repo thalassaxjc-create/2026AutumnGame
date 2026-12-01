@@ -10,6 +10,11 @@ public class InteractionPromptUI : MonoBehaviour
     static InteractionPromptUI instance;
     static Font sharedChineseFont;
     static bool ownsFallbackFont;
+    Transform worldTarget;
+    bool trackingWorldTarget;
+    Camera promptCamera;
+    Transform measuredTarget;
+    Renderer targetRenderer;
 
     public static bool IsVisible => instance != null && instance.label != null && instance.label.enabled;
     public static string CurrentMessage => IsVisible ? instance.label.text : string.Empty;
@@ -40,6 +45,7 @@ public class InteractionPromptUI : MonoBehaviour
     {
         if (instance == null || GameFlowModalState.IsInteractionBlocked)
             return;
+        instance.worldTarget=null;instance.trackingWorldTarget=false;
         instance.EnsureLabel();
         if (instance.label == null)
             return;
@@ -49,13 +55,51 @@ public class InteractionPromptUI : MonoBehaviour
         SetVisible(true);
     }
 
+    // Use the existing scene label and lifetime; only its presentation follows the source.
+    public static void ShowAt(string message, Transform source)
+    {
+        Show(message);
+        if(instance==null||source==null||GameFlowModalState.IsInteractionBlocked)return;
+        instance.worldTarget=source;instance.trackingWorldTarget=true;
+        if(instance.measuredTarget!=source){instance.measuredTarget=source;instance.targetRenderer=source.GetComponentInChildren<Renderer>();}
+        instance.label.fontSize=22;
+        instance.label.resizeTextForBestFit=true;instance.label.resizeTextMinSize=16;instance.label.resizeTextMaxSize=22;
+        instance.label.alignment=TextAnchor.LowerCenter;
+        instance.LateUpdate();
+    }
+
+    void LateUpdate()
+    {
+        if(!trackingWorldTarget)return;
+        if(worldTarget==null){Hide();return;}
+        if(promptCamera==null)promptCamera=Camera.main;
+        if(promptCamera==null||label==null)return;
+        var canvas=label.canvas;float scale=Mathf.Max(.001f,canvas.scaleFactor);
+        var rect=label.rectTransform;
+        rect.anchorMin=rect.anchorMax=new Vector2(.5f,.5f);rect.pivot=new Vector2(.5f,0);
+        rect.sizeDelta=new Vector2(Mathf.Min(560,Screen.width*.8f/scale),110);
+        Vector3 above=worldTarget.position+Vector3.up*2.2f;
+        if(targetRenderer!=null)above.y=Mathf.Max(above.y,targetRenderer.bounds.max.y+.4f);
+        Vector3 screen=promptCamera.WorldToScreenPoint(above);
+        bool visible=screen.z>0&&!GameFlowModalState.IsInteractionBlocked;
+        SetVisible(visible);
+        float half=rect.rect.width*scale*.5f;
+        screen.x=Mathf.Clamp(screen.x,half+12,Mathf.Max(half+12,Screen.width-half-12));
+        screen.y=Mathf.Clamp(screen.y,Screen.height*.20f,Mathf.Max(Screen.height*.20f,Screen.height-rect.rect.height*scale-12));
+        var parent=(RectTransform)rect.parent;
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,screen,canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:canvas.worldCamera,out var local);
+        rect.anchoredPosition=local-parent.rect.center;
+    }
+
     public static void Hide()
     {
+        if(instance!=null){instance.worldTarget=null;instance.trackingWorldTarget=false;}
         SetVisible(false);
     }
 
     public static void HideImmediate()
     {
+        if(instance!=null){instance.worldTarget=null;instance.trackingWorldTarget=false;}
         SetVisible(false);
     }
 

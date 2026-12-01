@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -127,7 +127,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         entrancePrompt = order.CanStealSpottedBamboo ? "按 E 潜入李婶的斑竹地" :
             order.SpottedGroveHarvested ? "这里的斑竹已经砍过了" : "黄狗还在警觉，明天再来";
         nearEntrance = true;
-        InteractionPromptUI.Show(entrancePrompt);
+        InteractionPromptUI.ShowAt(entrancePrompt, entrance);
         if (!order.CanStealSpottedBamboo || !SceneTransitionManager.TryConsumeInteractPress())
             return;
         ShowBriefing();
