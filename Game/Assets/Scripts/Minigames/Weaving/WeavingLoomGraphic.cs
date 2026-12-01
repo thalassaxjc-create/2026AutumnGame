@@ -1,8 +1,9 @@
 using UnityEngine;
 using UnityEngine.UI;
+using static WeavingUiMesh;
 
 /// <summary>
-/// 不依赖图片资源的抽象编帘工作台背景。
+/// 用 UI 网格绘制编帘工作台和帘面。
 /// 绘制木架、帘面、吊线与木梭，并随编织进度和按键产生微小运动。
 /// </summary>
 [RequireComponent(typeof(CanvasRenderer))]
@@ -77,194 +78,177 @@ public sealed class WeavingLoomGraphic : MaskableGraphic
             SetVerticesDirty();
     }
 
-    protected override void OnPopulateMesh(VertexHelper vh)
+    protected override void OnPopulateMesh(VertexHelper mesh)
     {
-        vh.Clear();
-        Rect r = GetPixelAdjustedRect();
-        float w = r.width;
-        float h = r.height;
+        mesh.Clear();
+        Rect rect = GetPixelAdjustedRect();
+        float left = rect.xMin + 60f;
+        float right = rect.xMax - 57f;
+        float bottom = rect.yMin + 158f;
+        float top = rect.yMax - 86f;
+        float width = right - left;
+        float height = top - bottom;
 
-        Color top = new Color32(44, 34, 27, 255);
-        Color bottom = new Color32(17, 13, 11, 255);
-        AddGradientQuad(vh, r, bottom, top);
+        Color gold = new Color32(194, 147, 80, 255);
+        Color brass = new Color32(119, 83, 44, 255);
+        Color rope = new Color32(187, 161, 122, 178);
+        Color shadow = new Color32(5, 5, 5, 144);
+        Halo(mesh, new Vector2(0f, rect.yMin + 51f), new Vector2(width * .57f, 95f), new Color(0f, 0f, 0f, .68f));
+        Halo(mesh, new Vector2(left + 260f, top + 20f), new Vector2(570f, 367f), new Color(.61f, .37f, .16f, .13f));
 
-        // 暗角，让中央的帘面和音游区域更突出。
-        AddQuad(vh, new Rect(r.xMin, r.yMin, w * 0.08f, h), new Color(0f, 0f, 0f, 0.28f));
-        AddQuad(vh, new Rect(r.xMax - w * 0.08f, r.yMin, w * 0.08f, h), new Color(0f, 0f, 0f, 0.28f));
+        Rect recess = new Rect(left - 17f, bottom - 27f, width + 34f, height + 53f);
+        CutPanel(mesh, new Rect(recess.x + 13f, recess.y - 20f, recess.width + 9f, recess.height + 11f), 20f,
+            new Color32(7, 7, 6, 151), shadow);
+        CutPanel(mesh, recess, 16f, new Color32(32, 22, 16, 255), new Color32(64, 43, 29, 255));
 
-        Color woodShadow = new Color32(44, 26, 17, 225);
-        Color woodDark = new Color32(102, 62, 37, 255);
-        Color wood = new Color32(154, 99, 56, 255);
-        Color woodLight = new Color32(190, 132, 76, 255);
-        Color thread = new Color32(222, 213, 187, 225);
-        Color bamboo = new Color32(205, 173, 107, 255);
-        Color bambooLight = new Color32(236, 211, 145, 255);
+        Rect sheet = new Rect(left + 44f, bottom + 22f, width - 88f, height - 40f);
+        DrawCurtain(mesh, sheet);
 
-        float left = r.xMin + w * 0.055f;
-        float right = r.xMin + w * 0.785f;
-        float lowerRailY = r.yMin + h * 0.30f;
-        float upperRailY = r.yMin + h * 0.68f;
+        Rect leftPost = new Rect(left - 40f, bottom - 111f, 52f, height + 169f);
+        Rect rightPost = new Rect(right - 12f, bottom - 111f, 52f, height + 169f);
+        DrawTimber(mesh, leftPost, false, 8);
+        DrawTimber(mesh, rightPost, false, 8);
 
-        // 木架投影和主体。
-        AddQuad(vh, new Rect(left + 13f, lowerRailY - 17f, right - left + 30f, 42f), new Color(0f, 0f, 0f, 0.30f));
-        AddQuad(vh, new Rect(left + 13f, upperRailY - 17f, right - left + 30f, 46f), new Color(0f, 0f, 0f, 0.30f));
-        AddQuad(vh, new Rect(left, lowerRailY, right - left, 28f), woodDark);
-        AddQuad(vh, new Rect(left, lowerRailY + 5f, right - left, 17f), wood);
-        AddQuad(vh, new Rect(left, upperRailY, right - left, 34f), woodDark);
-        AddQuad(vh, new Rect(left, upperRailY + 7f, right - left, 18f), woodLight);
+        Rect upper = new Rect(left - 49f, top - 13f, width + 98f, 48f);
+        Rect lower = new Rect(left - 44f, bottom - 23f, width + 88f, 43f);
+        DrawTimber(mesh, upper, true, 11);
+        DrawTimber(mesh, lower, true, 9);
 
-        AddQuad(vh, new Rect(left - 24f, lowerRailY - 72f, 28f, upperRailY - lowerRailY + 126f), woodDark);
-        AddQuad(vh, new Rect(right - 4f, lowerRailY - 72f, 28f, upperRailY - lowerRailY + 126f), woodDark);
-        AddQuad(vh, new Rect(left - 17f, lowerRailY - 67f, 13f, upperRailY - lowerRailY + 116f), wood);
-        AddQuad(vh, new Rect(right + 3f, lowerRailY - 67f, 13f, upperRailY - lowerRailY + 116f), wood);
+        float leftPeg = left - 15f;
+        float rightPeg = right + 15f;
+        DrawJoint(mesh, new Vector2(leftPeg, top + 10f), brass, gold);
+        DrawJoint(mesh, new Vector2(rightPeg, top + 10f), brass, gold);
+        DrawJoint(mesh, new Vector2(leftPeg, bottom - 1f), brass, gold);
+        DrawJoint(mesh, new Vector2(rightPeg, bottom - 1f), brass, gold);
 
-        // 帘面底稿与已编织区域。
-        Rect sheet = new Rect(left + 26f, lowerRailY + 34f, right - left - 52f, upperRailY - lowerRailY - 20f);
-        AddQuad(vh, sheet, new Color(0.10f, 0.075f, 0.05f, 0.76f));
-        AddOutline(vh, sheet, 2f, new Color(0.85f, 0.72f, 0.46f, 0.32f));
-
-        float wovenWidth = sheet.width * progress;
-        if (wovenWidth > 0.5f)
+        // The warp wraps around the upper beam. The lower row carries the shuttles.
+        for (int i = 0; i < 34; i++)
         {
-            Rect woven = new Rect(sheet.xMin, sheet.yMin, wovenWidth, sheet.height);
-            AddGradientQuad(vh, woven,
-                new Color32(157, 123, 71, 245),
-                new Color32(218, 187, 119, 250));
+            float x = Mathf.Lerp(sheet.xMin + 3f, sheet.xMax - 3f, (i + .5f) / 34f);
+            Line(mesh, new Vector2(x - 1f, sheet.yMax), new Vector2(x + 4f, top + 18f), 1.3f, rope);
+            Line(mesh, new Vector2(x + 1f, top + 18f), new Vector2(x + 7f, top + 18f), 1.4f, rope);
         }
 
-        // 100 根竹丝一一对应进度。
+        float sway = swingRemaining > 0f ? Mathf.Sin((1f - swingRemaining / .36f) * Mathf.PI) : 0f;
+        for (int i = 0; i < 18; i++)
+        {
+            float x = Mathf.Lerp(sheet.xMin + 4f, sheet.xMax - 4f, (i + .5f) / 18f);
+            float dx = sway * swingDirection * (i % 2 == 0 ? 1f : -1f) * 10f;
+            float y = bottom - 99f - (i % 3) * 5f;
+            Line(mesh, new Vector2(x, sheet.yMin), new Vector2(x + dx, y + 22f), 1.35f, rope);
+            DrawShuttle(mesh, new Vector2(x + dx, y), gold, rope);
+        }
+
+        if (knotPulse > 0f)
+        {
+            float alpha = knotPulse / .42f;
+            Halo(mesh, sheet.center, new Vector2(54f, 47f), new Color(1f, .78f, .37f, alpha * .20f));
+            float size = Mathf.Lerp(7f, 16f, alpha);
+            Color white = new Color(1f, .98f, .91f, alpha);
+            Diamond(mesh, sheet.center, size, size * .9f, white, white);
+        }
+    }
+
+    void DrawCurtain(VertexHelper mesh, Rect sheet)
+    {
+        Gradient(mesh, Inset(sheet, -3f), new Color32(137, 99, 53, 255), new Color32(182, 141, 79, 255));
+        Gradient(mesh, sheet, new Color32(27, 22, 17, 255), new Color32(52, 40, 27, 255));
+
+        float finishedX = sheet.xMin + sheet.width * progress;
+        if (finishedX > sheet.xMin)
+        {
+            Rect woven = Rect.MinMaxRect(sheet.xMin, sheet.yMin, finishedX, sheet.yMax);
+            Gradient(mesh, woven, new Color32(145, 115, 68, 255), new Color32(211, 182, 118, 255));
+        }
+
         int placed = Mathf.RoundToInt(progress * 100f);
         for (int i = 0; i < 100; i++)
         {
-            float x = Mathf.Lerp(sheet.xMin + 2f, sheet.xMax - 2f, (i + 0.5f) / 100f);
-            Color lineColor = i < placed
-                ? (i % 2 == 0 ? bambooLight : bamboo)
-                : new Color(0.78f, 0.67f, 0.44f, 0.10f);
-            AddLine(vh, new Vector2(x, sheet.yMin + 2f), new Vector2(x, sheet.yMax - 2f), i < placed ? 1.7f : 0.8f, lineColor);
+            float x = Mathf.Lerp(sheet.xMin + 1f, sheet.xMax - 1f, (i + .5f) / 100f);
+            Color fiber = i < placed
+                ? Color.Lerp(new Color32(156, 122, 73, 255), new Color32(242, 215, 152, 255), (i % 7) / 6f)
+                : new Color32(197, 163, 106, 37);
+            Line(mesh, new Vector2(x, sheet.yMin), new Vector2(x, sheet.yMax), i < placed ? 2.7f : .8f, fiber);
         }
 
-        // 横向绑线，让画面一眼能看出“竹帘”。
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < 11; i++)
         {
-            float y = Mathf.Lerp(sheet.yMin + 9f, sheet.yMax - 9f, i / 8f);
-            AddLine(vh, new Vector2(sheet.xMin, y), new Vector2(sheet.xMax, y), 1.4f, thread);
+            float y = Mathf.Lerp(sheet.yMin + 13f, sheet.yMax - 13f, i / 10f);
+            Line(mesh, new Vector2(sheet.xMin, y - 1.5f), new Vector2(sheet.xMax, y - 1.5f), 2.4f,
+                new Color32(16, 13, 9, 96));
+            Line(mesh, new Vector2(sheet.xMin, y), new Vector2(sheet.xMax, y), 1.3f,
+                new Color32(219, 197, 155, 175));
         }
 
-        // 帘面右端正在施工的位置。
-        float workingX = sheet.xMin + wovenWidth;
         if (progress < 1f)
         {
-            float pulse = 0.55f + Mathf.Sin(Time.unscaledTime * 5f) * 0.15f;
-            AddLine(vh, new Vector2(workingX, sheet.yMin - 8f), new Vector2(workingX, sheet.yMax + 8f), 3f,
-                new Color(1f, 0.92f, 0.68f, pulse));
+            Line(mesh, new Vector2(finishedX, sheet.yMin), new Vector2(finishedX, sheet.yMax), 7f,
+                new Color32(247, 209, 140, 48));
+            Line(mesh, new Vector2(finishedX, sheet.yMin), new Vector2(finishedX, sheet.yMax), 2f,
+                new Color32(255, 229, 171, 225));
         }
+    }
 
-        // 工作台下方成排悬挂的木梭。
-        float swingT = swingRemaining <= 0f ? 0f : Mathf.Sin((0.32f - swingRemaining) / 0.32f * Mathf.PI);
-        for (int i = 0; i < 18; i++)
+    static void DrawTimber(VertexHelper mesh, Rect beam, bool horizontal, int grainCount)
+    {
+        CutPanel(mesh, beam, 7f, new Color32(40, 27, 22, 255), new Color32(175, 127, 73, 255));
+        Rect face = Inset(beam, 3f);
+        CutPanel(mesh, face, 5f, new Color32(57, 38, 28, 255), new Color32(122, 84, 48, 255));
+        Gradient(mesh, new Rect(face.xMin + 3f, face.yMin + 2f, face.width - 6f, 5f),
+            new Color32(41, 27, 19, 225), new Color32(55, 36, 24, 90));
+
+        for (int i = 0; i < grainCount; i++)
         {
-            float t = (i + 0.5f) / 18f;
-            float x = Mathf.Lerp(sheet.xMin + 8f, sheet.xMax - 8f, t);
-            float parity = i % 2 == 0 ? 1f : -1f;
-            float sway = swingT * swingDirection * parity * 12f;
-            float stringBottom = lowerRailY - 98f - Mathf.Abs(sway) * 0.6f;
-            AddLine(vh, new Vector2(x, sheet.yMin), new Vector2(x + sway * 0.35f, stringBottom + 24f), 1.2f, thread);
-
-            Vector2 shuttle = new Vector2(x + sway, stringBottom);
-            AddDiamond(vh, shuttle + new Vector2(3f, -4f), 17f, 27f, new Color(0f, 0f, 0f, 0.25f));
-            if (automaticShuttles)
+            float spacing = (i + 1f) / (grainCount + 1f);
+            float length = (i * 13 % 11) * .035f;
+            float start = .015f + (i * 7 % 8) * .025f;
+            float end = .965f - length;
+            float bend = i % 2 == 0 ? 1.15f : -1.4f;
+            Color grain = i % 3 == 0 ? new Color32(226, 170, 106, 53) : new Color32(37, 23, 16, 81);
+            Vector2 a;
+            Vector2 middle;
+            Vector2 b;
+            if (horizontal)
             {
-                Color brass = new Color32(221, 169, 76, 255);
-                AddDiamond(vh, shuttle, 18f, 30f, new Color32(113, 68, 53, 255));
-                AddDiamond(vh, shuttle, 12f, 17f, new Color32(65, 122, 118, 255));
-                AddQuad(vh, new Rect(shuttle.x - 7f, shuttle.y - 18f, 14f, 4f), brass);
-                AddQuad(vh, new Rect(shuttle.x - 7f, shuttle.y + 14f, 14f, 4f), brass);
-                AddLine(vh, shuttle + new Vector2(-8, -2), shuttle + new Vector2(8, 2), 1.5f, thread);
+                float y = Mathf.Lerp(face.yMin + 5f, face.yMax - 4f, spacing);
+                a = new Vector2(face.xMin + face.width * start, y);
+                b = new Vector2(face.xMin + face.width * end, y + bend);
+                middle = new Vector2(Mathf.Lerp(a.x, b.x, .63f), y - bend);
             }
             else
             {
-                AddDiamond(vh, shuttle, 17f, 27f, i % 3 == 0 ? woodLight : wood);
-                AddQuad(vh, new Rect(shuttle.x - 4f, shuttle.y - 19f, 8f, 38f), woodDark);
+                float x = Mathf.Lerp(face.xMin + 3f, face.xMax - 3f, spacing);
+                a = new Vector2(x, face.yMin + face.height * start);
+                b = new Vector2(x + bend, face.yMin + face.height * end);
+                middle = new Vector2(x - bend, Mathf.Lerp(a.y, b.y, .63f));
             }
+            Line(mesh, a, middle, .9f, grain);
+            Line(mesh, middle, b, .9f, grain);
         }
+    }
 
-        // 打结时在帘面中心出现非常短的亮点。
-        if (knotPulse > 0f)
+    static void DrawJoint(VertexHelper mesh, Vector2 position, Color brass, Color gold)
+    {
+        Diamond(mesh, position, 13f, 13f, new Color32(39, 28, 21, 255), brass);
+        Diamond(mesh, position, 8f, 8f, brass, gold);
+        Line(mesh, position + new Vector2(-3f, -1f), position + new Vector2(3f, 1f), 1.4f,
+            new Color32(83, 53, 28, 255));
+    }
+
+    void DrawShuttle(VertexHelper mesh, Vector2 position, Color gold, Color rope)
+    {
+        Color shadow = new Color32(0, 0, 0, 87);
+        Diamond(mesh, position + new Vector2(3f, -4f), 16f, 29f, shadow, shadow);
+        Color low = automaticShuttles ? new Color32(41, 64, 55, 255) : new Color32(71, 44, 30, 255);
+        Color high = automaticShuttles ? new Color32(137, 176, 141, 255) : new Color32(169, 113, 66, 255);
+        Diamond(mesh, position, 15f, 27f, low, high);
+        Diamond(mesh, position, 9f, 21f, low, Color.Lerp(low, high, .62f));
+        Line(mesh, position + new Vector2(-2f, -16f), position + new Vector2(-2f, 17f), 1.3f, high);
+        for (int i = 0; i < 3; i++)
         {
-            float t = knotPulse / 0.42f;
-            float size = Mathf.Lerp(35f, 8f, 1f - t);
-            AddDiamond(vh, sheet.center, size, size, new Color(1f, 0.96f, 0.82f, t));
+            float y = position.y + 3f + i * 2.7f;
+            Line(mesh, new Vector2(position.x - 9f, y), new Vector2(position.x + 9f, y + 1f), 1.25f,
+                automaticShuttles ? gold : rope);
         }
-
-        // 左下角的小型工艺说明牌。
-        AddQuad(vh, new Rect(left, r.yMin + h * 0.095f, 310f, 62f), new Color(0.05f, 0.035f, 0.025f, 0.74f));
-        AddLine(vh, new Vector2(left + 18f, r.yMin + h * 0.118f), new Vector2(left + 280f, r.yMin + h * 0.118f), 2f,
-            new Color(0.82f, 0.64f, 0.35f, 0.62f));
-    }
-
-    static void AddOutline(VertexHelper vh, Rect rect, float thickness, Color color)
-    {
-        AddQuad(vh, new Rect(rect.xMin, rect.yMin, rect.width, thickness), color);
-        AddQuad(vh, new Rect(rect.xMin, rect.yMax - thickness, rect.width, thickness), color);
-        AddQuad(vh, new Rect(rect.xMin, rect.yMin, thickness, rect.height), color);
-        AddQuad(vh, new Rect(rect.xMax - thickness, rect.yMin, thickness, rect.height), color);
-    }
-
-    static void AddGradientQuad(VertexHelper vh, Rect rect, Color bottom, Color top)
-    {
-        int index = vh.currentVertCount;
-        AddVert(vh, new Vector2(rect.xMin, rect.yMin), bottom);
-        AddVert(vh, new Vector2(rect.xMin, rect.yMax), top);
-        AddVert(vh, new Vector2(rect.xMax, rect.yMax), top);
-        AddVert(vh, new Vector2(rect.xMax, rect.yMin), bottom);
-        vh.AddTriangle(index, index + 1, index + 2);
-        vh.AddTriangle(index, index + 2, index + 3);
-    }
-
-    static void AddQuad(VertexHelper vh, Rect rect, Color color)
-    {
-        int index = vh.currentVertCount;
-        AddVert(vh, new Vector2(rect.xMin, rect.yMin), color);
-        AddVert(vh, new Vector2(rect.xMin, rect.yMax), color);
-        AddVert(vh, new Vector2(rect.xMax, rect.yMax), color);
-        AddVert(vh, new Vector2(rect.xMax, rect.yMin), color);
-        vh.AddTriangle(index, index + 1, index + 2);
-        vh.AddTriangle(index, index + 2, index + 3);
-    }
-
-    static void AddLine(VertexHelper vh, Vector2 a, Vector2 b, float width, Color color)
-    {
-        Vector2 direction = b - a;
-        if (direction.sqrMagnitude < 0.0001f)
-            return;
-
-        Vector2 normal = new Vector2(-direction.y, direction.x).normalized * (width * 0.5f);
-        int index = vh.currentVertCount;
-        AddVert(vh, a - normal, color);
-        AddVert(vh, a + normal, color);
-        AddVert(vh, b + normal, color);
-        AddVert(vh, b - normal, color);
-        vh.AddTriangle(index, index + 1, index + 2);
-        vh.AddTriangle(index, index + 2, index + 3);
-    }
-
-    static void AddDiamond(VertexHelper vh, Vector2 center, float halfWidth, float halfHeight, Color color)
-    {
-        int index = vh.currentVertCount;
-        AddVert(vh, center + Vector2.left * halfWidth, color);
-        AddVert(vh, center + Vector2.up * halfHeight, color);
-        AddVert(vh, center + Vector2.right * halfWidth, color);
-        AddVert(vh, center + Vector2.down * halfHeight, color);
-        vh.AddTriangle(index, index + 1, index + 2);
-        vh.AddTriangle(index, index + 2, index + 3);
-    }
-
-    static void AddVert(VertexHelper vh, Vector2 position, Color color)
-    {
-        UIVertex vertex = UIVertex.simpleVert;
-        vertex.position = position;
-        vertex.color = color;
-        vertex.uv0 = Vector2.zero;
-        vh.AddVert(vertex);
     }
 }

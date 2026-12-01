@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.UI;
 
 public sealed partial class LacquerMinigameController
 {
@@ -24,8 +23,6 @@ public sealed partial class LacquerMinigameController
     MusicChart musicChart;
     AudioClip musicClip;
     AudioSource musicSource;
-    Text trackLabel;
-    Text introInstructions;
     int trackIndex = -1;
     double musicDspStart;
     bool musicClockActive;
@@ -58,11 +55,6 @@ public sealed partial class LacquerMinigameController
             if (musicClip != null && musicClip.loadState == AudioDataLoadState.Unloaded)
                 musicClip.LoadAudioData();
         }
-
-        trackLabel.text = musicChart != null ? $"第 {index + 1} 天  ·  {TrackKeys[index]}" : "";
-        introInstructions.text = musicChart != null
-            ? "游标随音乐扫过漆点时点按\n朱漆用左键，青漆用右键\n\n漆条从亮圈按住，跟着亮点拖\n早到终点时，按住等尾拍"
-            : "游标扫过漆点时点按\n朱漆用左键，青漆用右键\n\n漆条从亮圈按住，跟着亮点拖";
     }
 
     bool CuesFitAudio()

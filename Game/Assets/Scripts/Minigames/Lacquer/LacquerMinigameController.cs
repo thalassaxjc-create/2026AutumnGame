@@ -1,13 +1,12 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
-using UnityEngine.UI;
 
 /// <summary>
 /// 刷大漆小游戏：Cytus 风格上下扫描线、双色鼠标点按与方向拖拽漆条。
-/// UI 和抽象帘面全部由 UGUI 在运行时生成，不依赖外部图片。
+/// 维护刷漆谱面、时钟、拖动判定与订单结果。
 /// </summary>
 [DisallowMultipleComponent]
 public sealed partial class LacquerMinigameController : MonoBehaviour
@@ -143,15 +142,6 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
     RectTransform noteLayer;
     RectTransform scanGlow;
     RectTransform scanLine;
-    RectTransform progressFill;
-    Text progressText;
-    Text scoreText;
-    Text feedbackText;
-    Text countdownText;
-    Text resultText;
-    Text scanDirectionText;
-    GameObject introPanel;
-    GameObject resultPanel;
     LacquerCurtainGraphic curtainGraphic;
 
     int nextSpawnIndex;
@@ -247,6 +237,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             return;
 
         SelectMusic(day);
+        PrepareIntro(day);
         exitRequested = onExitRequested;
         StoreAndReleaseCursor();
         canvasRoot.SetActive(true);
@@ -339,9 +330,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         phase = Phase.Ready;
         introPanel.SetActive(true);
         resultPanel.SetActive(false);
-        countdownText.gameObject.SetActive(false);
-        feedbackText.text = "";
-        feedbackRemaining = 0f;
+        countdownPanel.SetActive(false);
+        ClearFeedback();
         curtainGraphic.ResetVisual();
         UpdateScanLine(0f);
         UpdateHud();
@@ -354,7 +344,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         ResetScore();
         introPanel.SetActive(false);
         resultPanel.SetActive(false);
-        countdownText.gameObject.SetActive(true);
+        countdownPanel.SetActive(true);
+        ClearFeedback();
         countdownRemaining = 3.15f;
         countdownText.text = "3";
         phase = Phase.Countdown;
@@ -379,7 +370,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void StartRound()
     {
-        countdownText.gameObject.SetActive(false);
+        countdownPanel.SetActive(false);
         GenerateSchedule();
         nextSpawnIndex = 0;
         songTime = 0f;
@@ -506,13 +497,13 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         RectTransform rect;
         if (spec.type == MarkType.Tap)
         {
-            rect = CreateRect(noteLayer, "LacquerDot_" + (spec.index + 1), new Vector2(0.5f, 0.5f),
+            rect = CreateRect(noteLayer, "LacquerDot_" + (spec.index + 1),
                 spec.Center, new Vector2(150f, 150f));
         }
         else
         {
             Vector2 segment = spec.end - spec.start;
-            rect = CreateRect(noteLayer, "LacquerStroke_" + (spec.index + 1), new Vector2(0.5f, 0.5f),
+            rect = CreateRect(noteLayer, "LacquerStroke_" + (spec.index + 1),
                 spec.Center, new Vector2(segment.magnitude + LacquerNoteGraphic.StrokePadding, 125f));
             rect.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(segment.y, segment.x) * Mathf.Rad2Deg);
         }
@@ -524,7 +515,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         graphic.color = Color.white;
 
         CanvasGroup group = rect.gameObject.AddComponent<CanvasGroup>();
-        group.alpha = 0.12f;
+        group.alpha = .24f;
+        group.blocksRaycasts = false;
 
         activeMarks.Add(new ActiveMark
         {
@@ -543,7 +535,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             float beforeTarget = mark.spec.targetTime - songTime;
             float approach = 1f - Mathf.Clamp01(beforeTarget / Mathf.Max(0.01f, preShowTime));
             mark.graphic.SetApproach(approach);
-            float alpha = Mathf.Lerp(0.18f, 1f, Mathf.Clamp01(approach * 1.7f));
+            float alpha = Mathf.Lerp(.24f, 1f, Mathf.Clamp01(approach * 1.7f));
             if (mark.spec.type == MarkType.Tap)
                 alpha = Mathf.Abs(beforeTarget) <= goodWindow ? 1f : Mathf.Min(alpha, .65f);
             mark.canvasGroup.alpha = alpha;
@@ -788,18 +780,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
     {
         StopMusic();
         phase = Phase.Result;
-        resultPanel.SetActive(true);
         float accuracy = score / Mathf.Max(1f, TotalMarks * 100f);
         LacquerGrade grade = CalculateGrade(accuracy, missCount);
-
-        resultText.text =
-            "完成一张宣纸竹帘刷漆\n\n" +
-            "刷漆评级  " + grade + "\n" +
-            "漆面准确率  " + (accuracy * 100f).ToString("0.0") + "%\n" +
-            "最高连击  " + maxCombo + "\n\n" +
-            "细润 " + perfectCount + "   匀顺 " + greatCount + "   擦边 " + goodCount + "   漏漆 " + missCount + "\n" +
-            "游戏时间 +" + gameMinutesCost + " 分钟\n\n" +
-            "Enter 返回工作台     R 再刷一次";
 
         var result = new LacquerResult
         {
@@ -814,6 +796,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             gameMinutes = gameMinutesCost
         };
 
+        ShowResultDetails(result);
         pendingResult = result;
         Completed?.Invoke(result);
         Debug.Log("刷大漆完成：评级 " + grade + "，准确率 " + (accuracy * 100f).ToString("0.0") +
@@ -870,7 +853,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         scanLine.anchoredPosition = new Vector2(0f, y);
         scanGlow.anchoredPosition = new Vector2(0f, y);
         if (scanDirectionText != null)
-            scanDirectionText.text = movingUp ? "游标方向  ↑" : "游标方向  ↓";
+            scanDirectionText.text = movingUp ? "游标向上  ↑" : "游标向下  ↓";
     }
 
     float ScanYAt(float time, out bool movingUp)
@@ -890,9 +873,10 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             return;
 
         float accuracy = score / Mathf.Max(1f, judgedCount * 100f);
-        progressText.text = "漆面  " + judgedCount + " / " + TotalMarks;
-        scoreText.text = "分数 " + score.ToString("D6") + "    连击 " + combo +
-                         "    准确率 " + Mathf.RoundToInt(accuracy * 100f) + "%";
+        progressText.text = $"{judgedCount} / {TotalMarks}";
+        scoreText.text = score.ToString("D6");
+        comboText.text = combo.ToString();
+        accuracyText.text = judgedCount == 0 ? "—" : Mathf.RoundToInt(accuracy * 100f) + "%";
 
         float normalized = judgedCount / (float)Mathf.Max(1, TotalMarks);
         progressFill.anchorMax = new Vector2(normalized, 1f);
@@ -904,7 +888,15 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
     {
         feedbackText.text = message;
         feedbackText.color = color;
+        feedbackGroup.alpha = 1f;
         feedbackRemaining = 0.62f;
+    }
+
+    void ClearFeedback()
+    {
+        feedbackRemaining = 0f;
+        feedbackGroup.alpha = 0f;
+        feedbackText.text = "";
     }
 
     void UpdateFeedbackFade()
@@ -913,9 +905,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             return;
 
         feedbackRemaining = Mathf.Max(0f, feedbackRemaining - Time.unscaledDeltaTime);
-        Color color = feedbackText.color;
-        color.a = Mathf.Clamp01(feedbackRemaining / 0.24f);
-        feedbackText.color = color;
+        feedbackGroup.alpha = Mathf.Clamp01(feedbackRemaining / 0.24f);
         if (feedbackRemaining <= 0f)
             feedbackText.text = "";
     }
@@ -952,218 +942,6 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         Cursor.lockState = previousCursorLock;
         Cursor.visible = previousCursorVisible;
         cursorStateStored = false;
-    }
-
-    void BuildUi()
-    {
-        Canvas canvas = canvasRoot.GetComponent<Canvas>();
-        if (canvas == null)
-            canvas = canvasRoot.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 210;
-
-        CanvasScaler scaler = canvasRoot.GetComponent<CanvasScaler>();
-        if (scaler == null)
-            scaler = canvasRoot.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
-
-        if (canvasRoot.GetComponent<GraphicRaycaster>() == null)
-            canvasRoot.AddComponent<GraphicRaycaster>();
-
-        RectTransform canvasRect = canvasRoot.GetComponent<RectTransform>();
-        RectTransform backdrop = canvasRoot.transform.Find("LacquerBackdrop") as RectTransform;
-        if (backdrop == null)
-        {
-            backdrop = CreateRect(canvasRect, "LacquerBackdrop", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            Stretch(backdrop);
-        }
-
-        Image oldBackdrop = backdrop.GetComponent<Image>();
-        if (oldBackdrop != null)
-            oldBackdrop.enabled = false;
-
-        RectTransform backdropArt = backdrop.Find("ProceduralLacquerTable") as RectTransform;
-        if (backdropArt == null)
-        {
-            backdropArt = CreateRect(backdrop, "ProceduralLacquerTable", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            Stretch(backdropArt);
-        }
-
-        curtainGraphic = backdropArt.GetComponent<LacquerCurtainGraphic>();
-        if (curtainGraphic == null)
-            curtainGraphic = backdropArt.gameObject.AddComponent<LacquerCurtainGraphic>();
-        curtainGraphic.color = Color.white;
-        curtainGraphic.raycastTarget = false;
-        backdrop.SetAsFirstSibling();
-
-        Transform oldRoot = canvasRoot.transform.Find("LacquerRuntimeUI");
-        if (oldRoot != null)
-            Destroy(oldRoot.gameObject);
-
-        RectTransform root = CreateRect(canvasRect, "LacquerRuntimeUI", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        Stretch(root);
-
-        Image fieldImage = CreateImage(root, "LacquerPlayArea", new Vector2(0.5f, 0.5f), new Vector2(-145f, -10f),
-            new Vector2(1240f, 650f), new Color(0.045f, 0.025f, 0.020f, 0.58f));
-        AddOutline(fieldImage.gameObject, new Color(0.83f, 0.58f, 0.34f, 0.66f), new Vector2(2f, -2f));
-        playArea = fieldImage.rectTransform;
-
-        noteLayer = CreateRect(playArea, "LacquerMarks", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        Stretch(noteLayer);
-
-        Image glowImage = CreateImage(playArea, "ScanGlow", new Vector2(0.5f, 0.5f), new Vector2(0f, BottomBound),
-            new Vector2(1160f, 38f), new Color(1f, 0.78f, 0.52f, 0.10f));
-        scanGlow = glowImage.rectTransform;
-        Image lineImage = CreateImage(playArea, "ScanLine", new Vector2(0.5f, 0.5f), new Vector2(0f, BottomBound),
-            new Vector2(1160f, 6f), new Color32(255, 234, 198, 255));
-        scanLine = lineImage.rectTransform;
-        AddOutline(lineImage.gameObject, new Color(0.52f, 0.15f, 0.10f, 0.85f), new Vector2(0f, -2f));
-
-        feedbackText = CreateText(root, "Feedback", "", 45, TextAnchor.MiddleCenter,
-            new Vector2(-145f, -215f), new Vector2(720f, 92f), Color.white);
-        AddOutline(feedbackText.gameObject, new Color(0f, 0f, 0f, 0.94f), new Vector2(2f, -2f));
-
-        Image guide = CreateImage(root, "GuidePanel", new Vector2(0.5f, 0.5f), new Vector2(690f, -10f),
-            new Vector2(330f, 650f), new Color(0.055f, 0.034f, 0.027f, 0.93f));
-        AddOutline(guide.gameObject, new Color(0.73f, 0.48f, 0.28f, 0.68f), new Vector2(2f, -2f));
-        RectTransform guideRect = guide.rectTransform;
-        CreateText(guideRect, "GuideTitle", "漆色与手法", 29, TextAnchor.MiddleCenter,
-            new Vector2(0f, 270f), new Vector2(285f, 55f), new Color32(244, 220, 176, 255));
-        CreateLegendSwatch(guideRect, "Red", new Vector2(0f, 188f), RedLacquer, "朱漆  ·  鼠标左键");
-        CreateLegendSwatch(guideRect, "Green", new Vector2(0f, 104f), GreenLacquer, "青漆  ·  鼠标右键");
-        CreateText(guideRect, "TapGuide", "●  漆点\n游标经过时点按", 23, TextAnchor.MiddleCenter,
-            new Vector2(0f, -15f), new Vector2(285f, 90f), new Color32(226, 212, 188, 255));
-        CreateText(guideRect, "StrokeGuide", "━━▷  漆条\n按住跟随亮点，尾拍自动收刷", 22, TextAnchor.MiddleCenter,
-            new Vector2(0f, -130f), new Vector2(290f, 110f), new Color32(226, 212, 188, 255));
-        scanDirectionText = CreateText(guideRect, "Direction", "游标方向  ↑", 27, TextAnchor.MiddleCenter,
-            new Vector2(0f, -255f), new Vector2(285f, 60f), new Color32(255, 225, 167, 255));
-
-        Image header = CreateImage(root, "Header", new Vector2(0.5f, 1f), new Vector2(0f, -58f),
-            new Vector2(1760f, 88f), new Color(0.045f, 0.026f, 0.021f, 0.94f));
-        AddOutline(header.gameObject, new Color(0.72f, 0.42f, 0.26f, 0.55f), new Vector2(0f, -2f));
-        CreateText(header.rectTransform, "Title", "抄纸竹帘 · 刷大漆", 35, TextAnchor.MiddleLeft,
-            new Vector2(-560f, 0f), new Vector2(520f, 68f), new Color32(246, 219, 171, 255));
-        progressText = CreateText(header.rectTransform, "Progress", "漆面  0 / 32", 29, TextAnchor.MiddleCenter,
-            new Vector2(0f, 0f), new Vector2(420f, 68f), Color.white);
-        scoreText = CreateText(header.rectTransform, "Score", "分数 000000    连击 0    准确率 100%", 24,
-            TextAnchor.MiddleRight, new Vector2(520f, 0f), new Vector2(650f, 68f), new Color32(222, 212, 194, 255));
-
-        Image progressBack = CreateImage(root, "ProgressBar", new Vector2(0.5f, 1f), new Vector2(0f, -118f),
-            new Vector2(1220f, 18f), new Color(0.075f, 0.040f, 0.030f, 0.96f));
-        progressFill = CreateRect(progressBack.rectTransform, "Fill", new Vector2(0f, 0f), Vector2.zero, Vector2.zero);
-        progressFill.anchorMin = Vector2.zero;
-        progressFill.anchorMax = new Vector2(0f, 1f);
-        progressFill.pivot = new Vector2(0f, 0.5f);
-        progressFill.offsetMin = Vector2.zero;
-        progressFill.offsetMax = Vector2.zero;
-        Image progressImage = progressFill.gameObject.AddComponent<Image>();
-        progressImage.color = new Color32(165, 53, 40, 255);
-        progressImage.raycastTarget = false;
-
-        CreateText(root, "Footer", "朱漆左键 · 青漆右键     漆点点按     漆条按住顺箭头拖动     Esc 退出", 24,
-            TextAnchor.MiddleCenter, new Vector2(0f, -507f), new Vector2(1580f, 45f),
-            new Color32(216, 200, 176, 238));
-
-        countdownText = CreateText(root, "Countdown", "3", 112, TextAnchor.MiddleCenter,
-            new Vector2(-145f, 25f), new Vector2(600f, 230f), new Color32(255, 232, 181, 255));
-        AddOutline(countdownText.gameObject, new Color(0f, 0f, 0f, 0.94f), new Vector2(4f, -4f));
-        countdownText.gameObject.SetActive(false);
-
-        introPanel = CreateOverlayPanel(root, "IntroPanel", new Vector2(0f, -5f), new Vector2(820f, 620f));
-        RectTransform introRect = introPanel.GetComponent<RectTransform>();
-        Text introTitle = CreateText(introRect, "Title", "给宣纸竹帘刷大漆", 44, TextAnchor.MiddleCenter,
-            new Vector2(0f, 220f), new Vector2(720f, 75f), new Color32(248, 219, 169, 255));
-        AddOutline(introTitle.gameObject, new Color(0f, 0f, 0f, 0.9f), new Vector2(2f, -2f));
-        trackLabel = CreateText(introRect, "当前曲目", "", 25, TextAnchor.MiddleCenter,
-            new Vector2(0f, 153f), new Vector2(720f, 48f), new Color32(231, 186, 127, 255));
-        introInstructions = CreateText(introRect, "Body", "",
-            26, TextAnchor.MiddleCenter, new Vector2(0f, 15f), new Vector2(720f, 355f),
-            new Color32(230, 218, 195, 255));
-        Text startText = CreateText(introRect, "Start", "按 SPACE 或单击开始", 32, TextAnchor.MiddleCenter,
-            new Vector2(0f, -245f), new Vector2(590f, 65f), new Color32(255, 232, 176, 255));
-        AddOutline(startText.gameObject, new Color(0f, 0f, 0f, 0.88f), new Vector2(2f, -2f));
-
-        resultPanel = CreateOverlayPanel(root, "ResultPanel", new Vector2(0f, -5f), new Vector2(800f, 650f));
-        resultText = CreateText(resultPanel.GetComponent<RectTransform>(), "ResultText", "", 29,
-            TextAnchor.MiddleCenter, Vector2.zero, new Vector2(720f, 580f), new Color32(239, 222, 192, 255));
-        resultPanel.SetActive(false);
-    }
-
-    void CreateLegendSwatch(RectTransform parent, string name, Vector2 position, Color color, string label)
-    {
-        Image swatch = CreateImage(parent, name, new Vector2(0.5f, 0.5f), position + new Vector2(-105f, 0f),
-            new Vector2(44f, 44f), color);
-        AddOutline(swatch.gameObject, new Color(0.06f, 0.03f, 0.02f, 0.95f), new Vector2(2f, -2f));
-        CreateText(parent, name + "Label", label, 22, TextAnchor.MiddleLeft,
-            position + new Vector2(35f, 0f), new Vector2(225f, 50f), new Color32(232, 219, 197, 255));
-    }
-
-    GameObject CreateOverlayPanel(RectTransform parent, string name, Vector2 position, Vector2 size)
-    {
-        Image image = CreateImage(parent, name, new Vector2(0.5f, 0.5f), position, size,
-            new Color(0.065f, 0.037f, 0.028f, 0.975f));
-        AddOutline(image.gameObject, new Color(0.80f, 0.52f, 0.30f, 0.84f), new Vector2(3f, -3f));
-        return image.gameObject;
-    }
-
-    RectTransform CreateRect(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size)
-    {
-        var gameObject = new GameObject(name, typeof(RectTransform));
-        RectTransform rect = gameObject.GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = anchor;
-        rect.anchorMax = anchor;
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-        return rect;
-    }
-
-    Image CreateImage(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size, Color color)
-    {
-        RectTransform rect = CreateRect(parent, name, anchor, position, size);
-        Image image = rect.gameObject.AddComponent<Image>();
-        image.color = color;
-        image.raycastTarget = false;
-        return image;
-    }
-
-    Text CreateText(Transform parent, string name, string value, int fontSize, TextAnchor alignment,
-        Vector2 position, Vector2 size, Color color)
-    {
-        RectTransform rect = CreateRect(parent, name, new Vector2(0.5f, 0.5f), position, size);
-        Text text = rect.gameObject.AddComponent<Text>();
-        text.fontSize = fontSize;
-        text.fontStyle = FontStyle.Normal;
-        InteractionPromptUI.EnsureChineseFont(text);
-        text.alignment = alignment;
-        text.horizontalOverflow = HorizontalWrapMode.Wrap;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.color = color;
-        text.text = value;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    static void Stretch(RectTransform rect)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = Vector2.zero;
-    }
-
-    static void AddOutline(GameObject target, Color color, Vector2 distance)
-    {
-        Outline outline = target.AddComponent<Outline>();
-        outline.effectColor = color;
-        outline.effectDistance = distance;
-        outline.useGraphicAlpha = true;
     }
 
     void PrepareAudio()

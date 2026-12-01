@@ -1,5 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
+using static WeavingUiMesh;
+using static LacquerPaintMesh;
 
 /// <summary>
 /// 程序化绘制漆点与长漆条。长漆条始终从局部坐标左端拖向右端，
@@ -72,132 +74,123 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
             DrawStroke(vh, r);
     }
 
-    void DrawTap(VertexHelper vh, Rect r)
+    void DrawTap(VertexHelper mesh, Rect rect)
     {
-        Vector2 center = r.center;
-        float baseRadius = Mathf.Min(r.width, r.height) * 0.25f;
-        float ringRadius = Mathf.Lerp(baseRadius * 1.95f, baseRadius * 1.13f, approach);
-        float ringAlpha = Mathf.Lerp(0.22f, 0.92f, approach);
+        Vector2 center = rect.center;
+        float radius = Mathf.Min(rect.width, rect.height) * .25f;
+        float ring = Mathf.Lerp(radius * 1.95f, radius * 1.13f, approach);
+        DrawApproach(mesh, center, ring);
+        DrawPigment(mesh, center, radius);
 
-        DrawRing(vh, center, ringRadius, 5f, new Color(1f, 0.94f, 0.82f, ringAlpha), 36);
-        AddCircle(vh, center + new Vector2(4f, -5f), baseRadius + 5f, new Color(0f, 0f, 0f, 0.42f), 32);
-        AddCircle(vh, center, baseRadius + 3f, Darken(lacquerColor, 0.48f), 32);
-        AddCircle(vh, center, baseRadius, lacquerColor, 32);
-        AddCircle(vh, center + new Vector2(-baseRadius * 0.28f, baseRadius * 0.32f), baseRadius * 0.22f,
-            new Color(1f, 0.92f, 0.79f, 0.48f), 20);
-
-        float coreRadius = Mathf.Lerp(baseRadius * 0.14f, baseRadius * 0.27f, approach);
-        AddCircle(vh, center, coreRadius, new Color(1f, 0.96f, 0.86f, 0.72f), 20);
+        float core = Mathf.Lerp(3.8f, 7f, approach);
+        Disc(mesh, center, Vector2.one * core,
+            new Color32(230, 191, 137, 245), new Color32(255, 247, 219, 255));
     }
 
-    void DrawStroke(VertexHelper vh, Rect r)
+    void DrawStroke(VertexHelper mesh, Rect rect)
     {
-        float radius = Mathf.Min(35f, r.height * 0.27f);
-        Vector2 offset = Vector2.right * ((r.width - StrokePadding) * .5f);
-        Vector2 start = r.center - offset;
-        Vector2 end = r.center + offset;
+        float radius = Mathf.Min(35f, rect.height * .27f);
+        Vector2 padding = Vector2.right * ((rect.width - StrokePadding) * .5f);
+        Vector2 start = rect.center - padding;
+        Vector2 end = rect.center + padding;
         Vector2 filledEnd = Vector2.Lerp(start, end, strokeProgress);
-        Color dark = Darken(lacquerColor, 0.42f);
-        Color fill = following ? lacquerColor : Color.Lerp(dark, lacquerColor, .42f);
+        Color ink = Color.Lerp(lacquerColor, new Color32(40, 26, 23, 255), .64f);
+        Color pigment = Color.Lerp(lacquerColor, ink, .24f);
+        Color cream = new Color32(247, 229, 195, 255);
 
-        float ringRadius = Mathf.Lerp(radius * 1.75f, radius * 1.12f, approach);
-        if (!strokeActive)
-            DrawRing(vh, start, ringRadius, 4f, new Color(1f, 0.94f, 0.82f, Mathf.Lerp(0.18f, 0.90f, approach)), 30);
+        Vector2 shadow = new Vector2(3f, -5f);
+        Line(mesh, start + shadow, end + shadow, radius * 1.62f, new Color32(53, 34, 22, 76));
+        Line(mesh, start, end, radius * 1.57f, ink);
+        Line(mesh, start, end, radius * 1.18f, Color.Lerp(ink, pigment, .46f));
+        Line(mesh, start + Vector2.up * 12f, end + Vector2.up * 12f, 2f,
+            Color.Lerp(pigment, cream, .42f));
 
-        AddLine(vh, start + new Vector2(4f, -5f), end + new Vector2(4f, -5f), radius * 1.65f,
-            new Color(0f, 0f, 0f, 0.42f));
-        AddLine(vh, start, end, radius * 1.52f, dark);
-        AddLine(vh, start, end, radius * 1.12f, new Color(lacquerColor.r, lacquerColor.g, lacquerColor.b, 0.34f));
-
-        if (strokeProgress > 0.001f)
+        if (strokeProgress > .001f)
         {
-            AddLine(vh, start, filledEnd, radius * 1.10f, fill);
-            AddCircle(vh, filledEnd, radius * 0.55f, fill, 24);
-            AddCircle(vh, filledEnd + new Vector2(-5f, 7f), radius * 0.13f,
-                new Color(1f, 0.92f, 0.79f, 0.52f), 16);
+            Color fill = following ? lacquerColor : Color.Lerp(ink, lacquerColor, .40f);
+            Line(mesh, start, filledEnd, radius * 1.12f, fill);
+            Disc(mesh, filledEnd, Vector2.one * (radius * .54f), fill, fill);
         }
 
-        AddCircle(vh, start, radius, dark, 28);
-        AddCircle(vh, start, radius * 0.82f, lacquerColor, 28);
-        AddCircle(vh, end, radius * 0.72f, dark, 28);
-        DrawRing(vh, end, radius * 0.52f, 3f, new Color(1f, 0.91f, 0.76f, 0.72f), 24);
+        Disc(mesh, end, Vector2.one * (radius * .74f), ink, Color.Lerp(ink, pigment, .46f));
+        Ring(mesh, end, radius * .54f, 2.3f, cream);
+        DrawPigment(mesh, start, radius * .95f);
+        if (!strokeActive)
+        {
+            DrawApproach(mesh, start, Mathf.Lerp(radius * 1.75f, radius * 1.12f, approach));
+            Ring(mesh, start, radius * .59f, 2.4f, cream);
+        }
 
-        // 多个小箭头提示必须从左向右拖动。
         for (int i = 1; i <= 3; i++)
         {
-            float t = i / 4f;
-            Vector2 center = Vector2.Lerp(start, end, t);
-            DrawChevron(vh, center, radius * 0.35f, new Color(1f, 0.94f, 0.84f, 0.72f));
+            Vector2 center = Vector2.Lerp(start, end, i / 4f);
+            Vector2 tip = center + Vector2.right * 6f;
+            Vector2 back = center + Vector2.left * 5f;
+            Color arrow = new Color(1f, .93f, .83f, .78f);
+            Line(mesh, back + Vector2.up * 9f, tip, 2.7f, arrow);
+            Line(mesh, tip, back + Vector2.down * 9f, 2.7f, arrow);
         }
+
         if (strokeActive)
         {
-            AddCircle(vh, filledEnd, 15f, new Color32(241, 176, 63, 142), 24);
-            AddCircle(vh, filledEnd, 8f, new Color32(255, 249, 214, 255), 24);
+            Halo(mesh, filledEnd, Vector2.one * 26f, new Color(1f, .87f, .52f, .55f));
+            Disc(mesh, filledEnd, Vector2.one * 12f, new Color32(90, 53, 26, 255), new Color32(164, 103, 43, 255));
+            Disc(mesh, filledEnd, Vector2.one * 8.5f, new Color32(249, 219, 150, 255), new Color32(255, 251, 225, 255));
         }
     }
 
-    static Color Darken(Color color, float multiplier)
+    void DrawApproach(VertexHelper mesh, Vector2 center, float radius)
     {
-        return new Color(color.r * multiplier, color.g * multiplier, color.b * multiplier, color.a);
+        Ring(mesh, center, radius, 4.2f, new Color(.24f, .13f, .095f, Mathf.Lerp(.33f, .91f, approach)));
+        Ring(mesh, center, radius + 1.6f, 1.4f, new Color(1f, .95f, .80f, Mathf.Lerp(.26f, .92f, approach)));
     }
 
-    static void DrawChevron(VertexHelper vh, Vector2 center, float size, Color color)
+    void DrawPigment(VertexHelper mesh, Vector2 center, float radius)
     {
-        Vector2 backTop = center + new Vector2(-size * 0.55f, size);
-        Vector2 tip = center + new Vector2(size * 0.65f, 0f);
-        Vector2 backBottom = center + new Vector2(-size * 0.55f, -size);
-        AddLine(vh, backTop, tip, 3f, color);
-        AddLine(vh, tip, backBottom, 3f, color);
+        Color ink = Color.Lerp(lacquerColor, new Color32(43, 26, 22, 255), .68f);
+        Color light = Color.Lerp(lacquerColor, new Color32(239, 208, 164, 255), .16f);
+        Disc(mesh, center + new Vector2(3f, -4f), Vector2.one * (radius + 4f),
+            new Color32(68, 37, 26, 76), new Color32(68, 37, 26, 42));
+        Disc(mesh, center, Vector2.one * (radius + 3f), ink, new Color32(154, 104, 66, 255));
+        Disc(mesh, center, Vector2.one * radius, Color.Lerp(ink, lacquerColor, .56f), light);
+        Halo(mesh, center + new Vector2(-radius * .29f, radius * .36f),
+            new Vector2(radius * .58f, radius * .33f), new Color(1f, .92f, .77f, .41f));
     }
+}
 
-    static void DrawRing(VertexHelper vh, Vector2 center, float radius, float width, Color color, int segments)
+internal static class LacquerPaintMesh
+{
+    internal static void Disc(VertexHelper mesh, Vector2 center, Vector2 radii, Color bottom, Color top)
     {
-        Vector2 previous = center + Vector2.right * radius;
-        for (int i = 1; i <= segments; i++)
+        const int sections = 36;
+        int index = mesh.currentVertCount;
+        mesh.AddVert(center, Color.Lerp(bottom, top, .5f), Vector2.zero);
+        for (int i = 0; i <= sections; i++)
         {
-            float angle = i / (float)segments * Mathf.PI * 2f;
-            Vector2 current = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
-            AddLine(vh, previous, current, width, color);
-            previous = current;
+            float angle = i * (Mathf.PI * 2f / sections);
+            float y = Mathf.Sin(angle);
+            Vector2 radial = new Vector2(Mathf.Cos(angle) * radii.x, y * radii.y);
+            mesh.AddVert(center + radial, Color.Lerp(bottom, top, .5f + .5f * y), Vector2.zero);
+            if (i > 0)
+                mesh.AddTriangle(index, index + i + 1, index + i);
         }
     }
 
-    static void AddLine(VertexHelper vh, Vector2 a, Vector2 b, float width, Color color)
+    internal static void Ring(VertexHelper mesh, Vector2 center, float radius, float thickness, Color color)
     {
-        Vector2 direction = b - a;
-        if (direction.sqrMagnitude < 0.0001f)
-            return;
-
-        Vector2 normal = new Vector2(-direction.y, direction.x).normalized * (width * 0.5f);
-        int index = vh.currentVertCount;
-        AddVert(vh, a - normal, color);
-        AddVert(vh, a + normal, color);
-        AddVert(vh, b + normal, color);
-        AddVert(vh, b - normal, color);
-        vh.AddTriangle(index, index + 1, index + 2);
-        vh.AddTriangle(index, index + 2, index + 3);
-    }
-
-    static void AddCircle(VertexHelper vh, Vector2 center, float radius, Color color, int segments)
-    {
-        int centerIndex = vh.currentVertCount;
-        AddVert(vh, center, color);
-        for (int i = 0; i <= segments; i++)
+        const int sections = 40;
+        int index = mesh.currentVertCount;
+        for (int i = 0; i <= sections; i++)
         {
-            float angle = i / (float)segments * Mathf.PI * 2f;
-            AddVert(vh, center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius, color);
+            float angle = i * (Mathf.PI * 2f / sections);
+            Vector2 radial = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            mesh.AddVert(center + radial * (radius + thickness * .5f), color, Vector2.zero);
+            mesh.AddVert(center + radial * (radius - thickness * .5f), color, Vector2.zero);
+            if (i == 0)
+                continue;
+            int point = index + i * 2;
+            mesh.AddTriangle(point - 2, point - 1, point);
+            mesh.AddTriangle(point - 1, point + 1, point);
         }
-
-        for (int i = 0; i < segments; i++)
-            vh.AddTriangle(centerIndex, centerIndex + i + 1, centerIndex + i + 2);
-    }
-
-    static void AddVert(VertexHelper vh, Vector2 position, Color color)
-    {
-        UIVertex vertex = UIVertex.simpleVert;
-        vertex.position = position;
-        vertex.color = color;
-        vertex.uv0 = Vector2.zero;
-        vh.AddVert(vertex);
     }
 }
