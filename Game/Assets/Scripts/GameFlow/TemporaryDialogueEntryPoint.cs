@@ -21,6 +21,7 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
     string[] storyMessages = Array.Empty<string>();
     string[] storyChoices = Array.Empty<string>();
     string[] casualMessages = Array.Empty<string>();
+    string[] informationalMessages = Array.Empty<string>();
     string[] activeMessages = Array.Empty<string>();
     bool activeCompletesStory;
     bool isOpen;
@@ -51,6 +52,10 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
     }
 
     public void ConfigureCasual(params string[] messages) => casualMessages = messages ?? Array.Empty<string>();
+
+    /// <summary>Reusable non-quest dialogue that never advances WorkshopOrder state.</summary>
+    public void ConfigureInformation(params string[] messages) =>
+        informationalMessages = messages ?? Array.Empty<string>();
 
     internal void EnableLessonDebrief() => canDebriefLesson = true;
 
@@ -125,15 +130,17 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         presentation.ResetSpeaker(source.GetComponent<NpcCharacter>()?.DisplayName ?? source.gameObject.name);
         var order = WorkshopOrder.Current;
         bool reminder = order != null && HasReminderFor(order.CurrentPhase);
-        activeDebrief = !reminder && canDebriefLesson && order?.TaughtLesson.HasValue == true &&
+        bool informational = !reminder && informationalMessages.Length > 0;
+        activeDebrief = !reminder && !informational && canDebriefLesson && order?.TaughtLesson.HasValue == true &&
             order.CurrentPhase == WorkshopOrder.Phase.OrderComplete;
-        bool casual = !reminder && !activeDebrief && casualMessages.Length > 0 &&
+        bool casual = !reminder && !informational && !activeDebrief && casualMessages.Length > 0 &&
             order?.CanExplore == true && order.CurrentPhase != storyPhase;
         activeMessages = reminder ? reminderMessages
+            : informational ? informationalMessages
             : activeDebrief ? new[] { "舅舅：艾琳说，那张帘是她自己做的。来，把这五天的账算一算。" }
             : casual ? casualMessages
             : storyMessages.Length > 0 ? storyMessages : new[] { placeholderMessage };
-        activeCompletesStory = !reminder && !casual && !activeDebrief;
+        activeCompletesStory = !reminder && !informational && !casual && !activeDebrief;
         messageIndex = 0;
         selectedChoice = 0;
         awaitingChoice = false;

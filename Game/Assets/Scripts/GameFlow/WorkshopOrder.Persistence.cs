@@ -68,6 +68,7 @@ public sealed partial class WorkshopOrder
         public bool FinalSettlementAcknowledged;
         public int SpottedBamboo;
         public int Brightener;
+        public bool TeaNoticeAccepted;
         public bool TeaNoticeCompleted;
         public bool HasUpgradedKnife;
         public bool HasAutomaticShuttle;
@@ -131,6 +132,7 @@ public sealed partial class WorkshopOrder
             FinalSettlementAcknowledged = FinalSettlementAcknowledged,
             SpottedBamboo = SpottedBamboo,
             Brightener = Brightener,
+            TeaNoticeAccepted = TeaNoticeAccepted,
             TeaNoticeCompleted = TeaNoticeCompleted,
             HasUpgradedKnife = HasUpgradedKnife,
             HasAutomaticShuttle = HasAutomaticShuttle,
@@ -266,6 +268,8 @@ public sealed partial class WorkshopOrder
         order.FinalSettlementAcknowledged = data.FinalSettlementAcknowledged;
         order.SpottedBamboo = data.SpottedBamboo;
         order.Brightener = data.Brightener;
+        // Saves written before the acceptance flag existed remain compatible: a completed notice was necessarily accepted.
+        order.TeaNoticeAccepted = data.TeaNoticeAccepted || data.TeaNoticeCompleted;
         order.TeaNoticeCompleted = data.TeaNoticeCompleted;
         order.HasUpgradedKnife = data.HasUpgradedKnife;
         order.HasAutomaticShuttle = data.HasAutomaticShuttle;

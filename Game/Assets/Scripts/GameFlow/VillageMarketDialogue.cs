@@ -31,6 +31,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     int displayedInventoryRevision = -1;
 
     public Role MerchantRole => role;
+    public bool UsesOrdinaryInteractionMarker => role is Role.Blacksmith or Role.GoodsMerchant;
     public bool IsDialogueAvailable => WorkshopOrder.Current is { } order
         ? role switch
         {
@@ -88,6 +89,8 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (!IsDialogueAvailable || closedCallback != null)
             return false;
+        if (role == Role.TeaOwner)
+            WorkshopOrder.Current?.AcceptTeaNotice();
         view ??= new VillageActivityView(transform, Close, alignSideDialogueBackground: true);
         feedback = null;
         viewingOfficialTip = false;

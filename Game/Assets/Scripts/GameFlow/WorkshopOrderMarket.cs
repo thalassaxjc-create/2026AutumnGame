@@ -31,6 +31,7 @@ public sealed partial class WorkshopOrder
 
     public int SpottedBamboo { get; private set; }
     public int Brightener { get; private set; }
+    public bool TeaNoticeAccepted { get; private set; }
     public bool TeaNoticeCompleted { get; private set; }
     public bool HasUpgradedKnife { get; private set; }
     public bool HasAutomaticShuttle { get; private set; }
@@ -58,6 +59,16 @@ public sealed partial class WorkshopOrder
     public bool BlackMarketOpen => CanDoSideQuests && Hour >= 18;
     public bool CanSabotageXiaoPi => CanDoSideQuests && Brightener > 0 && !XiaoPiSabotaged;
     public QualityGrade? CollectorCurtainGrade => BestRibbedCurtain()?.Grade;
+
+    public bool AcceptTeaNotice()
+    {
+        if (!CanVisitTeaStall || TeaNoticeAccepted || TeaNoticeCompleted)
+            return false;
+        GamePersistence.SaveSafety.StateChanging();
+        TeaNoticeAccepted = true;
+        Revision++;
+        return true;
+    }
 
     internal bool TakeNightTraderArrivalNotice()
     {
@@ -162,6 +173,7 @@ public sealed partial class WorkshopOrder
     {
         if (!CanVisitTeaStall || TeaNoticeCompleted || MinutesUntilClose < TeaNoticeMinutes)
             return false;
+        TeaNoticeAccepted = true;
         TeaNoticeCompleted = true;
         if (Days == 1)
             collectorVisitDay = 2;
