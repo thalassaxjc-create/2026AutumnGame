@@ -1,0 +1,53 @@
+# 彩色版画渲染（URP 17.3）
+
+## 参考拆解
+
+- P1 的 Diffuse → Shader to RGB → ColorRamp 从光照中提取明暗遮罩，再混合环境色与日光色。Unity 使用主光方向、实时投影和分段函数实现相近目的；Blender 的 Shader to RGB 和玻璃节点不能直接导入 Unity。
+- P2 把贴图颜色/通道送进不同色阶，再混合为人为设计的色板；Alpha 独立控制叶片轮廓。这属于逐材质美术处理，不是一个全屏滤镜。
+- P3 的观感还来自高饱和原色、暖米白亮部、蓝紫和粉紫暗部、真实投影、叶片剪影、墙面旧纹理和密集道具。Shader 只能处理已有表面，不能自动生成这些模型或笔触贴图。
+
+当前实现保留贴图 UV、颜色和透明裁剪，在显示色域中量化颜色，然后回到线性空间进行分段光照。亮面与暗面分别着色；附着于世界表面的宽色斑及经过距离衰减的细颗粒模拟套色不均。默认弱化细碎法线，不加入屏幕描边、景深或屏幕噪点。该程序化颗粒不是参考图里人工绘制笔触的完全复刻。
+
+## 使用
+
+菜单 `宣纸帘/渲染风格/1 启用版画风格（自动备份）`：转换 Assets 下独立的 URP/Lit 不透明及 Alpha Clip 材质，保留 GUID、贴图、颜色、材质属性和场景引用。再次执行可以处理新导入的独立 Lit 材质。不会修改模型、摄像机、场景布局、UI、粒子、透明水面或 FBX 内嵌材质；内嵌材质先通过模型导入器 Extract Materials。
+
+菜单 `2 编辑全局颜色与明暗`：选择 `Assets/Resources/Rendering/PrintStyleSettings.asset`。全局参数同时影响 Scene/Game 视图和打包后的游戏。`strength=0` 使用原 URP PBR 光照，适合快速对比；调到 1 是完整版画光照。材质不需要各建一个控制组件。
+
+菜单 `3 恢复原 Shader（保留当前贴图颜色）`：返回转换前的 Shader，保留转换后手动调整的贴图和颜色。完整初始材质副本保存在 Editor 专用的 `Assets/Editor/Rendering/PrintStyleMaterialBackup.asset`，不会进入游戏构建；不要删除它后再尝试恢复。
+
+## 调整顺序
+
+1. 先在既有摄像机下确定亮/暗色。提高 `shadowColorMix` 会强化蓝紫暗部，但也降低材料固有色辨识度。
+2. 再调整 `lightThreshold` 和 `lightSoftness`。默认 0.42 / 0.045，不建议完全无过渡，否则远处边缘容易闪烁。
+3. `colorSteps` / `colorQuantization` 控制贴图简化；纹理本来较平的模型可以降低量化。
+4. `accentAmount` 控制粉紫套色，`grainAmount` 控制颗粒，远景会自动减弱颗粒。
+5. `normalDetail` 控制写实法线保留比例。保留主要建筑凹凸，避免每片细叶都出现强烈明暗噪声。
+
+色彩统一不能替代每类资产的配色。参考图的植物可能使用独立色阶，当前全局方案以保留原材料识别性为先。深色木材不会自动变成橙色，普通竹叶不会自动成为粉色叶片；这些可通过原材质 `_BaseColor` 和贴图另行调整。
+
+## 工程与资源
+
+- 保留 URP Lit 的属性与 UnityPerMaterial 布局，兼容现有 `_BaseColor` / MaterialPropertyBlock 改色。ForwardOnly 路径用于保持前向和延迟渲染下的同一风格。
+- 复用 URP 的 ShadowCaster、DepthOnly、Meta、MotionVectors，以及深度法线、雾、光照贴图、裁剪和附加灯光实现。Style 强度为 0 时仍走 ForwardOnly，不宣称与延迟路径逐像素相同。
+- 不分配任何运行时材质副本、纹理或 RenderTexture；只有共享配置资产。脚本重载、关闭 Domain Reload、退出运行均解除事件订阅并重新初始化全局参数。
+- 新产生的 URP/Lit 动态材质及其它自定义 Shader 不自动替换。透明材质不做批量转换，避免损坏水面和特效。当前没有独立 Terrain 着色器。
+- 必须在带图形设备的 Unity 中验证 Shader。日志、完整 EditMode XML 和对比截图保存在 `Logs/BambooHarvest/`。
+
+## 来源
+
+PrintStyleLit.shader 的属性和 pass/keyword 框架，以及 PrintForwardPass.hlsl 中对 URP 标准片元流程的适配，基于项目安装的 URP 17.3 源码。com.unity.render-pipelines.universal copyright © 2020 Unity Technologies ApS，适用 Unity Companion License：https://unity.com/legal/licenses/unity-companion-license 。原包代码留在 Packages/Library 中，不修改包缓存。
+
+光照/阴影接口说明：https://docs.unity3d.com/cn/6000.0/Manual/urp/use-built-in-shader-methods-shadows.html
+
+## 验证记录（2026-12-02）
+
+- Unity 6000.3.27f1 / URP 17.3 / DX12，工作进程限制为 2，所有 Unity 任务串行执行。
+- 已转换 68 个独立 Lit 材质，场景文件、镜头参数、模型和交互脚本均未修改。
+- 工坊和村庄 GPU 对比截图已导出，无 Shader 编译错误；`print-style-render-final.log` 正常退出。截图按场景保存的跟随目标取景，不代表已完成艺术资产制作。
+- 完整 EditMode 首轮：123 项，120 通过、3 失败（`print-style-full-results.xml`）。其中新增材质测试的颜色完全相等断言已修正为 1e-5 容差。
+- 在退出 Play Mode 后的基线复验中，Shader pass 检查暴露了未初始化 SRP 的测试上下文问题；测试现先执行一次 16×16 GPU 请求初始化 URP，并释放临时资源。
+- 最终渲染专项：6/6 通过（`print-style-focused-results.xml`），覆盖 Shader pass、材质往返切换、透明/UI 排除、备份完整性、10,000 次参数更新资源数量稳定、100 次重复初始化和关闭。
+- 完整项目运行中的 InteractionPromptUITests：6/6 通过，包括 10,000 次 Show/Hide 后字体数量稳定。
+- 两项未解决的现有测试失败，在临时恢复全部 68 个材质为原 URP/Lit 后也以相同断言失败：`HudLayoutFixTests.LongDialogueAndEightChoicesKeepFooterClear`（底部布局间距）、`PlayerVisualTests.ImportedCharacterMovesWithExistingKeyboardControls`（预期 Running，实际 Standing Idle）。基线证据：`print-style-baseline-and-focused-results.xml`。未修改这些测试或游戏逻辑来消除失败；保留用户原有角色控制器和 PlayerVisualTests 未提交修改。
+- 最终已恢复全部版画材质。未再次重跑完整 123 项，不能把专项通过表述为全项目通过。所有 XML、日志和截图位于 `Logs/BambooHarvest/`。

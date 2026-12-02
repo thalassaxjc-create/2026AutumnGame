@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c15de871b22470d41a3e0e5a937d5d7c, type: 3}
+  m_Name: PrintStyleSettings
+  m_EditorClassIdentifier: Assembly-CSharp::PrintStyleSettings
+  strength: 1
+  saturation: 1.25
+  colorSteps: 5
+  colorQuantization: 0.6
+  lightThreshold: 0.42
+  lightSoftness: 0.045
+  ambientFloor: 0.3
+  additionalLightStrength: 0.7
+  lightTint: {r: 1, g: 0.96, b: 0.8, a: 1}
+  shadowTint: {r: 0.34, g: 0.39, b: 0.83, a: 1}
+  accentTint: {r: 0.87, g: 0.4, b: 0.69, a: 1}
+  shadowColorMix: 0.45
+  accentAmount: 0.3
+  grainAmount: 0.065
+  grainScale: 35
+  normalDetail: 0.35
