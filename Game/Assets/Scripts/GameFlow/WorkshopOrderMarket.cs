@@ -19,8 +19,9 @@ public sealed partial class WorkshopOrder
     public const int OfficialPaperPay = 30;
     public const int OfficialJobReward = OfficialPaperPay * PaperInspectionRound.SheetCount;
     public const int OfficialJobMinutes = 30;
-    public const int OfficialOpeningHour = 12;
-    public const int OfficialClosingHour = 18;
+    public const int NightMarketOpeningHour = 18;
+    public const int OfficialOpeningHour = 18;
+    public const int OfficialClosingHour = 24;
 
     int collectorVisitDay;
     int collectorSaleDay;
@@ -56,7 +57,7 @@ public sealed partial class WorkshopOrder
     public bool CanStealSpottedBamboo => CanVisitSpottedGrove && !spottedGroveHarvested && lastTheftDay != Days;
     public bool SpottedGroveHarvested => spottedGroveHarvested;
     public bool XiaoPiSabotaged => lastSabotageDay == Days;
-    public bool BlackMarketOpen => CanDoSideQuests && Hour >= 18;
+    public bool BlackMarketOpen => CanDoSideQuests && Hour >= NightMarketOpeningHour;
     public bool CanSabotageXiaoPi => CanDoSideQuests && Brightener > 0 && !XiaoPiSabotaged;
     public QualityGrade? CollectorCurtainGrade => BestRibbedCurtain()?.Grade;
 

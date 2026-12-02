@@ -426,6 +426,9 @@ public sealed class WorkshopOrderSceneTests
         Object.FindFirstObjectByType<OpeningSequence>().CompleteImmediately();
         order.CloseIntroduction(WorkshopOrder.Phase.Village);
         order.SetClockSpeed(WorkshopOrder.ClockSpeed.Paused);
+        var steward = MarketNpc(VillageMarketDialogue.Role.OfficialSteward);
+        Assert.That(steward.transform.Find("人物模型").gameObject.activeSelf, Is.True, "府上管事全天显示");
+        Assert.That(steward.IsDialogueAvailable, Is.False, "18:00 前不能触发府上支线");
         Assert.That(order.TryFinishTeaNotice(), Is.True);
         for (int i = 0; i < 2; i++)
         {

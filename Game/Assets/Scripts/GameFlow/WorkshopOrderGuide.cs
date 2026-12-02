@@ -254,7 +254,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         nightTraderHint = WorkshopStoryUI.Panel(transform, "夜间小贩提示", new Rect(1, 1, 0, 0), NightTraderHintColor);
         nightTraderHint.rectTransform.sizeDelta = new Vector2(650, 53);
         AnchorTopLeft(nightTraderHint.rectTransform, new Vector2(46, -312));
-        WorkshopStoryUI.Label(nightTraderHint.transform, "提示文字", "18:00 · 黑衣小贩已到村口牌楼旁，按 E 交易",
+        WorkshopStoryUI.Label(nightTraderHint.transform, "提示文字", $"{WorkshopOrder.NightMarketOpeningHour:00}:00 · 黑衣小贩已到村口牌楼旁，按 E 交易",
             new Rect(.03f, .07f, .94f, .86f), QuestTextSize, SideQuestColor, TextAnchor.MiddleLeft, bold: true);
         nightTraderHint.gameObject.SetActive(false);
 
