@@ -52,6 +52,23 @@ public sealed class GameStateSnapshotTests
     }
 
     [Test]
+    public void SpottedBambooAttemptResolutionSurvivesSaveAndAllowsRetry()
+    {
+        Production(Order);
+        Assert.That(Order.BeginSpottedBambooAttempt(), Is.True);
+        Assert.That(Order.TryResolveSpottedBambooTheft(true), Is.True);
+        int funds = Order.Funds;
+        var data = GameStateSnapshots.Capture();
+        GameStateSnapshots.RestoreBusinessState(data, settings);
+        Assert.That(Order.TryResolveSpottedBambooTheft(true), Is.False);
+        Assert.That(Order.Funds, Is.EqualTo(funds));
+        Assert.That(Order.BeginSpottedBambooAttempt(), Is.True);
+        Assert.That(Order.TryResolveSpottedBambooTheft(false), Is.True);
+        Assert.That(Order.SpottedBamboo, Is.EqualTo(2));
+        Assert.That(Order.SpottedGroveHarvested, Is.True);
+    }
+
+    [Test]
     public void BusinessRoundTripIsIdempotentAndDoesNotAwardOrChargeAgain()
     {
         Production(Order);

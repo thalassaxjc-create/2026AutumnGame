@@ -219,7 +219,7 @@ public class BambooFinishingTests
         Assert.That(station.Progress.FineCount, Is.EqualTo(2));
         Assert.That(station.Progress.DefectiveCount, Is.EqualTo(2));
         Assert.That(GreenBambooBag.Count, Is.Zero);
-        yield return Press(keyboard, Key.Space);
+        yield return WaitForWork(station, BambooCraftProgress.Step.GatePassing);
         Assert.That(station.Progress.Stage, Is.EqualTo(BambooCraftProgress.Step.GatePassing));
         Assert.That(station.Progress.FineCount, Is.Zero);
         Assert.That(station.Progress.DefectiveCount, Is.Zero);
@@ -247,7 +247,7 @@ public class BambooFinishingTests
         Assert.That(station.Progress.RodCount, Is.EqualTo(50));
         Assert.That(station.Progress.DefectiveRodCount, Is.EqualTo(50));
         Assert.That(capturedDamage, Is.True);
-        yield return Press(keyboard, Key.Space);
+        yield return WaitForWork(station, BambooCraftProgress.Step.Drawing);
         bool pulling = true, testedPause = false, sawWarning = false, sawDanger = false;
         deadline = EditorApplication.timeSinceStartup + 180;
         while (station.Progress.Stage != BambooCraftProgress.Step.CraftFinished)
@@ -257,7 +257,7 @@ public class BambooFinishingTests
             if (model.Stage == BambooCraftProgress.Step.DrawingReady)
             {
                 yield return PullMouse(mouse, false);
-                yield return Press(keyboard, Key.Space);
+                yield return WaitForWork(station, BambooCraftProgress.Step.Drawing);
                 pulling = true;
             }
             if (model.Tension >= 0.44f) pulling = false;
@@ -324,6 +324,16 @@ public class BambooFinishingTests
             restoreSettings = false;
         }
         if (Application.isPlaying) yield return new ExitPlayMode();
+    }
+
+    static IEnumerator WaitForWork(BambooWorkbench station, BambooCraftProgress.Step step)
+    {
+        double deadline = EditorApplication.timeSinceStartup + 15;
+        while (station.Progress.Stage != step || station.IsTransitioning)
+        {
+            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "Automatic work transition timed out.");
+            yield return null;
+        }
     }
 
     static void PrepareFine(BambooCraftProgress model, int defectivePieces = 0)

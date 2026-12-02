@@ -10,7 +10,7 @@ public class BambooFinishingGraphic : MaskableGraphic
     static readonly Color SteelDark = new Color(0.23f, 0.3f, 0.29f);
     static readonly Color Bamboo = new Color(0.96f, 0.83f, 0.48f);
     static readonly Color Red = new Color(0.83f, 0.22f, 0.14f);
-    static readonly Color Green = new Color(0.48f, 0.74f, 0.42f);
+    static readonly Color Green = new Color(0.37f, 0.55f, 0.38f);
 
     protected override void OnPopulateMesh(VertexHelper vh)
     {

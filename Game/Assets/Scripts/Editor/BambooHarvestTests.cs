@@ -77,6 +77,37 @@ public class BambooHarvestTests
         yield return null;
         Assert.That(harvest.CurrentTarget, Is.SameAs(first));
         Assert.That(InteractionPromptUI.CurrentMessage, Is.EqualTo("按空格键砍伐"));
+        var fade = Camera.main.GetComponent<BambooOcclusionFade>();
+        Assert.That(fade, Is.Not.Null, "正常进场景必须自动具备遮挡淡化。");
+        var foreground = GameObject.Find("NatureExpandedForest").transform.GetChild(0);
+        Vector3 authoredPosition = foreground.position;
+        var foregroundRenderer = foreground.Find("NatureVisual").GetComponent<Renderer>();
+        Material authoredMaterial = foregroundRenderer.sharedMaterial;
+        foreground.position = Vector3.Lerp(Camera.main.transform.position, player.transform.position + Vector3.up, .7f) - Vector3.up * 2f;
+        fade.Evaluate(1f);
+        Assert.That(fade.FadedRendererCount, Is.GreaterThan(0));
+        Assert.That(foregroundRenderer.sharedMaterial, Is.Not.SameAs(authoredMaterial));
+        var fadeBlock = new MaterialPropertyBlock();
+        foregroundRenderer.GetPropertyBlock(fadeBlock);
+        Assert.That(fadeBlock.GetColor("_BaseColor").a, Is.InRange(.1f,.5f), "遮挡竹子应半透明，不能完全消失。");
+        Assert.That(first.transform.Find("FallingStem/NatureVisual").GetComponent<Renderer>().sharedMaterial.name,
+            Does.Not.Contain("occlusion"), "被砍的竹竿不能跟着淡化。");
+        int fadeMaterials = fade.OwnedMaterialCount;
+        int totalMaterials = Resources.FindObjectsOfTypeAll<Material>().Length;
+        for(int cycle = 0; cycle < 100; cycle++)
+        {
+            fade.enabled = false;
+            Assert.That(foregroundRenderer.sharedMaterial, Is.SameAs(authoredMaterial));
+            fade.enabled = true;
+            fade.Evaluate(1f);
+        }
+        Assert.That(fade.OwnedMaterialCount, Is.EqualTo(fadeMaterials));
+        Assert.That(Resources.FindObjectsOfTypeAll<Material>().Length, Is.EqualTo(totalMaterials), "反复遮挡不能创建新材质。");
+        foreground.position = Camera.main.transform.position - Camera.main.transform.forward * 10f;
+        fade.Evaluate(1f);
+        Assert.That(foregroundRenderer.sharedMaterial, Is.SameAs(authoredMaterial), "移开遮挡后恢复原材质。");
+        foreground.position = authoredPosition;
+        fade.Evaluate(1f);
         Capture("01-approach.png");
 
         yield return SetKeyboardState(keyboard, new KeyboardState(Key.Space));
@@ -170,6 +201,8 @@ public class BambooHarvestTests
 
         yield return SceneManager.LoadSceneAsync(SceneTransitionState.WorkshopSceneName);
         yield return null;
+        Assert.That(Resources.FindObjectsOfTypeAll<Material>().Count(m => m.name.EndsWith(" (occlusion)")), Is.Zero,
+            "离开竹林场景必须释放遮挡材质。");
         Assert.That(GreenBambooBag.Count, Is.EqualTo(6));
         Assert.That(GameObject.Find("背包图标按钮"), Is.Not.Null, "进入工坊后仍能从常驻 HUD 打开背包。");
         yield return SceneManager.LoadSceneAsync(SceneTransitionState.WorldSceneName);
@@ -188,6 +221,9 @@ public class BambooHarvestTests
         Assert.That(harvest.GetComponentsInChildren<ChopableBamboo>()
             .All(b => b.CurrentStage == ChopableBamboo.Stage.Collected), Is.True,
             "正常剧情保留当日采集记录，出入工坊不能刷出重复材料。");
+        Assert.That(harvest.GetComponentsInChildren<ChopableBamboo>()
+            .SelectMany(b => b.GetComponentsInChildren<Collider>(true)).All(c => !c.enabled), Is.True,
+            "重新进场景后，已收集竹子不能留下不可见的碰撞柱。");
         Assert.That(harvest.CurrentTarget, Is.Null);
         Assert.That(InteractionPromptUI.IsVisible, Is.False);
 

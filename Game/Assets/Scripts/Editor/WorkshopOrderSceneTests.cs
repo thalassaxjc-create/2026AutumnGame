@@ -506,6 +506,7 @@ public sealed class WorkshopOrderSceneTests
         yield return EnterSpottedGrove(keyboard);
         yield return Press(keyboard, Key.Escape);
         Assert.That(order.CanStealSpottedBamboo, Is.True, "砍竹前放弃不罚款。");
+        Assert.That(Object.FindFirstObjectByType<SpottedGroveGate>().IsOpen, Is.False);
         var grove = Object.FindFirstObjectByType<VillageSpottedGrove>();
         int canvases = grove.GetComponentsInChildren<Canvas>(true).Length;
         int fonts = Resources.FindObjectsOfTypeAll<Font>().Length;
@@ -514,8 +515,8 @@ public sealed class WorkshopOrderSceneTests
         {
             MoveTo(GameObject.Find("斑竹地入口").transform.position + Vector3.up * .12f);
             yield return Press(keyboard, Key.E);
-            Assert.That(VillageSpottedGrove.IsSneaking, Is.False);
-            Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.False);
+            Assert.That(VillageSpottedGrove.IsSneaking, Is.True);
+            Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
             yield return Press(keyboard, Key.Escape);
         }
         Assert.That(grove.GetComponentsInChildren<Canvas>(true).Length, Is.EqualTo(canvases));
@@ -538,7 +539,7 @@ public sealed class WorkshopOrderSceneTests
             yield return null;
         }
         Assert.That((order.Funds, order.SpottedBamboo), Is.EqualTo((-100, 0)));
-        Assert.That(order.CanStealSpottedBamboo, Is.False);
+        Assert.That(order.CanStealSpottedBamboo, Is.True);
         ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/spotted-grove-caught.png");
         yield return Frames(2);
         Click(GameObject.Find("回到村里"));
@@ -546,13 +547,17 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
         Assert.That(GameFlowModalState.IsModalOpen, Is.False);
         Assert.That(order.TryResolveSpottedBambooTheft(true), Is.False);
+        Assert.That(Object.FindFirstObjectByType<SpottedGroveGate>().IsOpen, Is.False);
+        yield return EnterSpottedGrove(keyboard);
+        Assert.That(Object.FindFirstObjectByType<SpottedGroveGate>().IsOpen, Is.True, "失败后当天可以重新撬锁。");
+        yield return Press(keyboard, Key.Escape);
         yield return LoadSceneAndWait(SceneTransitionState.WorkshopSceneName);
         yield return Frames(2);
         Assert.That(GroveClipCount(), Is.Zero, "离开场景必须释放本次创建的三个音效。");
         yield return LoadSceneAndWait(SceneTransitionState.WorldSceneName);
         Assert.That(WorkshopOrder.Current, Is.SameAs(order));
         Assert.That(order.Funds, Is.EqualTo(-100));
-        Assert.That(order.CanStealSpottedBamboo, Is.False);
+        Assert.That(order.CanStealSpottedBamboo, Is.True);
         Assert.That(VillageSpottedGrove.IsSneaking, Is.False);
         InputSystem.RemoveDevice(mouse);
         InputSystem.RemoveDevice(keyboard);
@@ -632,6 +637,33 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(VillageSpottedGrove.IsSneaking, Is.False);
         Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Village), "支线不能自动完成开场对话。");
+        var physicalGate = Object.FindFirstObjectByType<SpottedGroveGate>();
+        Assert.That(physicalGate.IsOpen, Is.True, "成功后保留出门通道，不能把玩家关在地里。");
+        Transform gateEntrance = GameObject.Find("斑竹地入口").transform;
+        MoveTo(gateEntrance.position + Vector3.right * 1.2f);
+        yield return Frames(3);
+        Assert.That(physicalGate.IsOpen, Is.False, "玩家出门后自动关门。");
+        MoveTo(gateEntrance.position + Vector3.right * 10f);
+        yield return Frames(3);
+        MoveTo(gateEntrance.position + Vector3.right * .8f);
+        yield return Frames(3);
+        Assert.That(Object.FindFirstObjectByType<VillageSpottedGrove>().IsGuarding, Is.True);
+        Assert.That(GameObject.Find("黄狗").GetComponentInParent<VillageSpottedGrove>()
+            .GetComponent<AudioSource>().isPlaying, Is.True, "守门时必须实际播放犬吠。");
+        Assert.That(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t => t.text == "汪！"), Is.True,
+            "犬吠应像砍竹的咔一样弹出文字。");
+        Assert.That(InteractionPromptUI.CurrentMessage, Is.EqualTo("黄狗变警觉了，无法偷取"));
+        yield return Press(keyboard, Key.E);
+        Assert.That(physicalGate.IsOpen, Is.False, "成功后不能再次撬门刷奖励。");
+        float guardDeadline = Time.time + 3f;
+        double guardWallDeadline = EditorApplication.timeSinceStartup + 20;
+        while (Vector3.Distance(GameObject.Find("黄狗").transform.position, gateEntrance.position) >= 2f && Time.time < guardDeadline)
+        {
+            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(guardWallDeadline));
+            yield return null;
+        }
+        Assert.That(Vector3.Distance(GameObject.Find("黄狗").transform.position, gateEntrance.position), Is.LessThan(2f));
+        Assert.That(order.SpottedBamboo, Is.EqualTo(2));
         Debug.Log("主线回归：工坊预览电脑可用；首次进入村庄启动 Village；斑竹成功后仍为 Village，玩家控制已恢复且无残留交互锁。");
 
         var stalk = Object.FindObjectsByType<ChopableBamboo>(FindObjectsSortMode.None)
@@ -705,10 +737,18 @@ public sealed class WorkshopOrderSceneTests
     static IEnumerator EnterSpottedGrove(Keyboard keyboard)
     {
         MoveTo(GameObject.Find("斑竹地入口").transform.position + Vector3.up * .12f);
+        var physicalGate = Object.FindFirstObjectByType<SpottedGroveGate>();
+        if (physicalGate != null && !physicalGate.IsOpen)
+        {
+            var controller = Object.FindFirstObjectByType<PlayerController>().GetComponent<CharacterController>();
+            controller.Move(Vector3.left * 2f);
+            Assert.That(controller.transform.position.x, Is.GreaterThan(GameObject.Find("LiSpottedBambooGrove").transform.position.x + 5.7f),
+                "锁着的门必须真正挡住玩家。");
+            MoveTo(GameObject.Find("斑竹地入口").transform.position + Vector3.up * .12f);
+        }
         yield return Press(keyboard, Key.E);
         ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/spotted-grove-briefing.png");
         yield return Frames(2);
-        Click(GameObject.Find("开始潜入"));
         yield return Frames(2);
         Assert.That(VillageSpottedGrove.IsSneaking, Is.True);
     }
@@ -1056,7 +1096,6 @@ public sealed class WorkshopOrderSceneTests
         var start = GameObject.Find("斑竹地入口").transform;
         MoveTo(start.position + Vector3.up * .12f);
         yield return Press(keyboard, Key.E);
-        Click(GameObject.Find("开始潜入"));
         yield return Frames(2);
         Assert.That(VillageSpottedGrove.IsSneaking, Is.True);
         var dog = GameObject.Find("黄狗").transform;
@@ -1064,7 +1103,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         Assert.That(VillageSpottedGrove.IsSneaking, Is.False);
         Assert.That(order.Funds, Is.EqualTo(-60));
-        Assert.That(order.CanStealSpottedBamboo, Is.False);
+        Assert.That(order.CanStealSpottedBamboo, Is.True);
         Click(GameObject.Find("回到村里"));
         yield return Frames(2);
 
@@ -1097,7 +1136,6 @@ public sealed class WorkshopOrderSceneTests
         start = GameObject.Find("斑竹地入口").transform;
         MoveTo(start.position + Vector3.up * .12f);
         yield return Press(keyboard, Key.E);
-        Click(GameObject.Find("开始潜入"));
         yield return Frames(2);
         var grove = Object.FindFirstObjectByType<VillageSpottedGrove>();
         Assert.That(VillageSpottedGrove.IsSneaking, Is.True);

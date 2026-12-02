@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 using UnityEngine;
 
 public sealed class VillageSpottedGroveTests
@@ -40,7 +40,7 @@ public sealed class VillageSpottedGroveTests
     }
 
     [Test]
-    public void BeingCaughtDeducts100OnceAndAllowsRetryNextDay()
+    public void BeingCaughtDeductsOncePerAttemptAndAllowsImmediateRetry()
     {
         var settings = ScriptableObject.CreateInstance<WorkshopOrderSettings>();
         try
@@ -51,9 +51,8 @@ public sealed class VillageSpottedGroveTests
             Assert.That(order.TryResolveSpottedBambooTheft(true), Is.False);
             Assert.That(order.TryResolveSpottedBambooTheft(false), Is.False);
             Assert.That((order.Funds, order.SpottedBamboo), Is.EqualTo((-100, 0)));
-            order.AdvanceTime(order.MinutesUntilClose);
-            Assert.That(order.TryStartNextDay(), Is.True);
             Assert.That(order.CanStealSpottedBamboo, Is.True);
+            Assert.That(order.BeginSpottedBambooAttempt(), Is.True);
             Assert.That(order.TryResolveSpottedBambooTheft(false), Is.True);
             Assert.That((order.Funds, order.SpottedBamboo), Is.EqualTo((-100, 2)));
         }

@@ -25,7 +25,7 @@ public sealed partial class WorkshopOrder
     int collectorVisitDay;
     int collectorSaleDay;
     int nightTraderNoticeDay;
-    int lastTheftDay;
+    bool theftAttemptResolved;
     int lastSabotageDay;
     bool spottedGroveHarvested;
 
@@ -52,7 +52,7 @@ public sealed partial class WorkshopOrder
     public bool CollectorVisiting => CanExplore && Days == collectorVisitDay;
     public bool CollectorAvailable => CollectorVisiting && !CollectorBoughtToday;
     public bool CollectorBoughtToday => collectorSaleDay == Days;
-    public bool CanStealSpottedBamboo => CanVisitSpottedGrove && !spottedGroveHarvested && lastTheftDay != Days;
+    public bool CanStealSpottedBamboo => CanVisitSpottedGrove && !spottedGroveHarvested;
     public bool SpottedGroveHarvested => spottedGroveHarvested;
     public bool XiaoPiSabotaged => lastSabotageDay == Days;
     public bool BlackMarketOpen => CanDoSideQuests && Hour >= 18;
@@ -196,11 +196,18 @@ public sealed partial class WorkshopOrder
         return best;
     }
 
+    public bool BeginSpottedBambooAttempt()
+    {
+        if (!CanStealSpottedBamboo) return false;
+        theftAttemptResolved = false;
+        return true;
+    }
+
     public bool TryResolveSpottedBambooTheft(bool caught)
     {
-        if (!CanStealSpottedBamboo)
+        if (!CanStealSpottedBamboo || theftAttemptResolved)
             return false;
-        lastTheftDay = Days;
+        theftAttemptResolved = true;
         if (caught)
             ChangeFunds(-SpottedBambooPenalty);
         else

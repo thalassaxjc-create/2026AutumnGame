@@ -38,6 +38,13 @@ public sealed class VillageSpottedGrove : MonoBehaviour
     AudioClip alarmClip;
     int displayedTenths = -1;
     int displayedPresses = -1;
+    SpottedGroveGate gate;
+    bool guarding;
+    bool guardArmed;
+    float nextBark;
+    public bool IsGuarding => guarding;
+
+    void Awake() => gate = GetComponentInChildren<SpottedGroveGate>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetSession() => active = null;
@@ -58,6 +65,9 @@ public sealed class VillageSpottedGrove : MonoBehaviour
     void Update()
     {
         var order = WorkshopOrder.Current;
+        if (player == null) player = FindFirstObjectByType<PlayerController>();
+        if (player != null && gate != null && gate.TickVisit(player.transform.position))
+            StopSneaking();
         if (harvestableStalks != null && order != null && harvestableStalks.activeSelf == order.SpottedGroveHarvested)
             harvestableStalks.SetActive(!order.SpottedGroveHarvested);
 
@@ -85,7 +95,15 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         if (GameFlowModalState.IsInteractionBlocked)
             return;
 
-        WalkPatrol();
+        if (order.SpottedGroveHarvested && player != null && FlatDistance(player.transform.position, entrance.position) > 8f)
+            guardArmed = true;
+        if (guardArmed && order.SpottedGroveHarvested && gate != null && gate.IsOpen == false && player != null &&
+            FlatDistance(player.transform.position, entrance.position) < 7f)
+        {
+            guarding = true;
+            GuardEntrance();
+        }
+        else if (!guarding) WalkPatrol();
         if (player == null)
             player = FindFirstObjectByType<PlayerController>();
         if (player == null || entrance == null || bamboo == null)
@@ -100,6 +118,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         if (keyboard?.escapeKey.wasPressedThisFrame == true || FlatDistance(position, entrance.position) > 19f)
         {
             StopSneaking();
+            if (gate != null && !gate.IsInside(position)) gate.Close();
             return;
         }
         if (patrolDog != null && SeesPlayer(patrolDog.position, patrolDog.forward, position))
@@ -124,36 +143,44 @@ public sealed class VillageSpottedGrove : MonoBehaviour
             HideEntrancePrompt();
             return;
         }
-        entrancePrompt = order.CanStealSpottedBamboo ? "按 E 潜入李婶的斑竹地" :
-            order.SpottedGroveHarvested ? "这里的斑竹已经砍过了" : "黄狗还在警觉，明天再来";
+        if (gate != null && gate.IsOpen) return;
+        entrancePrompt = order.SpottedGroveHarvested ? "黄狗变警觉了，无法偷取" :
+            "按E撬开锁，进入斑竹地";
         nearEntrance = true;
         InteractionPromptUI.ShowAt(entrancePrompt, entrance);
         if (!order.CanStealSpottedBamboo || !SceneTransitionManager.TryConsumeInteractPress())
             return;
-        ShowBriefing();
+        BeginSneaking();
     }
 
-    void ShowBriefing()
+    void GuardEntrance()
     {
-        EnsureTimingView();
-        timingView.SetContent("邻居李婶的斑竹",
-            "李婶家的紫斑竹是做高级花纹宣纸帘的好料，正规集市售价 100 元/根。\n" +
-            "避开黄狗脚前的黄色视线范围，靠近紫竹后按空格砍竹。遇到硬竹节发出响声时，在 5 秒内连按 8 次空格掩声。\n" +
-            "成功获得 2 根极品斑竹：可加工成帘，让舅舅的订单底价翻倍；也可两根合计卖 120 元。被抓扣 100 元。潜行中 Esc 可放弃，掩声中退出算被抓。");
-        timingView.SetExpandedBody();
-        timingView.SetPrimary("开始潜入", BeginSneaking);
-        HideEntrancePrompt();
-        timingLock.BeginSettlement(timingView.Root);
+        if (patrolDog == null) return;
+        Vector3 target = entrance.position - transform.right * 1.4f;
+        target.y = patrolDog.position.y;
+        patrolDog.position = Vector3.MoveTowards(patrolDog.position, target, Time.deltaTime * 6f);
+        Vector3 toward = player.transform.position - patrolDog.position;
+        toward.y = 0;
+        if (toward.sqrMagnitude > .01f) patrolDog.rotation = Quaternion.LookRotation(toward);
+        if (Time.time >= nextBark && FlatDistance(player.transform.position, entrance.position) < 7f)
+        {
+            EnsureTimingView();
+            sounds.PlayOneShot(alarmClip, 2.2f);
+            ChopPop.Spawn(patrolDog.position + Vector3.up * 1.8f, "汪！", 1.35f);
+            nextBark = Time.time + .85f;
+        }
     }
 
     void BeginSneaking()
     {
-        if (WorkshopOrder.Current?.CanStealSpottedBamboo != true)
+        if (WorkshopOrder.Current?.BeginSpottedBambooAttempt() != true)
         {
             CloseTimingView();
             return;
         }
+        EnsureTimingView();
         timingLock.CloseAndResume();
+        if (gate != null) gate.Open();
         active = this;
         HideEntrancePrompt();
         if (sneakHint == null)
@@ -266,7 +293,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         qteMeters.SetActive(false);
         if (caught) sounds.PlayOneShot(alarmClip);
         string resultMessage = caught
-            ? $"黄狗汪汪叫起来！李婶揪住你的耳朵，把你带到舅舅面前告状。\n李婶：好好的大学生，怎么惦记我家的竹子！\n舅舅：给李婶赔礼，这 {WorkshopOrder.SpottedBambooPenalty} 元从你的钱里扣。\n\n资金 -100 元。没有获得斑竹，黄狗今天会提高警惕，明天才能再试。"
+            ? $"黄狗汪汪叫起来！李婶发现了你，这次没能带走竹子。\n\n赔礼扣除 {WorkshopOrder.SpottedBambooPenalty} 元。\n离开后可以重新撬锁，再试一次。"
             : "你趁黄狗没发现，带走了 2 根极品斑竹！\n\n倒卖：集市杂货商每根收 60 元，两根共 120 元。\n加工：篾竹台按 V 放入斑竹，整张帘用斑竹做成后，舅舅的订单底价翻倍。\n\n这片竹丛已经采过，本局不会再次发放奖励。";
         if (order.IntroductionHint != null)
             resultMessage += "\n\n接回主线：" + order.IntroductionHint + "。";
@@ -296,7 +323,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         sounds.volume = .35f;
         chopClip = CreateSound("斑竹硬节咔声", .18f, 180, .75f);
         coverClip = CreateSound("竹叶掩声", .12f, 950, .95f);
-        alarmClip = CreateSound("黄狗警报", .45f, 260, .35f);
+        alarmClip = CreateBark();
     }
 
     void LeaveTimingView()
@@ -309,6 +336,18 @@ public sealed class VillageSpottedGrove : MonoBehaviour
 
     void CloseTimingView()
     {
+        // Being caught returns the player outside; a successful visit keeps the gate
+        // open until the player physically walks out.
+        if (gate != null && gate.IsOpen && WorkshopOrder.Current?.SpottedGroveHarvested != true &&
+            player != null && !IsSneaking)
+        {
+            var controller = player.GetComponent<CharacterController>();
+            bool wasEnabled = controller != null && controller.enabled;
+            if (controller != null) controller.enabled = false;
+            player.transform.position = entrance.position + transform.right * 1.2f + Vector3.up * .1f;
+            if (controller != null) controller.enabled = wasEnabled;
+            gate.Close();
+        }
         StopSneaking();
         if (qteMeters != null) qteMeters.SetActive(false);
         if (timingLock != null)
@@ -348,6 +387,28 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         if (chopClip != null) Destroy(chopClip);
         if (coverClip != null) Destroy(coverClip);
         if (alarmClip != null) Destroy(alarmClip);
+    }
+
+    static AudioClip CreateBark()
+    {
+        const int rate = 22050;
+        var samples = new float[rate * 3 / 5];
+        uint noise = 711u;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float time = i / (float)rate;
+            float t = time < .29f ? time : time - .31f;
+            if (t < 0 || t > .24f) continue;
+            float envelope = Mathf.Min(1f,t / .008f) * Mathf.Exp(-t * 17f);
+            float phase = 2 * Mathf.PI * (190f * t - 130f * t * t);
+            noise = noise * 1664525u + 1013904223u;
+            float rasp = ((noise >> 8) / 16777215f * 2 - 1) * .16f;
+            float voiced = Mathf.Sin(phase) * .5f + Mathf.Sin(phase * 2) * .25f + Mathf.Sin(phase * 3) * .12f;
+            samples[i] = Mathf.Clamp((voiced + rasp) * envelope * 1.5f,-1,1);
+        }
+        var clip = AudioClip.Create("黄狗警报", samples.Length, 1, rate, false);
+        clip.SetData(samples,0);
+        return clip;
     }
 
     static AudioClip CreateSound(string name, float seconds, float frequency, float noiseMix)

@@ -136,6 +136,7 @@ public partial class ChopableBamboo : MonoBehaviour
                 stage = Stage.Collected;
                 visualRoot.gameObject.SetActive(false);
                 mark.SetActive(false);
+                DisableColliders();
             }
             RestoreBoundSnapshot();
         }
@@ -235,6 +236,11 @@ public partial class ChopableBamboo : MonoBehaviour
         if (mark != null)
             mark.SetActive(false);
 
+        DisableColliders();
+    }
+
+    void DisableColliders()
+    {
         Collider[] cols = GetComponentsInChildren<Collider>(true);
         for (int i = 0; i < cols.Length; i++)
         {
@@ -329,7 +335,7 @@ public partial class ChopableBamboo : MonoBehaviour
         Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
         for (int i = 0; i < renderers.Length; i++)
         {
-            if (renderers[i] == null || renderers[i].gameObject.name.StartsWith("Leaf"))
+            if (renderers[i] == null || KeepAuthoredColor(renderers[i]))
                 continue;
             Tint(renderers[i], new Color(0.64f, 0.8f, 0.36f));
         }
@@ -383,6 +389,20 @@ public partial class ChopableBamboo : MonoBehaviour
     {
         float y = stalk != null ? stalk.localPosition.y : 1.8f;
         return transform.position + Vector3.up * Mathf.Clamp(y, 1.2f, 3.2f);
+    }
+
+    static bool KeepAuthoredColor(Renderer renderer)
+    {
+        if (renderer.gameObject.name.StartsWith("Leaf"))
+            return true;
+        Transform current = renderer.transform;
+        while (current != null)
+        {
+            if (current.name.StartsWith("Nature"))
+                return true;
+            current = current.parent;
+        }
+        return false;
     }
 
     static void Tint(Renderer renderer, Color color)

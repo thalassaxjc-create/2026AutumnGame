@@ -40,6 +40,7 @@ public sealed partial class BambooCraftProgress
     bool preparationCharged;
     bool finishingCharged;
     bool batchIsSpotted;
+    public bool IsSpottedBatch => batchIsSpotted;
 
     public Step Stage { get; private set; }
     public bool IsProcessingBamboo => Stage != Step.PlaceBamboo && Stage != Step.CraftFinished;
@@ -296,7 +297,7 @@ public sealed partial class BambooCraftProgress
                 Splits = 1;
                 RoughCount += PiecesPerBatch;
                 Stage = Step.RoughReady;
-                Say($"一劈完成，获得 {PiecesPerBatch} 块粗竹片；按空格开始剐竹青");
+                Say($"获得 {PiecesPerBatch} 块粗竹片");
             }
             else Say("再试一次：从竹子一侧横向划向另一侧，大致顺着亮线即可");
         }

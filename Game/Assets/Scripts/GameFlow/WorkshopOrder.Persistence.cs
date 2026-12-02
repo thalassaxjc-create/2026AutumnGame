@@ -92,6 +92,7 @@ public sealed partial class WorkshopOrder
         public int collectorSaleDay;
         public int nightTraderNoticeDay;
         public int lastTheftDay;
+        public bool theftAttemptResolved;
         public int lastSabotageDay;
         public int partnerIncome;
         public float realSecondAccumulator;
@@ -154,7 +155,7 @@ public sealed partial class WorkshopOrder
             collectorVisitDay = collectorVisitDay,
             collectorSaleDay = collectorSaleDay,
             nightTraderNoticeDay = nightTraderNoticeDay,
-            lastTheftDay = lastTheftDay,
+            theftAttemptResolved = theftAttemptResolved,
             lastSabotageDay = lastSabotageDay,
             partnerIncome = partnerIncome,
             realSecondAccumulator = realSecondAccumulator,
@@ -289,7 +290,7 @@ public sealed partial class WorkshopOrder
         order.collectorVisitDay = data.collectorVisitDay;
         order.collectorSaleDay = data.collectorSaleDay;
         order.nightTraderNoticeDay = data.nightTraderNoticeDay;
-        order.lastTheftDay = data.lastTheftDay;
+        order.theftAttemptResolved = data.theftAttemptResolved;
         order.lastSabotageDay = data.lastSabotageDay;
         order.partnerIncome = data.partnerIncome;
         order.realSecondAccumulator = data.realSecondAccumulator;
