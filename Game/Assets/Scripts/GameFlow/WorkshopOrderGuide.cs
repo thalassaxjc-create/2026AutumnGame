@@ -64,7 +64,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (mode != LoadSceneMode.Single)
+        if (mode != LoadSceneMode.Single || GamePersistence.GameSessionBootstrap.IsSwitching)
             return;
 
         if (WorkshopOrder.Current == null)
@@ -77,20 +77,30 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                 Debug.LogError("找不到 WorkshopOrderSettings 订单配置。");
                 return;
             }
-            WorkshopInventory.StartFirstDay();
 #if UNITY_EDITOR
             if (DayThreeRecordingRequested)
             {
+                WorkshopInventory.StartFirstDay();
                 UnityEditor.SessionState.EraseBool(DayThreeRecordingKey);
                 WorkshopOrder.Current = WorkshopOrder.StartDayThreeRecording(settings);
+                GamePersistence.GameSessionBootstrap.AdoptLegacyRecording();
             }
             else
 #endif
             {
-                WorkshopOrder.Current = new WorkshopOrder(settings);
+                WorkshopOrder.Current = GamePersistence.GameSessionBootstrap.InitializeLegacyNewGame(settings);
             }
         }
 
+        AttachSessionScene(scene);
+    }
+
+    internal static void AttachSessionScene(Scene scene)
+    {
+        if (scene.path != SceneTransitionState.WorldScenePath && scene.path != SceneTransitionState.WorkshopScenePath &&
+            scene.path != SceneTransitionState.HomeScenePath) return;
+        foreach (var existing in FindObjectsByType<WorkshopOrderGuide>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (existing.gameObject.scene == scene) return;
         var root = new GameObject("主线订单引导", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),
             typeof(GraphicRaycaster));
         SceneManager.MoveGameObjectToScene(root, scene);
@@ -132,7 +142,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
             if (order.CurrentPhase == WorkshopOrder.Phase.Opening)
                 gameObject.AddComponent<OpeningSequence>().Begin(order);
-            else
+            else if (!GamePersistence.GameSessionBootstrap.IsRestoring)
                 dayOverlay.ShowMorning();
         }
         else if (scene.name == SceneTransitionState.WorkshopSceneName)
@@ -246,6 +256,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         marker = CreateLabel("当前目标", 54, new Vector2(64, 76));
         marker.rectTransform.anchorMin = marker.rectTransform.anchorMax = Vector2.zero;
         marker.text = "!";
+        WorkshopMarkerGraphic.Attach(marker, transform, false);
     }
 
     void Update()
@@ -272,6 +283,9 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         RefreshVillageHints(order, unobstructed);
 
         Transform target = FindTarget(order);
+        // Only the presentation adapter follows this target; the original availability/interaction logic stays below.
+        var markerGraphic = marker.GetComponent<WorkshopMarkerGraphic>();
+        if (markerGraphic != null) markerGraphic.SetTarget(target);
         marker.enabled = false;
         if (!unobstructed || target == null || sceneCamera == null)
             return;

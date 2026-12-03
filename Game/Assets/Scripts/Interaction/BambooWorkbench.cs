@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>挂在 BambooAreaMat 上：区域内 E 进入、空格放料、鼠标加工、Esc 返回。</summary>
@@ -20,6 +20,8 @@ public class BambooWorkbench : MonoBehaviour
     CursorLockMode oldCursorLock;
     bool oldCursorVisible;
     float lastSampleTime;
+    readonly BambooCraftFlow flow = new BambooCraftFlow();
+    public bool IsTransitioning => flow.IsTransitioning;
     enum LessonPhase { None, Demo, Pupil }
     LessonPhase lessonPhase;
     float pupilX;
@@ -90,7 +92,7 @@ public class BambooWorkbench : MonoBehaviour
             if (order?.CurrentLesson == WorkshopOrder.LessonBeat.Scrape)
             {
                 if (inArea)
-                    InteractionPromptUI.Show("按 E 教艾琳刮青");
+                    InteractionPromptUI.ShowAt("按 E 教艾琳刮青", transform);
                 else if (wasInArea)
                     InteractionPromptUI.Hide();
                 wasInArea = inArea;
@@ -99,10 +101,10 @@ public class BambooWorkbench : MonoBehaviour
                 return;
             }
             bool canWork = order == null || order.CanWorkBamboo;
-            if (inArea) InteractionPromptUI.Show(!canWork
+            if (inArea) InteractionPromptUI.ShowAt(!canWork
                 ? order.DayEnded ? "今日已收工" : order.IntroductionHint ?? "先采集完整青竹或到集市购买斑竹"
                 : order != null && order.SpottedBamboo > 0
-                    ? "按 E 篾竹，进台后按 V 放置斑竹" : "按 E 进入篾竹工作台");
+                    ? "按 E 篾竹，进台后按 V 放置斑竹" : "按 E 进入篾竹工作台", transform);
             else if (wasInArea) InteractionPromptUI.Hide();
             wasInArea = inArea;
             if (inArea && canWork && (order == null ? keyboard?.eKey.wasPressedThisFrame == true
@@ -132,13 +134,24 @@ public class BambooWorkbench : MonoBehaviour
             Close();
             return;
         }
+        bool mouseReleased = Mouse.current == null || (!Mouse.current.leftButton.isPressed && !Mouse.current.rightButton.isPressed);
+        flow.Tick(Progress, Time.deltaTime, mouseReleased);
+        view.SetFlowPresentation(flow.Offset, flow.Alpha, flow.AwaitingRelease);
+        if (flow.BlocksInput)
+        {
+            CancelPointer();
+            view.FinishingInput(false);
+            activeOrder?.ObserveBamboo(Progress);
+            return;
+        }
         if (keyboard?.vKey.wasPressedThisFrame == true && activeOrder != null)
         {
             if (Progress.PlaceSpotted(activeOrder.TryTakeSpottedBamboo)) held = false;
             activeOrder.ObserveBamboo(Progress);
             view.Refresh();
         }
-        else if (keyboard?.spaceKey.wasPressedThisFrame == true)
+        else if (keyboard?.spaceKey.wasPressedThisFrame == true &&
+            (Progress.Stage == BambooCraftProgress.Step.PlaceBamboo || Progress.Stage == BambooCraftProgress.Step.CraftFinished))
         {
             bool changed = Progress.Advance();
             if (changed) held = false;
@@ -326,6 +339,8 @@ public class BambooWorkbench : MonoBehaviour
         oldCursorLock = Cursor.lockState; oldCursorVisible = Cursor.visible;
         Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
         IsOpen = true;
+        flow.Reset(true);
+        view.SetFlowPresentation(0, 1, false);
         InteractionPromptUI.Hide();
         return true;
     }
@@ -335,6 +350,8 @@ public class BambooWorkbench : MonoBehaviour
     void Close(bool waitForInteractRelease)
     {
         if (!IsOpen) return;
+        flow.Reset();
+        if (view != null) view.SetFlowPresentation(0, 1, false);
         CancelPointer();
         if (view != null) view.gameObject.SetActive(false);
         if (player != null) player.enabled = playerEnabled;

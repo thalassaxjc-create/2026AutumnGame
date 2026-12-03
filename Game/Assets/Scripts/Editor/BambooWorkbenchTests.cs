@@ -273,7 +273,8 @@ public class BambooWorkbenchTests
         Assert.That(station.Progress.RoughCount, Is.EqualTo(4));
         ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/workbench-test-split-complete.png");
         yield return GameSeconds(0.1f);
-        yield return KeyPress(keyboard, Key.Space);
+        // A completed split now enters scraping automatically, with no Space confirmation.
+        yield return WaitForWork(station, BambooCraftProgress.Step.Scraping);
         Assert.That(station.Progress.RoughCount, Is.EqualTo(2));
         Vector2 outside = new Vector2(-0.08f, 0.1f);
         yield return MouseStateAt(mouse, station, outside, true);
@@ -427,5 +428,14 @@ public class BambooWorkbenchTests
         float end = Time.time + seconds;
         double deadline = EditorApplication.timeSinceStartup + 15;
         while (Time.time < end) { Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline)); yield return null; }
+    }
+    static IEnumerator WaitForWork(BambooWorkbench station, BambooCraftProgress.Step step)
+    {
+        double deadline = EditorApplication.timeSinceStartup + 15;
+        while (station.Progress.Stage != step || station.IsTransitioning)
+        {
+            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "Automatic work transition timed out.");
+            yield return null;
+        }
     }
 }

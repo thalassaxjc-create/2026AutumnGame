@@ -20,6 +20,7 @@ public sealed class MainMenuTests
     {
         if (Application.isPlaying)
             yield return new ExitPlayMode();
+        GameFlowModalState.NotifyInteractReleased();
     }
 
     [UnityTest]
@@ -53,8 +54,8 @@ public sealed class MainMenuTests
         var controller = Object.FindFirstObjectByType<MainMenuController>();
         Assert.That(controller, Is.Not.Null);
         var buttons = controller.GetComponentsInChildren<Button>();
-        Assert.That(buttons.Length, Is.EqualTo(3));
-        Assert.That(buttons.Single(button => button.name == "读取游戏").interactable, Is.False);
+        Assert.That(buttons.Length, Is.EqualTo(4));
+        Assert.That(buttons.Single(button => button.name == "读取游戏").interactable, Is.True);
         Assert.That(buttons.Single(button => button.name == "读取游戏").colors.disabledColor, Is.EqualTo(Color.white));
         Assert.That(EditorBuildSettings.scenes[0].path, Is.EqualTo(MainMenuSetup.ScenePath));
         Assert.That(EditorBuildSettings.scenes.Any(scene => scene.path == SceneTransitionState.WorldScenePath && scene.enabled), Is.True);
@@ -136,6 +137,9 @@ public sealed class MainMenuTests
     {
         EditorSceneManager.OpenScene(MainMenuSetup.ScenePath);
         yield return new EnterPlayMode();
+        GamePersistence.SaveMenuUI.Instance.StoreOverride = new GamePersistence.SaveFileStore(
+            Resources.Load<WorkshopOrderSettings>("WorkshopOrderSettings"),
+            Path.Combine(Path.GetTempPath(), "MainMenuReadTests-" + Guid.NewGuid().ToString("N")));
         yield return Frames(2);
         Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("MainMenu"));
         Assert.That(WorkshopOrder.Current, Is.Null);
@@ -145,9 +149,11 @@ public sealed class MainMenuTests
         var load = controller.GetComponentsInChildren<Button>().Single(button => button.name == "读取游戏");
         Click(load);
         Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("MainMenu"));
+        Assert.That(GamePersistence.SaveMenuUI.Instance.IsOpen, Is.True);
+        GamePersistence.SaveMenuUI.Instance.Close();
         var start = controller.GetComponentsInChildren<Button>().Single(button => button.name == "开始游戏");
         Click(start);
-        Click(start);
+        controller.StartGame(); // The first click disables the old scene's EventSystem; repeated requests remain harmless.
         var deadline = EditorApplication.timeSinceStartup + 45;
         while (SceneManager.GetActiveScene().name != SceneTransitionState.WorldSceneName || WorkshopOrder.Current == null)
         {

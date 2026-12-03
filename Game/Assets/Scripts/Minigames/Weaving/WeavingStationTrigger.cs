@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 编帘工作台的世界交互入口。负责玩家检测、交互提示与移动锁定；
@@ -53,7 +53,7 @@ public sealed class WeavingStationTrigger : MonoBehaviour
         if (teachingWeave && playerInRange != null && ContainsPlayer() && !minigameOpen &&
             !GameFlowModalState.IsInteractionBlocked)
         {
-            InteractionPromptUI.Show("按 E 教艾琳编素帘");
+            InteractionPromptUI.ShowAt("按 E 教艾琳编素帘", transform);
             if (SceneTransitionManager.TryConsumeInteractPress())
                 OpenTeaching();
             return;
@@ -61,7 +61,7 @@ public sealed class WeavingStationTrigger : MonoBehaviour
         if (minigameOpen || playerInRange == null || !IsAvailable || GameFlowModalState.IsInteractionBlocked || BucketHasPriority)
             return;
 
-        InteractionPromptUI.Show(promptText);
+        InteractionPromptUI.ShowAt(promptText, transform);
         if (SceneTransitionManager.TryConsumeInteractPress())
             OpenMinigame();
     }
@@ -75,7 +75,7 @@ public sealed class WeavingStationTrigger : MonoBehaviour
         playerInRange = player;
         playerBody = player.GetComponent<CharacterController>();
         if (!minigameOpen && IsAvailable && !GameFlowModalState.IsInteractionBlocked && !BucketHasPriority)
-            InteractionPromptUI.Show(promptText);
+            InteractionPromptUI.ShowAt(promptText, transform);
     }
 
     void OnTriggerExit(Collider other)

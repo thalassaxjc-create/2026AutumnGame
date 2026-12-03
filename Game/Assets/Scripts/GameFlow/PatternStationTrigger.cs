@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 [DisallowMultipleComponent]
 public sealed class PatternStationTrigger : MonoBehaviour
@@ -32,7 +32,7 @@ public sealed class PatternStationTrigger : MonoBehaviour
             HidePrompt();
             return;
         }
-        InteractionPromptUI.Show(CurrentPrompt());
+        InteractionPromptUI.ShowAt(CurrentPrompt(), transform);
         if (SceneTransitionManager.TryConsumeInteractPress())
             Open(WorkshopPracticeMode.Enabled ? null : order);
     }

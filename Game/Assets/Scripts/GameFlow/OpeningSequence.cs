@@ -112,8 +112,21 @@ public sealed class OpeningSequence : MonoBehaviour
 
     void OnDisable()
     {
+        if (GamePersistence.GameSessionBootstrap.IsSwitching)
+        {
+            if (player != null && playerWasEnabled) player.enabled = true;
+            GameFlowModalState.Release(this, false);
+            return;
+        }
         if (!finished)
             CompleteImmediately();
+    }
+
+    void OnEnable()
+    {
+        if (view == null || finished) return;
+        if (player != null) player.enabled = false;
+        GameFlowModalState.Acquire(this);
     }
 }
 

@@ -1,5 +1,5 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
+using GamePersistence;
 using UnityEngine.UI;
 
 /// <summary>Owns menu input and hands a new game to the existing story entry point.</summary>
@@ -8,48 +8,30 @@ public sealed class MainMenuController : MonoBehaviour
     [SerializeField] Button startButton;
     [SerializeField] Button loadButton;
     [SerializeField] Button quitButton;
-    bool loading;
+    [SerializeField] Button newGameButton;
 
     void OnEnable()
     {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        loadButton.interactable = false;
+        loadButton.interactable = true;
         startButton.onClick.AddListener(StartGame);
+        loadButton.onClick.AddListener(OpenSaves);
+        newGameButton.onClick.AddListener(NewGame);
         quitButton.onClick.AddListener(QuitGame);
     }
 
     void OnDisable()
     {
         startButton.onClick.RemoveListener(StartGame);
+        loadButton.onClick.RemoveListener(OpenSaves);
+        newGameButton.onClick.RemoveListener(NewGame);
         quitButton.onClick.RemoveListener(QuitGame);
     }
 
-    public void StartGame()
-    {
-        if (loading)
-            return;
-        if (SceneUtility.GetBuildIndexByScenePath(SceneTransitionState.WorldScenePath) < 0)
-        {
-            Debug.LogError("正式起始场景 WorldScene 未加入构建场景列表。", this);
-            return;
-        }
-
-        loading = true;
-        startButton.interactable = quitButton.interactable = false;
-        SceneManager.sceneLoaded += StartStoryIfNeeded;
-        SceneManager.LoadSceneAsync(SceneTransitionState.WorldScenePath, LoadSceneMode.Single);
-    }
-
-    static void StartStoryIfNeeded(Scene scene, LoadSceneMode mode)
-    {
-        SceneManager.sceneLoaded -= StartStoryIfNeeded;
-        if (scene.path == SceneTransitionState.WorldScenePath && WorkshopOrder.Current == null)
-            WorkshopOrderGuide.StartStory();
-    }
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetCallbacks() => SceneManager.sceneLoaded -= StartStoryIfNeeded;
+    public void StartGame() => SaveMenuUI.Instance.ContinueLatest();
+    public void OpenSaves() => SaveMenuUI.Instance.OpenList(false);
+    public void NewGame() => SaveMenuUI.Instance.AskNewGame();
 
     public void QuitGame()
     {

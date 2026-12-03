@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -144,7 +144,7 @@ public sealed class WorkshopComputer : MonoBehaviour
 
         showingPrompt = visible;
         if (visible)
-            InteractionPromptUI.Show(message);
+            InteractionPromptUI.ShowAt(message, transform);
         else if (InteractionPromptUI.CurrentMessage == shownPrompt)
             InteractionPromptUI.Hide();
         shownPrompt = visible ? message : null;

@@ -1,12 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
 
 /// <summary>
 /// 抄纸竹帘编帘音游：100 根竹丝、F/J 双轨、定期双键打结、结算评级。
-/// UI 与抽象工作台画面全部在运行时用 UGUI 生成，不依赖外部图片。
+/// 处理谱面、判定和订单结果，界面由 WeavingMinigameView 构建。
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class WeavingMinigameController : MonoBehaviour
@@ -71,8 +70,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
     {
         public NoteSpec spec;
         public RectTransform rect;
-        public Image image;
-        public Text label;
+        public WeavingSurfaceGraphic surface;
         public CanvasGroup canvasGroup;
     }
 
@@ -106,7 +104,6 @@ public sealed class WeavingMinigameController : MonoBehaviour
     const float LeftLaneX = -118f;
     const float RightLaneX = 118f;
     static readonly string[] MusicPaths = { "Audio/Weaving_11_15", "Audio/Weaving/area184", "Audio/Weaving/coronation" };
-    static readonly string[] MusicTitles = { "11月15日", "area184", "coronation" };
 
     [Serializable]
     sealed class SongChart
@@ -151,19 +148,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
     float[] beatTimes;
     int musicDay;
 
-    RectTransform noteLayer;
-    RectTransform progressFill;
-    Text progressText;
-    Text scoreText;
-    Text feedbackText;
-    Text countdownText;
-    Text resultText;
-    Text introBodyText;
-    Text musicTitleText;
-    GameObject introPanel;
-    GameObject resultPanel;
-    WeavingLoomGraphic loomGraphic;
-    WeavingArcGraphic arcGraphic;
+    WeavingMinigameView view;
 
     int nextSpawnIndex;
     int judgedCount;
@@ -258,9 +243,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             return;
 
         automaticShuttle = useAutomaticShuttle;
-        loomGraphic.ShowAutomaticShuttles(automaticShuttle);
-        introBodyText.text = $"竹丝  {requiredThreads} 根\n\n竹丝落到横线时，按对应的 F 或 J\n每第 {knotEvery} 根同时按 F + J 打结" +
-            (automaticShuttle ? $"\n\n自动木梭已装备 · 准确率 {SPlusAccuracy:P0} 且零漏织可得 S+" : "");
+        view.SetDay(day);
         SelectMusic(day);
         exitRequested = onExitRequested;
         canvasRoot.SetActive(true);
@@ -333,7 +316,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             return;
         }
 
-        BuildUi();
+        view = new WeavingMinigameView(canvasRoot, HitY, LeftLaneX, RightLaneX);
         PrepareAudio();
         initialized = true;
     }
@@ -360,12 +343,9 @@ public sealed class WeavingMinigameController : MonoBehaviour
         ClearActiveNotes();
         ResetScore();
         phase = Phase.Ready;
-        introPanel.SetActive(true);
-        resultPanel.SetActive(false);
-        countdownText.gameObject.SetActive(false);
-        feedbackText.text = "";
+        view.Prepare(knotEvery, automaticShuttle, lessonMode, SPlusAccuracy);
         feedbackRemaining = 0f;
-        loomGraphic.ResetVisual();
+        view.Loom.ResetVisual();
         UpdateHud();
     }
 
@@ -374,13 +354,11 @@ public sealed class WeavingMinigameController : MonoBehaviour
         StopMusic();
         ClearActiveNotes();
         ResetScore();
-        introPanel.SetActive(false);
-        resultPanel.SetActive(false);
-        countdownText.gameObject.SetActive(true);
+        view.ShowCountdown();
         countdownRemaining = 3.15f;
-        countdownText.text = "3";
+        feedbackRemaining = 0f;
         phase = Phase.Countdown;
-        loomGraphic.ResetVisual();
+        view.Loom.ResetVisual();
         UpdateHud();
     }
 
@@ -393,15 +371,14 @@ public sealed class WeavingMinigameController : MonoBehaviour
             return;
         }
 
-        if (countdownRemaining <= 0.45f)
-            countdownText.text = "开始";
-        else
-            countdownText.text = Mathf.CeilToInt(countdownRemaining).ToString();
+        view.SetCountdown(countdownRemaining <= 0.45f
+            ? "开始"
+            : Mathf.CeilToInt(countdownRemaining).ToString());
     }
 
     void StartRound()
     {
-        countdownText.gameObject.SetActive(false);
+        view.HideCountdown();
         GenerateSchedule();
         nextSpawnIndex = 0;
         if (!StartMusicChart())
@@ -427,8 +404,6 @@ public sealed class WeavingMinigameController : MonoBehaviour
         lessonMode = true;
         lessonPupil = false;
         Open(onExit, 1, false);
-        if (introBodyText != null)
-            introBodyText.text = "先编一道给艾琳看。\n\n竹丝落到横线时，按对应的 F 或 J\n每第 4 根同时按 F + J 打结\n\n空格开始";
     }
 
     void DrivePupil()
@@ -556,44 +531,14 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
     void SpawnNote(NoteSpec spec)
     {
-        RectTransform rect = CreateRect(noteLayer, "Thread_" + (spec.index + 1),
-            new Vector2(0.5f, 0.5f), Vector2.zero,
-            spec.kind == NoteKind.Knot ? new Vector2(420f, 56f) : new Vector2(176f, 48f));
-
         float x = spec.kind == NoteKind.Left ? LeftLaneX : spec.kind == NoteKind.Right ? RightLaneX : 0f;
-        rect.anchoredPosition = new Vector2(x, SpawnY);
-
-        Image image = rect.gameObject.AddComponent<Image>();
-        image.raycastTarget = false;
-        image.color = spec.kind == NoteKind.Knot
-            ? new Color32(242, 230, 198, 245)
-            : spec.kind == NoteKind.Left
-                ? new Color32(222, 180, 105, 242)
-                : new Color32(177, 193, 142, 242);
-
-        Outline outline = rect.gameObject.AddComponent<Outline>();
-        outline.effectColor = new Color(0.12f, 0.07f, 0.035f, 0.90f);
-        outline.effectDistance = new Vector2(2f, -2f);
-
-        RectTransform fiber = CreateRect(rect, "BambooFiber", new Vector2(0.5f, 0.5f), Vector2.zero,
-            new Vector2(spec.kind == NoteKind.Knot ? 380f : 146f, 5f));
-        Image fiberImage = fiber.gameObject.AddComponent<Image>();
-        fiberImage.color = new Color32(255, 242, 194, 235);
-        fiberImage.raycastTarget = false;
-
-        Text label = CreateText(rect, "Key", spec.kind == NoteKind.Left ? "F" : spec.kind == NoteKind.Right ? "J" : "F  +  J    结",
-            spec.kind == NoteKind.Knot ? 25 : 28, TextAnchor.MiddleCenter, Vector2.zero,
-            rect.sizeDelta, new Color32(48, 33, 20, 255));
-
-        CanvasGroup group = rect.gameObject.AddComponent<CanvasGroup>();
-        group.alpha = 0.55f;
-
+        var (rect, surface, group) = view.AddNote(spec.index, new Vector2(x, SpawnY),
+            spec.kind == NoteKind.Knot, spec.kind == NoteKind.Left);
         activeNotes.Add(new ActiveNote
         {
             spec = spec,
             rect = rect,
-            image = image,
-            label = label,
+            surface = surface,
             canvasGroup = group
         });
     }
@@ -612,7 +557,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             note.rect.anchoredPosition = new Vector2(
                 note.spec.kind == NoteKind.Left ? LeftLaneX : note.spec.kind == NoteKind.Right ? RightLaneX : 0f,
                 y);
-            note.canvasGroup.alpha = Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(travel * 2.2f));
+            note.canvasGroup.alpha = Mathf.Lerp(0.70f, 1f, Mathf.Clamp01(travel * 2.2f));
         }
     }
 
@@ -658,8 +603,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
                 pendingChord = candidate;
                 pendingChordFirstWasLeft = leftDown;
                 pendingChordStartedAt = songTime;
-                candidate.image.color = new Color32(255, 247, 218, 255);
-                candidate.rect.localScale = Vector3.one * 1.05f;
+                view.ShowArmedKnot(candidate.surface);
                 ShowFeedback("再按另一边打结", new Color32(255, 239, 185, 255));
             }
 
@@ -770,26 +714,26 @@ public sealed class WeavingMinigameController : MonoBehaviour
         score += points;
         maxCombo = Mathf.Max(maxCombo, combo);
         float progress = judgedCount / (float)requiredThreads;
-        loomGraphic.SetProgress(progress);
+        view.Loom.SetProgress(progress);
 
         if (judgement != Judgement.Miss)
         {
             if (note.spec.kind == NoteKind.Knot)
             {
-                arcGraphic.PlayKnot();
-                loomGraphic.PlayKnot();
+                view.Arc.PlayKnot();
+                view.Loom.PlayKnot();
                 PlayClip(knotClip, 0.72f);
             }
             else if (note.spec.kind == NoteKind.Left)
             {
-                arcGraphic.PlaySweep(1);
-                loomGraphic.PlayShuttle(1);
+                view.Arc.PlaySweep(1);
+                view.Loom.PlayShuttle(1);
                 PlayClip(leftClip, 0.52f);
             }
             else
             {
-                arcGraphic.PlaySweep(-1);
-                loomGraphic.PlayShuttle(-1);
+                view.Arc.PlaySweep(-1);
+                view.Loom.PlayShuttle(-1);
                 PlayClip(rightClip, 0.52f);
             }
         }
@@ -823,19 +767,9 @@ public sealed class WeavingMinigameController : MonoBehaviour
             return;
         }
         phase = Phase.Result;
-        resultPanel.SetActive(true);
         float accuracy = score / Mathf.Max(1f, requiredThreads * 100f);
         WeavingGrade grade = CalculateGrade(accuracy, missCount, automaticShuttle);
         string gradeLabel = WorkshopOrder.GradeText((WorkshopOrder.QualityGrade)grade);
-
-        resultText.text =
-            "完成一张抄纸竹帘\n\n" +
-            "评级  " + gradeLabel + "\n" +
-            "准确率  " + (accuracy * 100f).ToString("0.0") + "%\n" +
-            "最高连击  " + maxCombo + "\n\n" +
-            "精准 " + perfectCount + "   稳 " + greatCount + "   擦边 " + goodCount + "   漏织 " + missCount + "\n" +
-            "消耗竹丝 " + requiredThreads + " 根   游戏时间 +" + gameMinutesCost + " 分钟\n\n" +
-            "Enter 返回工作台     R 再织一次";
 
         var result = new WeavingResult
         {
@@ -851,6 +785,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             gameMinutes = gameMinutesCost
         };
 
+        view.ShowResult(result, gradeLabel);
         pendingResult = result;
         Completed?.Invoke(result);
         Debug.Log("编帘完成：评级 " + gradeLabel + "，准确率 " + (accuracy * 100f).ToString("0.0") +
@@ -900,252 +835,21 @@ public sealed class WeavingMinigameController : MonoBehaviour
         pendingChord = null;
     }
 
-    void UpdateHud()
-    {
-        if (progressText == null)
-            return;
-
-        progressText.text = "竹丝  " + judgedCount + " / " + requiredThreads;
-        float accuracy = judgedCount > 0 ? score / (judgedCount * 100f) : 1f;
-        scoreText.text = "分数 " + score.ToString("000000") + "    连击 " + combo +
-                         "    准确率 " + (accuracy * 100f).ToString("0") + "%";
-
-        float progress = judgedCount / (float)Mathf.Max(1, requiredThreads);
-        progressFill.anchorMax = new Vector2(progress, 1f);
-        progressFill.offsetMin = Vector2.zero;
-        progressFill.offsetMax = Vector2.zero;
-    }
+    void UpdateHud() => view?.UpdateHud(judgedCount, requiredThreads, score, combo);
 
     void ShowFeedback(string message, Color color)
     {
-        feedbackText.text = message;
-        feedbackText.color = color;
+        view.ShowFeedback(message, color);
         feedbackRemaining = 0.55f;
     }
 
     void UpdateFeedbackFade()
     {
-        if (feedbackRemaining <= 0f || feedbackText == null)
+        if (feedbackRemaining <= 0f)
             return;
 
         feedbackRemaining = Mathf.Max(0f, feedbackRemaining - Time.unscaledDeltaTime);
-        Color color = feedbackText.color;
-        color.a = Mathf.Clamp01(feedbackRemaining / 0.22f);
-        feedbackText.color = color;
-        if (feedbackRemaining <= 0f)
-            feedbackText.text = "";
-    }
-
-    void BuildUi()
-    {
-        Canvas canvas = canvasRoot.GetComponent<Canvas>();
-        if (canvas == null)
-            canvas = canvasRoot.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 200;
-
-        CanvasScaler scaler = canvasRoot.GetComponent<CanvasScaler>();
-        if (scaler == null)
-            scaler = canvasRoot.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
-
-        if (canvasRoot.GetComponent<GraphicRaycaster>() == null)
-            canvasRoot.AddComponent<GraphicRaycaster>();
-
-        RectTransform canvasRect = canvasRoot.GetComponent<RectTransform>();
-        RectTransform backdrop = canvasRoot.transform.Find("LoomBackdrop") as RectTransform;
-        if (backdrop == null)
-        {
-            backdrop = CreateRect(canvasRect, "LoomBackdrop", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            Stretch(backdrop);
-        }
-
-        Image oldBackdrop = backdrop.GetComponent<Image>();
-        if (oldBackdrop != null)
-            oldBackdrop.enabled = false;
-
-        RectTransform loomLayer = backdrop.Find("ProceduralLoom") as RectTransform;
-        if (loomLayer == null)
-        {
-            loomLayer = CreateRect(backdrop, "ProceduralLoom", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            Stretch(loomLayer);
-        }
-
-        loomGraphic = loomLayer.GetComponent<WeavingLoomGraphic>();
-        if (loomGraphic == null)
-            loomGraphic = loomLayer.gameObject.AddComponent<WeavingLoomGraphic>();
-        loomGraphic.color = Color.white;
-        loomGraphic.raycastTarget = false;
-        backdrop.SetAsFirstSibling();
-
-        Transform oldRoot = canvasRoot.transform.Find("WeavingRuntimeUI");
-        if (oldRoot != null)
-            Destroy(oldRoot.gameObject);
-
-        RectTransform root = CreateRect(canvasRect, "WeavingRuntimeUI", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        Stretch(root);
-
-        RectTransform arcRect = CreateRect(root, "ThreadArc", new Vector2(0.5f, 0.5f), new Vector2(-350f, -50f), new Vector2(900f, 300f));
-        arcRect.localEulerAngles = new Vector3(0f, 0f, -90f);
-        arcGraphic = arcRect.gameObject.AddComponent<WeavingArcGraphic>();
-        arcGraphic.color = Color.white;
-
-        Image playfield = CreateImage(root, "RhythmArea", new Vector2(0.5f, 0.5f), new Vector2(410f, -15f),
-            new Vector2(500f, 790f), new Color(0.075f, 0.052f, 0.038f, 0.91f));
-        AddOutline(playfield.gameObject, new Color(0.72f, 0.52f, 0.28f, 0.66f), new Vector2(2f, -2f));
-
-        RectTransform playfieldRect = playfield.rectTransform;
-        CreateImage(playfieldRect, "LeftLane", new Vector2(0.5f, 0.5f), new Vector2(LeftLaneX, 18f),
-            new Vector2(205f, 660f), new Color(0.87f, 0.69f, 0.39f, 0.09f));
-        CreateImage(playfieldRect, "RightLane", new Vector2(0.5f, 0.5f), new Vector2(RightLaneX, 18f),
-            new Vector2(205f, 660f), new Color(0.57f, 0.68f, 0.43f, 0.09f));
-        CreateImage(playfieldRect, "Divider", new Vector2(0.5f, 0.5f), new Vector2(0f, 18f),
-            new Vector2(2f, 660f), new Color(1f, 0.93f, 0.78f, 0.17f));
-
-        noteLayer = CreateRect(playfieldRect, "NoteContainer", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        Stretch(noteLayer);
-
-        CreateImage(playfieldRect, "TargetGlow", new Vector2(0.5f, 0.5f), new Vector2(0f, HitY),
-            new Vector2(440f, 62f), new Color(1f, 0.90f, 0.64f, 0.075f));
-        CreateImage(playfieldRect, "HitLine", new Vector2(0.5f, 0.5f), new Vector2(0f, HitY),
-            new Vector2(440f, 7f), new Color32(255, 241, 216, 255));
-
-        CreateKeyMarker(playfieldRect, "FMarker", "F", new Vector2(LeftLaneX, -326f), new Color32(203, 151, 76, 255));
-        CreateKeyMarker(playfieldRect, "JMarker", "J", new Vector2(RightLaneX, -326f), new Color32(113, 144, 88, 255));
-        CreateText(playfieldRect, "KnotHint", "每 5 根：F + J 同时打结", 20, TextAnchor.MiddleCenter,
-            new Vector2(0f, 347f), new Vector2(440f, 38f), new Color32(218, 199, 166, 230));
-
-        feedbackText = CreateText(root, "Feedback", "", 43, TextAnchor.MiddleCenter,
-            new Vector2(410f, -195f), new Vector2(500f, 88f), Color.white);
-        AddOutline(feedbackText.gameObject, new Color(0f, 0f, 0f, 0.92f), new Vector2(2f, -2f));
-
-        Image header = CreateImage(root, "Header", new Vector2(0.5f, 1f), new Vector2(0f, -58f),
-            new Vector2(1760f, 88f), new Color(0.045f, 0.030f, 0.022f, 0.91f));
-        AddOutline(header.gameObject, new Color(0.74f, 0.53f, 0.29f, 0.45f), new Vector2(0f, -2f));
-        CreateText(header.rectTransform, "Title", "抄纸竹帘 · 编帘", 35, TextAnchor.MiddleLeft,
-            new Vector2(-560f, 0f), new Vector2(520f, 68f), new Color32(246, 224, 174, 255));
-        progressText = CreateText(header.rectTransform, "Progress", "竹丝  0 / 100", 29, TextAnchor.MiddleCenter,
-            new Vector2(0f, 0f), new Vector2(420f, 68f), Color.white);
-        scoreText = CreateText(header.rectTransform, "Score", "分数 000000    连击 0    准确率 100%", 24, TextAnchor.MiddleRight,
-            new Vector2(520f, 0f), new Vector2(650f, 68f), new Color32(221, 215, 198, 255));
-
-        Image progressBack = CreateImage(root, "ProgressBar", new Vector2(0.5f, 1f), new Vector2(0f, -118f),
-            new Vector2(1220f, 18f), new Color(0.08f, 0.055f, 0.038f, 0.95f));
-        progressFill = CreateRect(progressBack.rectTransform, "Fill", new Vector2(0f, 0f), Vector2.zero, Vector2.zero);
-        progressFill.anchorMin = Vector2.zero;
-        progressFill.anchorMax = new Vector2(0f, 1f);
-        progressFill.pivot = new Vector2(0f, 0.5f);
-        progressFill.offsetMin = Vector2.zero;
-        progressFill.offsetMax = Vector2.zero;
-        Image progressImage = progressFill.gameObject.AddComponent<Image>();
-        progressImage.color = new Color32(216, 171, 89, 255);
-        progressImage.raycastTarget = false;
-
-        CreateText(root, "Footer", "F 左梭摆线     J 右梭摆线     F + J 打结     Esc 退出", 24, TextAnchor.MiddleCenter,
-            new Vector2(0f, -507f), new Vector2(1500f, 45f), new Color32(211, 198, 174, 238));
-        CreateText(root, "CraftLabel", "一丝一线，帘面随进度逐根生长", 22, TextAnchor.MiddleLeft,
-            new Vector2(-660f, -413f), new Vector2(520f, 50f), new Color32(197, 163, 104, 220));
-
-        countdownText = CreateText(root, "Countdown", "3", 112, TextAnchor.MiddleCenter,
-            new Vector2(410f, 30f), new Vector2(500f, 230f), new Color32(255, 239, 192, 255));
-        AddOutline(countdownText.gameObject, new Color(0f, 0f, 0f, 0.92f), new Vector2(4f, -4f));
-        countdownText.gameObject.SetActive(false);
-
-        introPanel = CreateOverlayPanel(root, "IntroPanel", new Vector2(0f, -5f), new Vector2(750f, 590f));
-        RectTransform introRect = introPanel.GetComponent<RectTransform>();
-        Text introTitle = CreateText(introRect, "Title", "编一张抄纸竹帘", 46, TextAnchor.MiddleCenter,
-            new Vector2(0f, 205f), new Vector2(650f, 80f), new Color32(248, 224, 170, 255));
-        AddOutline(introTitle.gameObject, new Color(0f, 0f, 0f, 0.9f), new Vector2(2f, -2f));
-        musicTitleText = CreateText(introRect, "当前曲目", "", 24, TextAnchor.MiddleCenter,
-            new Vector2(0f, 140f), new Vector2(680f, 38f), new Color32(231, 186, 127, 255));
-        introBodyText = CreateText(introRect, "Body", "",
-            27, TextAnchor.MiddleCenter, new Vector2(0f, 25f), new Vector2(650f, 310f),
-            new Color32(229, 219, 197, 255));
-        Text startText = CreateText(introRect, "Start", "按 SPACE 开始", 33, TextAnchor.MiddleCenter,
-            new Vector2(0f, -225f), new Vector2(500f, 70f), new Color32(255, 239, 177, 255));
-        AddOutline(startText.gameObject, new Color(0f, 0f, 0f, 0.88f), new Vector2(2f, -2f));
-
-        resultPanel = CreateOverlayPanel(root, "ResultPanel", new Vector2(0f, -5f), new Vector2(780f, 650f));
-        resultText = CreateText(resultPanel.GetComponent<RectTransform>(), "ResultText", "", 29, TextAnchor.MiddleCenter,
-            Vector2.zero, new Vector2(700f, 570f), new Color32(238, 224, 194, 255));
-        resultPanel.SetActive(false);
-    }
-
-    GameObject CreateOverlayPanel(RectTransform parent, string name, Vector2 position, Vector2 size)
-    {
-        Image image = CreateImage(parent, name, new Vector2(0.5f, 0.5f), position, size,
-            new Color(0.075f, 0.048f, 0.032f, 0.965f));
-        AddOutline(image.gameObject, new Color(0.83f, 0.64f, 0.34f, 0.82f), new Vector2(3f, -3f));
-        return image.gameObject;
-    }
-
-    void CreateKeyMarker(RectTransform parent, string name, string key, Vector2 position, Color color)
-    {
-        Image image = CreateImage(parent, name, new Vector2(0.5f, 0.5f), position, new Vector2(116f, 64f), color);
-        AddOutline(image.gameObject, new Color(0.08f, 0.045f, 0.025f, 0.95f), new Vector2(2f, -2f));
-        Text text = CreateText(image.rectTransform, "Label", key, 40, TextAnchor.MiddleCenter,
-            Vector2.zero, new Vector2(110f, 60f), Color.white);
-        AddOutline(text.gameObject, new Color(0f, 0f, 0f, 0.8f), new Vector2(1.5f, -1.5f));
-    }
-
-    RectTransform CreateRect(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size)
-    {
-        var gameObject = new GameObject(name, typeof(RectTransform));
-        RectTransform rect = gameObject.GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = anchor;
-        rect.anchorMax = anchor;
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-        return rect;
-    }
-
-    Image CreateImage(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size, Color color)
-    {
-        RectTransform rect = CreateRect(parent, name, anchor, position, size);
-        Image image = rect.gameObject.AddComponent<Image>();
-        image.color = color;
-        image.raycastTarget = false;
-        return image;
-    }
-
-    Text CreateText(Transform parent, string name, string value, int fontSize, TextAnchor alignment,
-        Vector2 position, Vector2 size, Color color)
-    {
-        RectTransform rect = CreateRect(parent, name, new Vector2(0.5f, 0.5f), position, size);
-        Text text = rect.gameObject.AddComponent<Text>();
-        text.fontSize = fontSize;
-        text.fontStyle = FontStyle.Normal;
-        InteractionPromptUI.EnsureChineseFont(text);
-        text.alignment = alignment;
-        text.horizontalOverflow = HorizontalWrapMode.Wrap;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.color = color;
-        text.text = value;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    static void Stretch(RectTransform rect)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = Vector2.zero;
-    }
-
-    static void AddOutline(GameObject target, Color color, Vector2 distance)
-    {
-        Outline outline = target.AddComponent<Outline>();
-        outline.effectColor = color;
-        outline.effectDistance = distance;
-        outline.useGraphicAlpha = true;
+        view.FadeFeedback(Mathf.Clamp01(feedbackRemaining / 0.22f));
     }
 
     void PrepareAudio()
@@ -1186,8 +890,6 @@ public sealed class WeavingMinigameController : MonoBehaviour
             else if (musicClip.loadState == AudioDataLoadState.Unloaded)
                 musicClip.LoadAudioData();
         }
-
-        musicTitleText.text = CanUseMusicChart() ? $"第 {day} 天  ·  {MusicTitles[day - 1]}" : "";
     }
 
     static float[] LoadBeats(string path)

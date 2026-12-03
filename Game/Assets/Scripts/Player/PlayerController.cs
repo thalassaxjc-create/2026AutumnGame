@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 [DisallowMultipleComponent]
-public class PlayerController : MonoBehaviour
+public partial class PlayerController : MonoBehaviour
 {
     [SerializeField, Min(0f), Tooltip("水平移动速度，单位：米/秒。")]
     float moveSpeed = 7f;

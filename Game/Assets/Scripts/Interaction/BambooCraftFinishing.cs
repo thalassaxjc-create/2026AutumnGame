@@ -104,6 +104,7 @@ public sealed partial class BambooCraftProgress
             case Step.BatchFinished: return BeginGates();
             case Step.CraftFinished: return ProcessedPieceCount >= PiecesPerBatch ? BeginGates() : Place();
             case Step.DrawingReady: return BeginDrawingGroup();
+            case Step.GateResult: BeginGate(); return true;
             default: return false;
         }
     }
@@ -227,7 +228,7 @@ public sealed partial class BambooCraftProgress
         if (GatesCompleted == GatePassCount)
         {
             Stage = Step.DrawingReady;
-            Say($"过剑门完成，共获得 {ThreadsPerBatch} 根竹条（含残次）；按空格开始抽丝");
+            Say($"剑门完成，获得 {ThreadsPerBatch} 根竹条");
         }
         else
         {
@@ -287,7 +288,7 @@ public sealed partial class BambooCraftProgress
         Stage = DrawingGroupsCompleted == FinishingGroups ? Step.CraftFinished : Step.DrawingReady;
         Say(Stage == Step.CraftFinished
             ? $"两组抽丝完成！本批 {ThreadsPerBatch} 根已入库，合格与残次分别计数"
-            : $"本组 {RodsPerGroup} 根已入库；按空格开始下一组抽丝");
+            : $"本组 {RodsPerGroup} 根已入库");
     }
 
     public bool ConsumeThreads(int count, out bool usedDefective) =>

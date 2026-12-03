@@ -454,7 +454,15 @@ namespace CurtainVillageArt
             Vector3 spotted = art.Position("LiSpottedBambooGrove", At(-69.5f, 46.5f));
             art.Model("斑竹界篱", mesh =>
             {
-                Fence(mesh, spotted + At(-5.9f, 5.7f), spotted + At(4.8f, 5.7f), .90f);
+                Vector3 nw = spotted + At(-6.4f, 6.2f);
+                Vector3 ne = spotted + At(5.2f, 6.2f);
+                Vector3 se = spotted + At(5.2f, -5.4f);
+                Vector3 sw = spotted + At(-6.4f, -8.8f);
+                Vector3 gateWest = spotted + At(3.6f, -8.8f);
+                Fence(mesh, nw, ne, .94f);
+                Fence(mesh, ne, se, .94f);
+                Fence(mesh, nw, sw, .94f);
+                Fence(mesh, sw, gateWest, .94f);
                 for (int i = 0; i < 11; i++)
                     Bamboo(mesh, spotted + At(-5.35f + i * .97f, 6.3f + Mathf.Sin(i) * .65f), 2.5f + (i % 4) * .49f,
                         i + 11, Finish.Purple, Finish.Purple);

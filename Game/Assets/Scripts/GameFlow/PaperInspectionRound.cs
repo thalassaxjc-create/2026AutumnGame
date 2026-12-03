@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public sealed class PaperInspectionRound
+public sealed partial class PaperInspectionRound
 {
     public enum Condition { Clean, Crease, ThinSpot, Pinholes }
     public const int SheetCount = 6;

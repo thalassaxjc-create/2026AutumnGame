@@ -100,6 +100,23 @@ public sealed class AilinLessonTalk : MonoBehaviour
     public static bool IsOpen => Current != null;
     Action closed;
 
+    internal static void CancelForSessionSwitch()
+    {
+        if (Current == null) return;
+        Current.closed = null;
+        GameFlowModalState.Release(Current, false);
+        var root = Current.gameObject;
+        Current = null;
+        Destroy(root);
+    }
+
+    void OnDestroy()
+    {
+        GameFlowModalState.Release(this, false);
+        if (Current == this) Current = null;
+        closed = null;
+    }
+
     public static void Show(string line, Action onClosed)
     {
         if (Current != null)
