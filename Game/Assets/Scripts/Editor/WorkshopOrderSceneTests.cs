@@ -1005,7 +1005,7 @@ public sealed class WorkshopOrderSceneTests
         var teaHint = GameObject.Find("茶摊支线提示").GetComponent<Text>();
         var task = GameObject.Find("任务提示").GetComponent<RectTransform>();
         Assert.That(teaHint.enabled, Is.True);
-        Assert.That(teaHint.text, Does.Contain("村口过桥右转").And.Contain("王老板"));
+        Assert.That(teaHint.text, Does.Contain("北街").And.Contain("黄布茶棚").And.Contain("王老板"));
         Assert.That(teaHint.rectTransform.anchoredPosition.y,
             Is.LessThan(task.anchoredPosition.y - task.sizeDelta.y), "支线提示显示在主线提示下方");
 

@@ -236,7 +236,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         teaHint = CreateLabel("茶摊支线提示", 24, new Vector2(720, 44));
         teaHint.alignment = TextAnchor.MiddleLeft;
         teaHint.color = new Color32(255, 225, 156, 255);
-        teaHint.text = "茶摊支线 · 村口过桥右转，帮王老板写告示";
+        teaHint.text = "茶摊支线 · 过桥进北街，在黄布茶棚找王老板写告示";
         AnchorTopLeft(teaHint.rectTransform, new Vector2(46, -204));
         teaHint.enabled = false;
 
