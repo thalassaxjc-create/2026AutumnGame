@@ -23,12 +23,12 @@ namespace GuiLian.Riverside
         readonly Transform map;
         readonly Material matte;
 
-        RiversideLayout(Scene scene)
+        RiversideLayout(Scene scene,Transform existingMap=null)
         {
             inherited=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Transform>(true))
                 .GroupBy(t=>t.name).ToDictionary(g=>g.Key,g=>g.First());
-            map=Group(null,RootName);
-            map.position=Origin;
+            map=existingMap!=null?existingMap:Group(null,RootName);
+            if(existingMap==null) map.position=Origin;
             EnsureFolder(ArtPath,"Meshes"); EnsureFolder(ArtPath,"Models");
             string path=ArtPath+"/VillagePaint.mat";
             matte=AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -54,6 +54,7 @@ namespace GuiLian.Riverside
             village.Town();
             village.Connect();
             village.RemoveOldScenery();
+            village.PlaceGuidance();
             village.Lighting();
             AssetDatabase.SaveAssets();
             EditorSceneManager.MarkSceneDirty(world);
@@ -87,11 +88,11 @@ namespace GuiLian.Riverside
         {
             if(prefabs.TryGetValue(key,out var asset)) return asset;
             var brush=new RiversideMesh(); draw(brush);
-            Mesh mesh=brush.Bake(key);
             string meshPath=ArtPath+"/Meshes/"+key+".asset";
             Mesh existing=AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            Mesh mesh=brush.Bake(key,existing);
             if(existing==null) AssetDatabase.CreateAsset(mesh,meshPath);
-            else { EditorUtility.CopySerialized(mesh,existing); Object.DestroyImmediate(mesh); mesh=existing; }
+            else EditorUtility.SetDirty(mesh);
             var prototype=new GameObject(key,typeof(MeshFilter),typeof(MeshRenderer));
             prototype.GetComponent<MeshFilter>().sharedMesh=mesh;
             prototype.GetComponent<MeshRenderer>().sharedMaterial=matte;
@@ -158,11 +159,7 @@ namespace GuiLian.Riverside
             hall=HouseAt(estate,"正屋 · 堂屋入口",P(-1,0,7.25f),0,14.0f,6.20f,4.18f,HouseUse.Manor,1);
             HouseAt(estate,"西厢房",P(-9.5f,0,-1.3f),89,7.0f,3.70f,3.14f,HouseUse.Cottage,2);
             Yard(estate);
-            work=HouseAt(south,"宣纸帘工坊 · 南门与竹林侧门",At(-22.4f,8.7f),-17,15.2f,8.0f,4.95f,HouseUse.Workshop,3);
-            Block(work,"竹料架","BambooRack",P(4.9f,0,-4.25f),m=>{
-                for(int j=0;j<10;j++) m.Rod(P(-1.14f,.20f+j%3*.105f,(j/3)*.145f),P(1.3f,.23f+j%3*.105f,(j/3)*.145f),.065f,.058f,0x92a05d);
-                for(int s=-1;s<=1;s+=2)m.Box(P(s*.89f,.13f,.20f),P(.20f,.25f,1.07f),Beam);
-            });
+            PlaceWorkshop(south);
 
             var north=Group(map,"北街 · 市集");
             market=Lot(north,"市集广场",0,33.1f);
@@ -251,16 +248,18 @@ namespace GuiLian.Riverside
             Block(t,"院门陶缸","ClayJars",P(7.3f,0,1.6f),m=>{Jar(m,P(0,0,0),.51f,0x9c7958);Jar(m,P(.68f,0,.47f),.34f,0xb18a64);});
         }
 
-        void Planting(Transform area)
-        {
-            Vector3[] plant={P(-28,.86f,-22),P(-34,1.14f,-16),P(-32,1.06f,-5),P(-30,.88f,-29),
+        // Low orchard trees mark the former workshop plot and leave the lane open.
+        static readonly Vector3[] OrchardTrees={P(-28,.86f,-22),P(-26.4f,.83f,10.8f),P(-17.9f,.78f,7.7f),P(-30,.88f,-29),
                 P(-13,.70f,-25),P(-6,.73f,-35),P(1,.78f,-18),P(11,.77f,-26),P(21,1.1f,-14),
                 P(26,.91f,-7),P(29,1.03f,4),P(30,1.12f,15),P(27,1.03f,22),P(22,1.15f,29),
                 P(18,1.18f,42),P(15,.92f,50),P(-10,1.02f,47),P(-17,.96f,38),P(-7,.81f,24),
-                P(-13,.88f,10),P(8,.76f,8),P(-33,1.04f,4),P(41,.69f,47.7f)};
-            for(int i=0;i<plant.Length;i++)
+                P(-13,.88f,10),P(8,.76f,8),P(-29.5f,.66f,7.1f),P(41,.69f,47.7f)};
+
+        void Planting(Transform area)
+        {
+            for(int i=0;i<OrchardTrees.Length;i++)
             {
-                var p=plant[i];int variant=i%4;
+                var p=OrchardTrees[i];int variant=i%4;
                 var t=Block(area,"果树 "+(i+1).ToString("00"),"OrchardTree"+variant,At(p.x,p.z),m=>Tree(m,11+variant),i*137f%360);
                 t.localScale=Vector3.one*p.y;
                 Solid(t,"树干碰撞",P(0,.70f,0),P(.39f,1.4f,.39f));

@@ -68,6 +68,7 @@ public sealed partial class WorkshopOrder
         public bool FinalSettlementAcknowledged;
         public int SpottedBamboo;
         public int Brightener;
+        public bool TeaNoticeAccepted;
         public bool TeaNoticeCompleted;
         public bool HasUpgradedKnife;
         public bool HasAutomaticShuttle;
@@ -132,6 +133,7 @@ public sealed partial class WorkshopOrder
             FinalSettlementAcknowledged = FinalSettlementAcknowledged,
             SpottedBamboo = SpottedBamboo,
             Brightener = Brightener,
+            TeaNoticeAccepted = TeaNoticeAccepted,
             TeaNoticeCompleted = TeaNoticeCompleted,
             HasUpgradedKnife = HasUpgradedKnife,
             HasAutomaticShuttle = HasAutomaticShuttle,
@@ -267,6 +269,8 @@ public sealed partial class WorkshopOrder
         order.FinalSettlementAcknowledged = data.FinalSettlementAcknowledged;
         order.SpottedBamboo = data.SpottedBamboo;
         order.Brightener = data.Brightener;
+        // Saves written before the acceptance flag existed remain compatible: a completed notice was necessarily accepted.
+        order.TeaNoticeAccepted = data.TeaNoticeAccepted || data.TeaNoticeCompleted;
         order.TeaNoticeCompleted = data.TeaNoticeCompleted;
         order.HasUpgradedKnife = data.HasUpgradedKnife;
         order.HasAutomaticShuttle = data.HasAutomaticShuttle;
@@ -300,6 +304,16 @@ public sealed partial class WorkshopOrder
         order.OfficialInspection = data.Inspection == null ? null : PaperInspectionRound.RestoreSnapshot(data.Inspection);
         SnapshotGuard.Require(!data.OfficialJobCompleted || order.OfficialInspection?.Complete == true, "official job completion");
         order.Journal.RestoreSnapshot(data.Journal);
+        // Earlier saves scheduled a visit only for notices posted on day one.
+        if (order.TeaNoticeCompleted && order.collectorVisitDay == 0)
+        {
+            for (int day = 1; day <= data.Days && day < LastStoryDay; day++)
+                if (order.Journal.Events.Exists(entry => entry.Title == TeaNoticeTitle(day)))
+                {
+                    order.collectorVisitDay = day + 1;
+                    break;
+                }
+        }
         SnapshotGuard.Range(data.Deliveries.Count, 0, order.RequiredSheets, "delivery count");
         var deliveredIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (DeliverySnapshot d in data.Deliveries)

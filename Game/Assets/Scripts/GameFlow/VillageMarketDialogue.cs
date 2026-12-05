@@ -31,6 +31,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     int displayedInventoryRevision = -1;
 
     public Role MerchantRole => role;
+    public bool UsesOrdinaryInteractionMarker => role is Role.Blacksmith or Role.GoodsMerchant;
     public bool IsDialogueAvailable => WorkshopOrder.Current is { } order
         ? role switch
         {
@@ -78,7 +79,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (role is not (Role.NightTrader or Role.Collector or Role.OfficialSteward))
             return;
-        bool visible = IsDialogueAvailable || closedCallback != null;
+        bool visible = role == Role.OfficialSteward || IsDialogueAvailable || closedCallback != null;
         if (appearance != null && appearance.activeSelf != visible)
             appearance.SetActive(visible);
         character?.SetNameplateVisible(visible);
@@ -88,6 +89,8 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (!IsDialogueAvailable || closedCallback != null)
             return false;
+        if (role == Role.TeaOwner)
+            WorkshopOrder.Current?.AcceptTeaNotice();
         view ??= new VillageActivityView(transform, Close, alignSideDialogueBackground: true);
         feedback = null;
         viewingOfficialTip = false;
@@ -127,7 +130,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         displayedInventoryRevision = WorkshopInventory.Revision;
         if (order == null)
         {
-            view.SetContent("小皮的编帘水桶", "小皮在这里给编帘用的线过水。\n想找增白剂，可以从村口开始正式游戏，18:00 后找牌楼旁的黑衣小贩。");
+            view.SetContent("小皮的编帘水桶", $"小皮在这里给编帘用的线过水。\n想找增白剂，可以从村口开始正式游戏，{WorkshopOrder.NightMarketOpeningHour:00}:00 后找牌楼旁的黑衣小贩。");
             view.SetExpandedBody();
             return;
         }
@@ -171,7 +174,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
                 break;
 
             case Role.NightTrader:
-                view.SetContent("毁尸灭迹的残次品", Message("黑衣小贩：每天 18:00 后在村口找我。废竹丝一把 25 根，只给 5 元。\n" +
+                view.SetContent("毁尸灭迹的残次品", Message($"黑衣小贩：每天 {WorkshopOrder.NightMarketOpeningHour:00}:00 后在村口找我。废竹丝一把 25 根，只给 5 元。\n" +
                     "特效增白剂 20 元/瓶：会腐蚀宣纸，是行内禁品。小皮的编帘水桶在工坊编帘台旁。\n" +
                     $"残次竹丝 {WorkshopInventory.DefectiveThreads} 根    合格竹丝 {WorkshopInventory.BambooThreads} 根    增白剂 {order.Brightener} 瓶    资金 ¥{order.Funds}"));
                 view.SetOption(0, $"卖 {WorkshopOrder.ScrapBundle} 根残次竹丝  +¥{WorkshopOrder.ScrapBundlePrice}",
@@ -189,7 +192,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
                 view.SetContent("小皮的编帘水桶", Message(order.XiaoPiSabotaged
                     ? "水面泛起不自然的白色，旁边小皮今天的帘子也发白了。\n今晚舅舅验货会发现质量问题，从小皮今天的收入中扣除 100 元。\n今天已投放过，不能重复投放或叠加扣款。"
                     : "小皮在这里给编帘用的线过水。\n偷偷倒入 1 瓶特效增白剂，会让他今天做的帘子发白；晚上验货时，小皮当天收入扣除 100 元。\n" +
-                        $"背包：增白剂 {order.Brightener} 瓶。" + (order.Brightener == 0 ? "\n18:00 后可到村口黑衣小贩处花 20 元购买。" : "\n可以选择离开，不消耗瓶子。")));
+                        $"背包：增白剂 {order.Brightener} 瓶。" + (order.Brightener == 0 ? $"\n{WorkshopOrder.NightMarketOpeningHour:00}:00 后可到村口黑衣小贩处花 20 元购买。" : "\n可以选择离开，不消耗瓶子。")));
                 view.SetExpandedBody();
                 if (!order.XiaoPiSabotaged)
                     view.SetPrimary("偷偷倒入 1 瓶", () => Trade(order.TrySabotageXiaoPi, "用掉了 1 瓶增白剂。"),
@@ -219,9 +222,9 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         string description = order.OfficialJobCompleted ? "王老板：府上的纸已经验完了，管事把工钱结清了。"
             : order.HasOfficialTip
-            ? $"下午 {WorkshopOrder.OfficialOpeningHour:00}:00–{WorkshopOrder.OfficialClosingHour:00}:00 去集市北侧晒谷人家门口找府上管事。\n" +
+            ? $"每天 {WorkshopOrder.OfficialOpeningHour:00}:00 后去中街靠溪的府邸门前找府上管事。\n" +
               $"府上招人验纸。用斜光挑出瑕疵，最多领 {WorkshopOrder.OfficialJobReward} 元工钱。"
-            : "王老板：府上下午派管事出门办货。你付茶钱，我给你带个准信儿。";
+            : $"王老板：府上管事每天都在中街靠溪的府宅门口，{WorkshopOrder.OfficialOpeningHour:00}:00 后才接验纸的差事。你付茶钱，我给你带个准信儿。";
         view.SetContent("高官府上的消息", Message(description + $"\n\n资金 ¥{order.Funds}"));
         view.SetHeaderAction("返回告示", () => { viewingOfficialTip = false; feedback = null; Refresh(); });
         if (!order.HasOfficialTip)
@@ -239,7 +242,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         string description = $"管事：府里刚收了一批宣纸。我给你支一盏灯，你帮我把这 {PaperInspectionRound.SheetCount} 张纸分一分。\n\n" +
             $"分对一张 {WorkshopOrder.OfficialPaperPay} 元 · 用时 {WorkshopOrder.OfficialJobMinutes} 分钟。";
         if (!order.CanInspectOfficialPaper)
-            description += "\n今天离收摊太近了，明天下午再来。";
+            description += $"\n这份差事要到 {WorkshopOrder.OfficialOpeningHour:00}:00 后才能开始；若已到午夜，请明晚再来。";
         view.SetContent("高官府上 · 验纸", description);
         string action = order.OfficialInspection?.Inspected > 0 ? "继续验纸" : "开始验纸";
         view.SetPrimary(action, OpenOfficialInspection, order.CanInspectOfficialPaper);
@@ -270,9 +273,9 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (order.TeaNoticeCompleted)
         {
-            string tip = !order.HasCollectorTip ? "乡亲们看到告示，都说要多留个心眼。" : order.Days == 1
+            string tip = !order.HasCollectorTip ? "乡亲们看到告示，都说要多留个心眼。" : order.CollectorComingTomorrow
                 ? "明天集市东头有个富商收综合至少 A 级的罗纹帘，你可以提前准备。"
-                : order.Days == 2 ? "富商今天就在集市东头，收综合至少 A 级的罗纹帘。" : "那位富商第二天来过集市，告示还替大家提着醒呢。";
+                : order.CollectorVisiting ? "富商今天就在集市东头，收综合至少 A 级的罗纹帘。" : "那位富商已经来过集市了，告示还替大家提着醒呢。";
             view.SetContent(TeaTitle + " · 已完成", "王老板（感激地）：大学生就是有学问！告示写得明明白白，这下乡亲们不会再上当了。\n" +
                 $"茶水费 {WorkshopOrder.TeaNoticeReward} 元已领取 · 用时 {WorkshopOrder.TeaNoticeMinutes} 分钟 · 不耗体力\n\n「{tip}」");
             view.SetTeaDraft("已张贴：请乡亲们留意以鉴宝为由骗走旧物的人。", null, false);
@@ -324,7 +327,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
             return;
         }
         string thanks = $"王老板给了你 {WorkshopOrder.TeaNoticeReward} 元茶水费。" +
-            (order.Days == 1 ? "\n「明天集市东头有个富商收罗纹帘，你可以提前准备。」" : "");
+            (order.Days < WorkshopOrder.LastStoryDay ? "\n「明天集市东头有个富商收罗纹帘，你可以提前准备。」" : "");
         Trade(order.TryFinishTeaNotice, thanks, "今天剩余时间不足 30 分钟，明早再来吧。");
     }
 

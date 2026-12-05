@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -6,6 +6,9 @@ using UnityEngine.UI;
 public sealed class WorkshopOrderGuide : MonoBehaviour
 {
     const float NightTraderHighlightSeconds = 6f;
+    const int QuestTextSize = 30;
+    static readonly Color32 MainQuestColor = new(238, 133, 54, 255);
+    static readonly Color32 SideQuestColor = new(255, 255, 255, 255);
     static readonly Color32 NightTraderArrivalColor = new(119, 79, 38, 246);
     static readonly Color32 NightTraderHintColor = new(47, 35, 27, 226);
 
@@ -123,7 +126,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         if (scene.name == SceneTransitionState.WorldSceneName)
         {
             elder = ConfigureDialogue("村口大爷", WorkshopOrder.Phase.Village,
-                new[] { "村口大爷：哟，大学生回来啦？你舅舅最近可是接到了政府的支持款，非遗传承人有指望咯！" },
+                new[] { "村口大爷：哟，大学生回来啦？你舅舅最近可是接到了政府的支持款，非遗传承人有指望咯！\n" +
+                    "村口大爷：村里这些年变化不小，别急着赶路，沿途多走走看看。岔路边的路牌能给你指方向。" },
                 new[] { "我就是回来休息一下", "我回来看看舅舅需要帮忙不" });
 
             uncle = ConfigureDialogue("舅舅", WorkshopOrder.Phase.Home, UncleLines(order.Days),
@@ -229,28 +233,29 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     void BuildHud()
     {
-        task = CreateLabel("任务提示", 30, new Vector2(780, 58));
+        task = CreateLabel("任务提示", QuestTextSize, new Vector2(780, 58));
         task.alignment = TextAnchor.MiddleLeft;
+        task.color = MainQuestColor;
         AnchorTopLeft(task.rectTransform, new Vector2(46, -145));
 
-        teaHint = CreateLabel("茶摊支线提示", 24, new Vector2(720, 44));
+        teaHint = CreateLabel("茶摊支线提示", QuestTextSize, new Vector2(720, 44));
         teaHint.alignment = TextAnchor.MiddleLeft;
-        teaHint.color = new Color32(255, 225, 156, 255);
+        teaHint.color = SideQuestColor;
         teaHint.text = "茶摊支线 · 过桥进北街，在黄布茶棚找王老板写告示";
         AnchorTopLeft(teaHint.rectTransform, new Vector2(46, -204));
         teaHint.enabled = false;
 
-        collectorHint = CreateLabel("富商情报提示", 24, new Vector2(760, 44));
+        collectorHint = CreateLabel("富商情报提示", QuestTextSize, new Vector2(760, 44));
         collectorHint.alignment = TextAnchor.MiddleLeft;
-        collectorHint.color = new Color32(255, 225, 156, 255);
+        collectorHint.color = SideQuestColor;
         AnchorTopLeft(collectorHint.rectTransform, new Vector2(46, -258));
         collectorHint.enabled = false;
 
         nightTraderHint = WorkshopStoryUI.Panel(transform, "夜间小贩提示", new Rect(1, 1, 0, 0), NightTraderHintColor);
         nightTraderHint.rectTransform.sizeDelta = new Vector2(650, 53);
         AnchorTopLeft(nightTraderHint.rectTransform, new Vector2(46, -312));
-        WorkshopStoryUI.Label(nightTraderHint.transform, "提示文字", "18:00 · 黑衣小贩已到村口牌楼旁，按 E 交易",
-            new Rect(.03f, .07f, .94f, .86f), 25, WorkshopStoryUI.Paper, TextAnchor.MiddleLeft, bold: true);
+        WorkshopStoryUI.Label(nightTraderHint.transform, "提示文字", $"{WorkshopOrder.NightMarketOpeningHour:00}:00 · 黑衣小贩已到村口牌楼旁，按 E 交易",
+            new Rect(.03f, .07f, .94f, .86f), QuestTextSize, SideQuestColor, TextAnchor.MiddleLeft, bold: true);
         nightTraderHint.gameObject.SetActive(false);
 
         marker = CreateLabel("当前目标", 54, new Vector2(64, 76));
@@ -303,9 +308,9 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     void RefreshVillageHints(WorkshopOrder order, bool worldVisible)
     {
-        teaHint.enabled = worldVisible && order.CanVisitTeaStall && !order.TeaNoticeCompleted;
-        collectorHint.enabled = worldVisible && order.CanVisitTeaStall && order.HasCollectorTip && order.Days <= 2;
-        string collectorText = order.Days == 1 ? "情报已解锁 · 明天集市东头富商收至少 A 级的罗纹帘"
+        teaHint.enabled = worldVisible && order.CanVisitTeaStall && order.TeaNoticeAccepted && !order.TeaNoticeCompleted;
+        collectorHint.enabled = worldVisible && order.CanVisitTeaStall && (order.CollectorComingTomorrow || order.CollectorVisiting);
+        string collectorText = order.CollectorComingTomorrow ? "情报已解锁 · 明天集市东头富商收至少 A 级的罗纹帘"
             : order.CollectorBoughtToday ? "罗纹帘已卖给富商 · 货款计入今日收入"
             : "集市东头富商收至少 A 级的罗纹帘";
         if (collectorHint.text != collectorText) collectorHint.text = collectorText;

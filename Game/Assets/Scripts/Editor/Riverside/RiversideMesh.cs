@@ -94,9 +94,12 @@ namespace GuiLian.Riverside
             }
         }
 
-        public Mesh Bake(string name)
+        public Mesh Bake(string name,Mesh existing=null)
         {
-            var m=new Mesh {name=name, indexFormat=points.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16};
+            // Write through Mesh's native API so existing prefab instances also get new GPU buffers.
+            var m=existing!=null?existing:new Mesh{name=name};
+            if(existing!=null) m.Clear(false);
+            m.indexFormat=points.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16;
             m.SetVertices(points); m.SetColors(paint); m.SetTriangles(triangles,0);
             m.RecalculateNormals(); m.RecalculateBounds();
             return m;

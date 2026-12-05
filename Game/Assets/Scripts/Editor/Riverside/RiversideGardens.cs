@@ -61,26 +61,27 @@ namespace GuiLian.Riverside
             }
         }
 
-        void GardenEdges(Transform parent)
-        {
-            Vector2[] clumps={new(-46,-19),new(-43,-16),new(-48,-12),new(-46,-8),new(-47,-4),
-                new(-41,-5.1f),new(-39,-1.5f),new(-44,2),new(-36,-11),new(-43.3f,5.6f),
+        static readonly Vector2[] GardenClumps={new(-38.8f,-24.7f),new(-40.8f,-21.7f),new(-62.4f,-3),new(-66,.2f),new(-65,3.1f),
+                new(-60.8f,2.4f),new(-24.2f,14.8f),new(-29.2f,12.6f),new(-36.5f,-22.0f),new(-20.8f,13.4f),
                 new(-16,43.6f),new(-18.3f,46),new(-15.5f,49)};
-            for(int i=0;i<clumps.Length;i++)
-            {
-                int variant=i%3;
-                Block(parent,"院旁风竹 "+(i+1).ToString("00"),"GardenBamboo"+variant,At(clumps[i]),m=>BambooClump(m,variant),i*71f);
-            }
-            Vector2[] edges={new(-33,-25),new(-31.2f,-22),new(-30,-28),new(-4.9f,-24.8f),new(3,-20.4f),new(7,-27.6f),
+        static readonly Vector2[] GardenVerges={new(-33,-25),new(-31.2f,-22),new(-30,-28),new(-4.9f,-24.8f),new(3,-20.4f),new(7,-27.6f),
                 new(10.3f,-22.5f),new(17,-24),new(23,-17),new(26,-12),new(24,-4),new(28.8f,2),
                 new(30,11),new(31,16.3f),new(25,26),new(17.8f,25.9f),new(13.4f,28),
                 new(6.2f,27.3f),new(4.2f,18.6f),new(-5.8f,17.2f),new(-9.4f,27.2f),new(-13.8f,29.8f),
                 new(-15.6f,13.1f),new(-11.8f,11.7f),new(5.3f,.95f),new(1.4f,3.2f),new(-4.7f,-4.3f),
-                new(-7.4f,-21.3f),new(-32.1f,.4f),new(-38,-3.5f),new(36.1f,43.5f),new(44,47.7f)};
-            for(int i=0;i<edges.Length;i++)
+                new(-7.4f,-21.3f),new(-23.1f,6.7f),new(-19.2f,10.8f),new(36.1f,43.5f),new(44,47.7f)};
+
+        void GardenEdges(Transform parent)
+        {
+            for(int i=0;i<GardenClumps.Length;i++)
+            {
+                int variant=i%3;
+                Block(parent,"院旁风竹 "+(i+1).ToString("00"),"GardenBamboo"+variant,At(GardenClumps[i]),m=>BambooClump(m,variant),i*71f);
+            }
+            for(int i=0;i<GardenVerges.Length;i++)
             {
                 int variant=i%4;
-                Block(parent,"草石花境 "+(i+1).ToString("00"),"StoneVerge"+variant,At(edges[i]),m=>Verge(m,variant),i*39f);
+                Block(parent,"草石花境 "+(i+1).ToString("00"),"StoneVerge"+variant,At(GardenVerges[i]),m=>Verge(m,variant),i*39f);
             }
             Vector2[] gardens={new(-35,-21),new(-11,-28.8f),new(-15,15),new(22.5f,0)};
             for(int i=0;i<gardens.Length;i++)

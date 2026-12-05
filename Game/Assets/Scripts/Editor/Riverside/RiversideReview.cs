@@ -68,6 +68,7 @@ namespace GuiLian.Riverside
             var candidates=forest.transform.Cast<Transform>().Where(t=>t.name.StartsWith("Bamboo_",StringComparison.Ordinal)).ToArray();
             if(candidates.Length!=90)throw new InvalidOperationException("原竹林的候选竹根数量有变。");
             targets.AddRange(candidates);
+            targets.AddRange(All<VillageSignpostDialogue>().Select(sign=>sign.transform));
             foreach(var p in spawns.Select(s=>s.transform).Append(player.transform))
                 if(!Support(p.position,out float y)||Mathf.Abs(p.position.y-1-y)>.3f)
                     throw new InvalidOperationException("出生点脚下缺少可行走地面 "+p.name);

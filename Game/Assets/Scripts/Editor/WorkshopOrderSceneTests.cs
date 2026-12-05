@@ -383,9 +383,11 @@ public sealed class WorkshopOrderSceneTests
         order.SetClockSpeed(WorkshopOrder.ClockSpeed.Paused);
         yield return Frames(2);
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Village));
-        Assert.That(GameObject.Find("茶摊支线提示").GetComponent<Text>().enabled, Is.True);
+        Assert.That(GameObject.Find("茶摊支线提示").GetComponent<Text>().enabled, Is.False,
+            "从工坊返回时仍应在接受支线前隐藏详细目标");
         int initialMinutes = order.ElapsedGameMinutes;
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
+        Assert.That(order.TeaNoticeAccepted, Is.True);
         foreach (string word in new[] { "请乡亲们", "留意", "以鉴宝为由", "骗走旧物的人" })
             Click(GameObject.Find(word));
         Click(GameObject.Find("贴告示"));
@@ -424,6 +426,14 @@ public sealed class WorkshopOrderSceneTests
         Object.FindFirstObjectByType<OpeningSequence>().CompleteImmediately();
         order.CloseIntroduction(WorkshopOrder.Phase.Village);
         order.SetClockSpeed(WorkshopOrder.ClockSpeed.Paused);
+        var steward = MarketNpc(VillageMarketDialogue.Role.OfficialSteward);
+        Assert.That(steward.transform.Find("人物模型").gameObject.activeSelf, Is.True, "府上管事全天显示");
+        Assert.That(steward.transform.Find("Nameplate").gameObject.activeSelf, Is.True);
+        var absentCollector = MarketNpc(VillageMarketDialogue.Role.Collector);
+        Assert.That(absentCollector.transform.Find("人物模型").gameObject.activeSelf, Is.False);
+        Assert.That(absentCollector.transform.Find("Nameplate").gameObject.activeSelf, Is.False);
+        Assert.That(absentCollector.IsDialogueAvailable, Is.False);
+        Assert.That(steward.IsDialogueAvailable, Is.False, "18:00 前不能触发府上支线");
         Assert.That(order.TryFinishTeaNotice(), Is.True);
         for (int i = 0; i < 2; i++)
         {
@@ -1002,9 +1012,20 @@ public sealed class WorkshopOrderSceneTests
         int initialMinutes = order.ElapsedGameMinutes;
         yield return Frames(2);
 
+        Text blacksmithMarker = MarketNpc(VillageMarketDialogue.Role.Blacksmith).transform
+            .Find("DialogueMarker/Marker").GetComponent<Text>();
+        Text teaQuestMarker = MarketNpc(VillageMarketDialogue.Role.TeaOwner).transform
+            .Find("DialogueMarker/Marker").GetComponent<Text>();
+        Assert.That(blacksmithMarker.text, Is.EqualTo("◆"), "普通商店使用菱形交互标记");
+        Assert.That(teaQuestMarker.text, Is.EqualTo("!"), "支线 NPC 保留任务标记");
+
         var teaHint = GameObject.Find("茶摊支线提示").GetComponent<Text>();
-        var task = GameObject.Find("任务提示").GetComponent<RectTransform>();
-        Assert.That(teaHint.enabled, Is.True);
+        var taskText = GameObject.Find("任务提示").GetComponent<Text>();
+        var task = taskText.rectTransform;
+        Assert.That(teaHint.enabled, Is.False, "接受支线前不显示详细目标");
+        Assert.That(taskText.fontSize, Is.EqualTo(teaHint.fontSize).And.EqualTo(30));
+        Assert.That((Color32)taskText.color, Is.EqualTo(new Color32(238, 133, 54, 255)));
+        Assert.That((Color32)teaHint.color, Is.EqualTo(new Color32(255, 255, 255, 255)));
         Assert.That(teaHint.text, Does.Contain("北街").And.Contain("黄布茶棚").And.Contain("王老板"));
         Assert.That(teaHint.rectTransform.anchoredPosition.y,
             Is.LessThan(task.anchoredPosition.y - task.sizeDelta.y), "支线提示显示在主线提示下方");
@@ -1026,12 +1047,15 @@ public sealed class WorkshopOrderSceneTests
         yield return Press(keyboard, Key.Escape);
 
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
+        Assert.That(order.TeaNoticeAccepted, Is.True);
         Click(GameObject.Find("今晚"));
         Assert.That(GameObject.Find("告示草稿").GetComponent<Text>().text, Does.Contain("今晚"));
         Click(GameObject.Find("撤回"));
         Assert.That(GameObject.Find("今晚").GetComponent<Button>().interactable, Is.True);
         Assert.That(GameObject.Find("贴告示").GetComponent<Button>().interactable, Is.False);
         yield return Press(keyboard, Key.Escape);
+        yield return Frames(2);
+        Assert.That(teaHint.enabled, Is.True, "接受茶摊支线后才显示详细目标");
         Assert.That((order.Funds, order.ElapsedGameMinutes - initialMinutes), Is.EqualTo((30, 20)),
             "选词后取消不能扣时或领奖");
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);

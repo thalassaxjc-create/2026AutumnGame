@@ -60,13 +60,7 @@ namespace GuiLian.Riverside
             Attach("HomeEntranceMarker",estate,P(-.4f,.08f,-7.7f),180);
             // The historical alternate home trigger is disabled; its spawn ID stays valid for old flows.
             Attach("HomeEastEntranceTrigger",estate,P(8.7f,1.1f,-3.05f),90);
-            var workshopDoors=Group(work,"工坊进出");
-            DoorAt("WorkshopSouthEntranceTrigger",workshopDoors,P(0,1.10f,-4.48f),0,2.35f);
-            Attach("WorkshopSouthMarker",workshopDoors,P(0,.08f,-4.13f),180);
-            Attach("WorkshopSouthSpawn",workshopDoors,P(0,1,-6.5f),180);
-            DoorAt("WorkshopNorthEntranceTrigger",workshopDoors,P(-8.02f,1.1f,0),90,2.25f);
-            Attach("WorkshopNorthMarker",workshopDoors,P(-7.70f,.08f,0),270);
-            Attach("WorkshopNorthSpawn",workshopDoors,P(-10.35f,1,0),270);
+            ConnectWorkshopDoors(Group(work,"工坊进出"));
 
             Attach("王老板",Tea,P(.70f,0,-1.57f));
             Attach("铁匠",Smith,P(.64f,0,-1.56f));

@@ -298,8 +298,7 @@ namespace GuiLian.Riverside
             Road("石板主街",4.0f,new(-10,-38),new(-6,-30),new(0,-23),new(4,-16),new(8,-8),new(11,2),new(12.8f,12),new(14.2f,22),new(17.0f,29),new(23.0f,33.0f),BridgeA);
             Road("北街市集",4.7f,new(-14,32.4f),new(-6,33.4f),new(3,33.9f),new(12.3f,33.0f),new(17.0f,29));
             Road("院门巷",3.25f,new(4,-16),new(-3,-16.4f),new(-9,-16.1f),new(-13,-16.1f));
-            Road("篾匠巷",3.0f,new(10,0),new(3,-.1f),new(-5,-.1f),new(-12,-.9f),new(-19,1.2f),new(-21.5f,3.0f));
-            Road("竹林小路",2.65f,new(-21.6f,3.0f),new(-28,2.0f),new(-32.5f,6.2f),new(-34,13.5f),new(-43.0f,20.0f));
+            WorkshopPaths(parent);
             Road("李家山径",2.7f,new(13,13),new(5.5f,12.5f),new(-2,13.2f),new(-10.8f,15.8f),new(-17.8f,21.8f),new(-23.4f,25.4f),new(-27.8f,27.9f));
             Road("茶棚横街",2.65f,new(-14,32.4f),new(-17.2f,29.2f),new(-23.4f,25.4f));
             Road("南街",2.8f,new(-27,-29),new(-18,-29.0f),new(-9.5f,-28.2f),new(-4,-27.5f));

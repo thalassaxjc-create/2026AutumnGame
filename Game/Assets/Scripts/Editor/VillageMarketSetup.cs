@@ -343,6 +343,7 @@ public static class VillageMarketSetup
         entry.Configure(role, visual);
         var interaction = root.gameObject.AddComponent<NpcDialogueInteraction>();
         interaction.Configure(entry, "按 E  ·  " + name, radius);
+        interaction.ConfigureOrdinaryMarker(entry.UsesOrdinaryInteractionMarker);
         interaction.ConfigureMarkerHeight(role == Role.XiaoPiBucket ? 1.97f : 2.22f);
     }
 
