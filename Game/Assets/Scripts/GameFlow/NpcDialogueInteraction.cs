@@ -13,6 +13,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     [SerializeField] MonoBehaviour dialogueEntryPoint;
     [SerializeField] string promptText = "Press E to talk";
     [SerializeField, Min(0.25f)] float interactionRadius = 3f;
+    [SerializeField] bool ordinaryInteractionMarker;
 
     PlayerController scenePlayer;
     PlayerController nearbyPlayer;
@@ -49,6 +50,9 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     public string PromptText => promptText;
     public float InteractionRadius => interactionRadius;
     public MonoBehaviour DialogueEntryPointComponent => dialogueEntryPoint;
+    internal bool UsesOrdinaryInteractionMarker => ordinaryInteractionMarker ||
+        dialogueEntryPoint is VillageMarketDialogue market && market.UsesOrdinaryInteractionMarker ||
+        dialogueEntryPoint is VillageSignpostDialogue;
     internal bool CanInteractFrom(PlayerController player) => isActiveAndEnabled && player != null &&
         !dialogueOpen && StoryAvailable && IsWithinInteractionRadius(player.transform.position);
 
@@ -126,7 +130,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
 
         if (!accepted && dialogueOpen)
             NotifyDialogueClosed();
-        if (accepted && WorkshopOrder.Current is { } order)
+        if (accepted && entryPoint is not VillageSignpostDialogue && WorkshopOrder.Current is { } order)
             order.Journal.Meet(GetComponent<NpcCharacter>().DisplayName, order.DayName, gameObject.scene.name);
         return accepted;
     }
@@ -177,6 +181,8 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             markerPivot.localPosition = Vector3.up * markerHeight;
     }
 
+    public void ConfigureOrdinaryMarker(bool ordinary = true) => ordinaryInteractionMarker = ordinary;
+
     void UpdateMarker()
     {
         EnsureMarker();
@@ -191,9 +197,12 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         if (!visible)
             return;
 
-        string caption = showPrompt ? promptText : "!";
+        string caption = showPrompt ? promptText : UsesOrdinaryInteractionMarker ? "◆" : "!";
         if(markerLabel.text != caption)markerLabel.text=caption;
-        markerLabel.fontSize=showPrompt?28:72;
+        markerLabel.fontSize=showPrompt?28:UsesOrdinaryInteractionMarker?54:72;
+        markerLabel.color = UsesOrdinaryInteractionMarker
+            ? new Color32(244, 244, 235, 255)
+            : new Color32(255, 220, 79, 255);
         ((RectTransform)markerPivot).sizeDelta=new Vector2(showPrompt?480:100,100);
         markerPivot.localPosition = Vector3.up *
             (markerHeight + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4.5f)) * .12f);

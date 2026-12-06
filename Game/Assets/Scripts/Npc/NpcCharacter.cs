@@ -9,11 +9,13 @@ public class NpcCharacter : MonoBehaviour
 {
     [SerializeField] string displayName;
     Transform labelPivot;
+    bool nameplateVisible = true;
 
     public string DisplayName => displayName;
 
     internal void SetNameplateVisible(bool visible)
     {
+        nameplateVisible = visible;
         if (labelPivot != null && labelPivot.gameObject.activeSelf != visible)
             labelPivot.gameObject.SetActive(visible);
     }
@@ -47,10 +49,7 @@ public class NpcCharacter : MonoBehaviour
             displayName = gameObject.name;
 
         Transform existing = transform.Find("Nameplate");
-        GameObject plate = existing != null ? existing.gameObject : new GameObject("Nameplate");
-        plate.transform.SetParent(transform, false);
-        plate.transform.localPosition = new Vector3(0f, 1.5f, 0f);
-        labelPivot = plate.transform;
+        GameObject plate = existing != null ? existing.gameObject : new GameObject("Nameplate", typeof(RectTransform), typeof(Canvas));
 
         Canvas canvas = plate.GetComponent<Canvas>();
         if (canvas == null)
@@ -58,12 +57,16 @@ public class NpcCharacter : MonoBehaviour
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.sortingOrder = 20;
 
-        RectTransform canvasRect = plate.GetComponent<RectTransform>();
+        RectTransform canvasRect = (RectTransform)canvas.transform;
+        canvasRect.SetParent(transform, false);
+        canvasRect.localPosition = new Vector3(0f, 1.5f, 0f);
+        labelPivot = canvasRect;
+        SetNameplateVisible(nameplateVisible);
         canvasRect.sizeDelta = new Vector2(300f, 64f);
         canvasRect.localScale = new Vector3(0.018f, 0.018f, 0.018f);
 
         Transform textTransform = plate.transform.Find("Name");
-        GameObject textGo = textTransform != null ? textTransform.gameObject : new GameObject("Name");
+        GameObject textGo = textTransform != null ? textTransform.gameObject : new GameObject("Name", typeof(RectTransform), typeof(Text));
         textGo.transform.SetParent(plate.transform, false);
         Text text = textGo.GetComponent<Text>();
         if (text == null)

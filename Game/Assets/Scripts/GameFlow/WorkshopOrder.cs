@@ -135,7 +135,8 @@ public sealed partial class WorkshopOrder
     public int XiaoPiFunds { get; private set; }
     public int XiaoBaiFunds { get; private set; }
     public int Days { get; private set; } = 1;
-    public string DayName => Days switch
+    public string DayName => DayLabel(Days);
+    static string DayLabel(int day) => day switch
     {
         1 => "第一天", 2 => "第二天", 3 => "第三天", 4 => "第四天", _ => "第五天"
     };

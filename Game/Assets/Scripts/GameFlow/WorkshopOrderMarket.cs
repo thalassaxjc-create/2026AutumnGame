@@ -19,8 +19,9 @@ public sealed partial class WorkshopOrder
     public const int OfficialPaperPay = 30;
     public const int OfficialJobReward = OfficialPaperPay * PaperInspectionRound.SheetCount;
     public const int OfficialJobMinutes = 30;
-    public const int OfficialOpeningHour = 12;
-    public const int OfficialClosingHour = 18;
+    public const int NightMarketOpeningHour = 18;
+    public const int OfficialOpeningHour = 18;
+    public const int OfficialClosingHour = 24;
 
     int collectorVisitDay;
     int collectorSaleDay;
@@ -31,6 +32,7 @@ public sealed partial class WorkshopOrder
 
     public int SpottedBamboo { get; private set; }
     public int Brightener { get; private set; }
+    public bool TeaNoticeAccepted { get; private set; }
     public bool TeaNoticeCompleted { get; private set; }
     public bool HasUpgradedKnife { get; private set; }
     public bool HasAutomaticShuttle { get; private set; }
@@ -48,16 +50,27 @@ public sealed partial class WorkshopOrder
     public bool CanDoSideQuests => !DayEnded && (CurrentPhase == Phase.Village || CanExplore);
     public bool CanVisitTeaStall => CanDoSideQuests;
     public bool CanVisitSpottedGrove => CanDoSideQuests;
-    public bool HasCollectorTip => collectorVisitDay == 2;
-    public bool CollectorVisiting => CanExplore && Days == collectorVisitDay;
+    public bool HasCollectorTip => collectorVisitDay > 0;
+    public bool CollectorComingTomorrow => HasCollectorTip && collectorVisitDay == Days + 1;
+    public bool CollectorVisiting => CanDoSideQuests && Days == collectorVisitDay;
     public bool CollectorAvailable => CollectorVisiting && !CollectorBoughtToday;
     public bool CollectorBoughtToday => collectorSaleDay == Days;
     public bool CanStealSpottedBamboo => CanVisitSpottedGrove && !spottedGroveHarvested;
     public bool SpottedGroveHarvested => spottedGroveHarvested;
     public bool XiaoPiSabotaged => lastSabotageDay == Days;
-    public bool BlackMarketOpen => CanDoSideQuests && Hour >= 18;
+    public bool BlackMarketOpen => CanDoSideQuests && Hour >= NightMarketOpeningHour;
     public bool CanSabotageXiaoPi => CanDoSideQuests && Brightener > 0 && !XiaoPiSabotaged;
     public QualityGrade? CollectorCurtainGrade => BestRibbedCurtain()?.Grade;
+
+    public bool AcceptTeaNotice()
+    {
+        if (!CanVisitTeaStall || TeaNoticeAccepted || TeaNoticeCompleted)
+            return false;
+        GamePersistence.SaveSafety.StateChanging();
+        TeaNoticeAccepted = true;
+        Revision++;
+        return true;
+    }
 
     internal bool TakeNightTraderArrivalNotice()
     {
@@ -158,16 +171,18 @@ public sealed partial class WorkshopOrder
         return true;
     }
 
+    static string TeaNoticeTitle(int day) => $"{DayLabel(day)} · 茶摊告示";
+
     public bool TryFinishTeaNotice()
     {
         if (!CanVisitTeaStall || TeaNoticeCompleted || MinutesUntilClose < TeaNoticeMinutes)
             return false;
+        TeaNoticeAccepted = true;
         TeaNoticeCompleted = true;
-        if (Days == 1)
-            collectorVisitDay = 2;
+        collectorVisitDay = Days < LastStoryDay ? Days + 1 : 0;
         ChangeFunds(TeaNoticeReward);
         AdvanceTime(TeaNoticeMinutes);
-        Journal.AddEvent($"{DayName} · 茶摊告示", "你帮茶摊写好告示，提醒乡亲们留心收古董的人。王老板付了茶水费。", announce: false);
+        Journal.AddEvent(TeaNoticeTitle(Days), "你帮茶摊写好告示，提醒乡亲们留心收古董的人。王老板付了茶水费。", announce: false);
         return true;
     }
 

@@ -382,6 +382,30 @@ public sealed class WorkshopOrderTests
     }
 
     [Test]
+    public void TeaNoticeAcceptancePersistsAndCompletedLegacySavesInferAcceptance()
+    {
+        var settings = ScriptableObject.CreateInstance<WorkshopOrderSettings>();
+        try
+        {
+            var order = new WorkshopOrder(settings);
+            order.CompleteOpening();
+            Assert.That(order.AcceptTeaNotice(), Is.True);
+            Assert.That(order.AcceptTeaNotice(), Is.False);
+            var restored = WorkshopOrder.RestoreSnapshot(order.CaptureSnapshot(), settings);
+            Assert.That(restored.TeaNoticeAccepted, Is.True);
+            Assert.That(restored.TeaNoticeCompleted, Is.False);
+
+            Assert.That(order.TryFinishTeaNotice(), Is.True);
+            var legacy = order.CaptureSnapshot();
+            legacy.TeaNoticeAccepted = false;
+            restored = WorkshopOrder.RestoreSnapshot(legacy, settings);
+            Assert.That(restored.TeaNoticeAccepted, Is.True);
+            Assert.That(restored.TeaNoticeCompleted, Is.True);
+        }
+        finally { Object.DestroyImmediate(settings); }
+    }
+
+    [Test]
     public void SabotageConsumesOneBottleAndDeductsExactly100OnceAtSettlement()
     {
         var settings = ScriptableObject.CreateInstance<WorkshopOrderSettings>();

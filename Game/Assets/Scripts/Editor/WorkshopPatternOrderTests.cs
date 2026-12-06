@@ -62,7 +62,10 @@ public sealed class WorkshopPatternOrderTests
         Assert.That(order.OpenOfficialInspection(), Is.Null);
         WorkshopOrderTests.CompleteBaseCurtain(order);
         int minuteOfDay = order.Hour * 60 + order.Minute;
-        order.AdvanceTime(WorkshopOrder.OfficialOpeningHour * 60 - minuteOfDay);
+        order.AdvanceTime(WorkshopOrder.OfficialOpeningHour * 60 - minuteOfDay - 1);
+        Assert.That(order.OfficialStewardAvailable, Is.False, "管事在 18:00 前不可触发支线");
+        Assert.That(order.OpenOfficialInspection(), Is.Null);
+        order.AdvanceTime(1);
         Assert.That(order.OfficialStewardAvailable, Is.True);
         var papers = order.OpenOfficialInspection();
         Assert.That(papers, Is.Not.Null);
@@ -82,7 +85,7 @@ public sealed class WorkshopPatternOrderTests
         Assert.That(order.ElapsedGameMinutes - before, Is.EqualTo(WorkshopOrder.OfficialJobMinutes));
         Assert.That(order.PlainCurtains, Is.EqualTo(1));
         Assert.That(order.DeliveredCount, Is.Zero);
-        order.AdvanceTime(6 * 60);
+        order.AdvanceTime(order.MinutesUntilClose);
         Assert.That(order.OfficialStewardAvailable, Is.False);
     }
 
