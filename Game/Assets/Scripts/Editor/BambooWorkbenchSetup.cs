@@ -103,6 +103,9 @@ public static class BambooWorkbenchSetup
                 case "stop": EditorApplication.isPlaying = false; break;
                 case "status": WriteStatus(); break;
                 case "refresh": AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate); break;
+                case "render-soft": RenderStyleSwitcher.UseSoft(); break;
+                case "render-print": RenderStyleSwitcher.UsePrint(); break;
+                case "render-compare": RenderStyleComparison.Capture(); break;
                 case "capture": ScreenCapture.CaptureScreenshot(DirectoryPath + "/workbench-" + BambooCraftSession.Current.Stage + ".png"); break;
                 case "press-e": PressPreviewKey(Key.E); break;
                 case "press-space": PressPreviewKey(Key.Space); break;

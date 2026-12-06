@@ -5,6 +5,8 @@ using UnityEngine.Rendering;
 public static class PrintStyleRuntime
 {
     static PrintStyleSettings settings;
+    static SoftIllustrationSettings softSettings;
+    static RenderStyleSelection selection;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     public static void Shutdown()
@@ -12,6 +14,8 @@ public static class PrintStyleRuntime
         RenderPipelineManager.beginCameraRendering -= ApplyForCamera;
         Application.quitting -= Shutdown;
         settings = null;
+        softSettings = null;
+        selection = null;
         PrintStyleSettings.ClearGlobals();
     }
 
@@ -20,14 +24,23 @@ public static class PrintStyleRuntime
     {
         Shutdown();
         settings = Resources.Load<PrintStyleSettings>(PrintStyleSettings.ResourceName);
+        softSettings = Resources.Load<SoftIllustrationSettings>(SoftIllustrationSettings.ResourceName);
+        selection = Resources.Load<RenderStyleSelection>(RenderStyleSelection.ResourceName);
         if (settings == null) return;
-        settings.ApplyGlobals();
+        ApplySelected();
         RenderPipelineManager.beginCameraRendering += ApplyForCamera;
         Application.quitting += Shutdown;
     }
 
     static void ApplyForCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (settings != null) settings.ApplyGlobals();
+        ApplySelected();
+    }
+
+    static void ApplySelected()
+    {
+        if (selection != null && selection.active == RenderStyleSelection.Look.SoftIllustration && softSettings != null)
+            softSettings.ApplyGlobals();
+        else if (settings != null) settings.ApplyGlobals();
     }
 }
