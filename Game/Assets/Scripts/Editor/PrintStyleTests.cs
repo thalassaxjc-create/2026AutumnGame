@@ -9,6 +9,89 @@ using Object = UnityEngine.Object;
 public sealed class PrintStyleTests
 {
     [Test]
+    public void TextureStrengthFadesColorWithoutFillingAlphaCutouts()
+    {
+        Assume.That(SystemInfo.graphicsDeviceType, Is.Not.EqualTo(GraphicsDeviceType.Null));
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+        var material = new Material(Shader.Find(PrintStyleSettings.ShaderName));
+        var otherMaterial = new Material(material);
+        var texture = new Texture2D(2, 1, TextureFormat.RGBA32, false, true);
+        var target = new RenderTexture(64, 64, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+        var pixels = new Texture2D(64, 64, TextureFormat.RGBA32, false, true);
+        var previousTarget = RenderTexture.active;
+        bool asynchronous = ShaderUtil.allowAsyncCompilation;
+        try
+        {
+            ShaderUtil.allowAsyncCompilation = false;
+            Assert.That(material.GetFloat("_BaseMapStrength"), Is.EqualTo(1f));
+            material.SetFloat("_AlphaClip", 1);
+            material.SetFloat("_Cutoff", 0.5f);
+            new PrintStyleShaderGUI().ValidateMaterial(material);
+            Assert.That(material.IsKeywordEnabled("_ALPHATEST_ON"), Is.True);
+            texture.filterMode = FilterMode.Point;
+            texture.SetPixels(new[] { new Color(0.15f, 0.15f, 0.15f, 0), new Color(0.15f, 0.15f, 0.15f, 1) });
+            texture.Apply();
+            material.SetTexture("_BaseMap", texture);
+            material.SetColor("_BaseColor", Color.white);
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(quad, scene);
+            quad.transform.localScale = new Vector3(2, 2, 1);
+            quad.layer = 31;
+            quad.GetComponent<Renderer>().sharedMaterial = material;
+            var cameraObject = new GameObject("TextureStrengthProbe", typeof(Camera));
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(cameraObject, scene);
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.scene = scene;
+            camera.enabled = false;
+            camera.orthographic = true;
+            camera.orthographicSize = 1;
+            camera.aspect = 1;
+            camera.transform.position = new Vector3(0, 0, -2);
+            camera.cullingMask = 1 << 31;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            target.Create();
+            var values = new float[3];
+            var strengths = new[] { 0f, 0.25f, 1f };
+            for (int i = 0; i < strengths.Length; i++)
+            {
+                material.SetFloat("_BaseMapStrength", strengths[i]);
+                // Isolate this GPU probe from the game's global palette callback.
+                PrintStyleRuntime.Shutdown();
+                Shader.SetGlobalVector("_PrintControls", new Vector4(1, 1, 5, 0));
+                Shader.SetGlobalVector("_PrintLighting", new Vector4(0.42f, 0.045f, 1, 0));
+                Shader.SetGlobalVector("_PrintSurface", Vector4.zero);
+                Shader.SetGlobalVector("_PrintLightTint", Vector4.one);
+                Shader.SetGlobalVector("_PrintShadowTint", Vector4.one);
+                Shader.SetGlobalFloat("_PrintNormalDetail", 1);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, 64, 64), 0, 0);
+                pixels.Apply();
+                values[i] = pixels.GetPixel(48, 32).r;
+                Assert.That(pixels.GetPixel(16, 32).grayscale, Is.LessThan(0.01f), "Alpha hole must stay open even at strength zero.");
+            }
+            Assert.That(values[0], Is.GreaterThan(values[1] + 0.05f), "Zero strength must approach the solid tint.");
+            Assert.That(values[1], Is.GreaterThan(values[2] + 0.05f), "Quarter strength must fade the texture.");
+            Assert.That(otherMaterial.GetFloat("_BaseMapStrength"), Is.EqualTo(1f), "Materials must be independent.");
+            Assert.That(ShaderUtil.ShaderHasError(material.shader), Is.False);
+        }
+        finally
+        {
+            RenderTexture.active = previousTarget;
+            UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+            target.Release();
+            Object.DestroyImmediate(target);
+            Object.DestroyImmediate(pixels);
+            Object.DestroyImmediate(texture);
+            Object.DestroyImmediate(otherMaterial);
+            Object.DestroyImmediate(material);
+            ShaderUtil.allowAsyncCompilation = asynchronous;
+            PrintStyleRuntime.Initialize();
+        }
+    }
+
+    [Test]
     public void ShaderHasRequiredPassesAndNoImportErrors()
     {
         Assume.That(SystemInfo.graphicsDeviceType, Is.Not.EqualTo(GraphicsDeviceType.Null), "GPU pass verification needs a graphics device.");

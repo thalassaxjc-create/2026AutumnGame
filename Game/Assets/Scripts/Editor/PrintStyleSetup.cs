@@ -63,12 +63,18 @@ public static class PrintStyleSetup
         Debug.Log($"[PrintStyle] 已转换 {changed} 个不透明/裁剪材质。原材质备份：{BackupPath}。场景和摄像机未修改。");
     }
 
-    public static bool CanConvert(Material material) => material != null && material.shader != null &&
-        material.shader.name == "Universal Render Pipeline/Lit" && material.GetFloat("_Surface") < 0.5f &&
-        material.renderQueue < 3000;
+    public static bool CanConvert(Material material)
+    {
+        if (material == null || material.shader == null || material.renderQueue >= 3000) return false;
+        string name = material.shader.name;
+        if (name == "GuiLian/Riverside Matte") return true;
+        return (name == "Universal Render Pipeline/Lit" || name == "Universal Render Pipeline/Unlit") &&
+            material.GetFloat("_Surface") < 0.5f;
+    }
 
     public static void SwitchShader(Material material, Shader shader)
     {
+        bool riverside = material.shader != null && material.shader.name == "GuiLian/Riverside Matte";
         string[] keywords = material.shaderKeywords;
         int queue = material.rawRenderQueue;
         string[] passes = { "ShadowCaster", "DepthOnly", "DepthNormals", "Meta", "MotionVectors", "XRMotionVectors" };
@@ -78,6 +84,17 @@ public static class PrintStyleSetup
         material.shaderKeywords = keywords;
         material.renderQueue = queue;
         for (int i = 0; i < passes.Length; i++) material.SetShaderPassEnabled(passes[i], enabled[i]);
+        if (shader.name == PrintStyleSettings.ShaderName)
+        {
+            material.SetFloat("_PrintVertexColor", riverside ? 1 : 0);
+            if (riverside)
+            {
+                material.SetColor("_BaseColor", Color.white);
+                material.SetFloat("_Smoothness", 0);
+                material.SetFloat("_Metallic", 0);
+            }
+            new PrintStyleShaderGUI().ValidateMaterial(material);
+        }
     }
 
     static void Backup(PrintStyleMaterialBackup backups, Material material)

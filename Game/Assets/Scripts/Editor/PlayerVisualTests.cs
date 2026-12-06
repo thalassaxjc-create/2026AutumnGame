@@ -123,7 +123,7 @@ public sealed class PlayerVisualTests
                 Assert.That(Vector3.ProjectOnPlane(body.velocity, Vector3.up).magnitude, Is.EqualTo(normalSpeed).Within(.1f));
             }
             yield return InputForSeconds(keyboard, default, .20f);
-            AssertState(animator, "Run To Stop");
+            AssertState(animator, "Standing Idle");
             yield return InputForSeconds(keyboard, new KeyboardState(Key.W, Key.LeftShift), .3f);
             AssertState(animator, "Fast Run");
             yield return InputForSeconds(keyboard, default, .2f);

@@ -4,7 +4,25 @@
 #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 #include "PrintLighting.hlsl"
 
+Varyings PrintPassVertex(Attributes input
+#if defined(_PRINT_VERTEX_COLOR)
+    , half4 vertexColor : COLOR, out half3 paint : COLOR
+#endif
+)
+{
+#if defined(_PRINT_VERTEX_COLOR)
+    paint = vertexColor.rgb;
+#ifndef UNITY_COLORSPACE_GAMMA
+    paint = SRGBToLinear(paint);
+#endif
+#endif
+    return LitPassVertex(input);
+}
+
 void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
+#if defined(_PRINT_VERTEX_COLOR)
+    , half3 paint : COLOR
+#endif
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
 #endif
@@ -23,6 +41,9 @@ void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
 #endif
     SurfaceData surfaceData;
     InitializeStandardLitSurfaceData(input.uv, surfaceData);
+#if defined(_PRINT_VERTEX_COLOR)
+    surfaceData.albedo *= paint;
+#endif
     surfaceData.normalTS = normalize(lerp(half3(0, 0, 1), surfaceData.normalTS,
         lerp(1.0, _PrintNormalDetail, _PrintControls.x)));
 #ifdef LOD_FADE_CROSSFADE

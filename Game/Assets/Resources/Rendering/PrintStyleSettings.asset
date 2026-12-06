@@ -12,19 +12,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c15de871b22470d41a3e0e5a937d5d7c, type: 3}
   m_Name: PrintStyleSettings
   m_EditorClassIdentifier: Assembly-CSharp::PrintStyleSettings
-  strength: 1
-  saturation: 1.25
+  strength: 0.993
+  saturation: 1.16
   colorSteps: 5
-  colorQuantization: 0.6
-  lightThreshold: 0.42
-  lightSoftness: 0.045
+  colorQuantization: 0.164
+  lightThreshold: 0.418
+  lightSoftness: 0.048
   ambientFloor: 0.3
   additionalLightStrength: 0.7
-  lightTint: {r: 1, g: 0.96, b: 0.8, a: 1}
-  shadowTint: {r: 0.34, g: 0.39, b: 0.83, a: 1}
-  accentTint: {r: 0.87, g: 0.4, b: 0.69, a: 1}
-  shadowColorMix: 0.45
-  accentAmount: 0.3
-  grainAmount: 0.065
-  grainScale: 35
-  normalDetail: 0.35
+  lightTint: {r: 0.9892183, g: 0.94785726, b: 0.7772429, a: 1}
+  shadowTint: {r: 0.650442, g: 0.7585312, b: 0.9299191, a: 1}
+  accentTint: {r: 1, g: 0.22506726, b: 0.72644085, a: 1}
+  shadowColorMix: 0.579
+  accentAmount: 0
+  grainAmount: 0.026
+  grainScale: 18.6
+  normalDetail: 0.289
+  shadowEdgeStrength: 0.182
+  shadowEdgeWidth: 5.77
+  shadowEdgeSoftness: 0.932
+  shadowEdgeColor: {r: 0.95, g: 0.04, b: 0.52, a: 1}
+  outlineStrength: 0.721
+  outlineWidth: 1.2
+  outlineNearbyColor: 0.85
+  outlineBrightness: 0.35
+  outlineBrown: {r: 0.24, g: 0.12, b: 0.065, a: 1}

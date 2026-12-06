@@ -128,7 +128,7 @@ AnimatorStateTransition:
     m_ConditionEvent: Gait
     m_EventTreshold: 0
   m_DstStateMachine: {fileID: 0}
-  m_DstState: {fileID: -2249678708886055390}
+  m_DstState: {fileID: -1234424827092227345}
   m_Solo: 0
   m_Mute: 0
   m_IsExit: 0

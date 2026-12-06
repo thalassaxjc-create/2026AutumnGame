@@ -29,6 +29,25 @@ public sealed class PrintStyleSettings : ScriptableObject
     [Range(1, 100)] public float grainScale = 35f;
     [Range(0, 1)] public float normalDetail = 0.35f;
 
+    [Header("阴影边缘红紫柔和过渡")]
+    [Tooltip("0 关闭色带；只影响主光投影边缘与分段明暗交界。")]
+    [Range(0, 1)] public float shadowEdgeStrength = 0.85f;
+    [Tooltip("过渡色带的近似屏幕宽度，建议 3～6；不改变阴影本身大小。")]
+    [Range(0, 8)] public float shadowEdgeWidth = 3.8f;
+    [Tooltip("越高越柔和，颜色逐渐融入阴影；不会模糊模型贴图。")]
+    [Range(0, 1)] public float shadowEdgeSoftness = 0.85f;
+    public Color shadowEdgeColor = new Color(0.95f, 0.04f, 0.52f, 1f);
+
+    [Header("物体轮廓描边（邻近颜色／棕色）")]
+    [Range(0, 1)] public float outlineStrength = 0.85f;
+    [Tooltip("按渲染分辨率计算的线宽。建议 1～2。")]
+    [Range(0, 4)] public float outlineWidth = 1.25f;
+    [Tooltip("1 使用轮廓附近的背景色，0 使用固定棕色；天空背景自动使用棕色。")]
+    [Range(0, 1)] public float outlineNearbyColor = 0.85f;
+    [Tooltip("压暗采样到的颜色，使描边可见。数值越低越深。")]
+    [Range(0.05f, 0.8f)] public float outlineBrightness = 0.35f;
+    public Color outlineBrown = new Color(0.24f, 0.12f, 0.065f, 1f);
+
     static readonly int Controls = Shader.PropertyToID("_PrintControls");
     static readonly int Lighting = Shader.PropertyToID("_PrintLighting");
     static readonly int Surface = Shader.PropertyToID("_PrintSurface");
@@ -36,6 +55,10 @@ public sealed class PrintStyleSettings : ScriptableObject
     static readonly int Shadow = Shader.PropertyToID("_PrintShadowTint");
     static readonly int Accent = Shader.PropertyToID("_PrintAccentTint");
     static readonly int Detail = Shader.PropertyToID("_PrintNormalDetail");
+    static readonly int ShadowEdge = Shader.PropertyToID("_PrintShadowEdge");
+    static readonly int ShadowEdgeTint = Shader.PropertyToID("_PrintShadowEdgeTint");
+    static readonly int Outline = Shader.PropertyToID("_PrintOutline");
+    static readonly int OutlineBrown = Shader.PropertyToID("_PrintOutlineBrown");
 
     public void ApplyGlobals()
     {
@@ -50,7 +73,18 @@ public sealed class PrintStyleSettings : ScriptableObject
         Shader.SetGlobalVector(Shadow, shadowTint.linear);
         Shader.SetGlobalVector(Accent, accentTint.linear);
         Shader.SetGlobalFloat(Detail, Mathf.Clamp01(normalDetail));
+        Shader.SetGlobalVector(ShadowEdge, new Vector4(Mathf.Clamp01(shadowEdgeStrength),
+            Mathf.Clamp(shadowEdgeWidth, 0, 8), Mathf.Clamp01(shadowEdgeSoftness), 0));
+        Shader.SetGlobalVector(ShadowEdgeTint, shadowEdgeColor.linear);
+        Shader.SetGlobalVector(Outline, new Vector4(Mathf.Clamp01(outlineStrength), Mathf.Clamp(outlineWidth, 0, 4),
+            Mathf.Clamp01(outlineNearbyColor), Mathf.Clamp(outlineBrightness, 0.05f, 0.8f)));
+        Shader.SetGlobalVector(OutlineBrown, outlineBrown.linear);
     }
 
-    public static void ClearGlobals() => Shader.SetGlobalVector(Controls, Vector4.zero);
+    public static void ClearGlobals()
+    {
+        Shader.SetGlobalVector(Controls, Vector4.zero);
+        Shader.SetGlobalVector(ShadowEdge, Vector4.zero);
+        Shader.SetGlobalVector(Outline, Vector4.zero);
+    }
 }
