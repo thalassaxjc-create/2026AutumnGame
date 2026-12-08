@@ -190,22 +190,5 @@ namespace GuiLian.Riverside
             Roof(m,Vector3.zero,span+2.05f,2.94f,4.07f,.94f);
         }
 
-        internal static void Tree(RiversideMesh m,int seed)
-        {
-            var r=new System.Random(seed);
-            float R(float a,float b)=>Mathf.Lerp(a,b,(float)r.NextDouble());
-            m.Rod(Vector3.zero,P(.13f,2.45f,.08f),.33f,.22f,0x806349,9);
-            for(int j=0;j<8;j++)
-            {
-                float a=j*2.40f+seed, len=j==7?.25f:R(1.15f,2.18f);
-                Vector3 end=P(Mathf.Cos(a)*len,j==7?5.1f:R(2.9f,4.45f),Mathf.Sin(a)*len);
-                m.Rod(P(.13f,R(1.35f,2.25f),.08f),end,.16f,.075f,0x826647);
-                int leaf=j%3==1?0x89aa5e:0x679757;
-                m.Rock(end,P(R(1.18f,1.72f),R(1.3f,2.2f),R(1.05f,1.60f)),leaf,seed+j);
-                m.Rock(end+P(-.20f,.66f,.18f),P(.96f,1.10f,.92f),0xa6bc62,j+10);
-                if(seed%3!=0 && j%2==0)
-                    for(int i=0;i<4;i++) m.Rock(end+P(R(-.8f,.8f),R(-.30f,.58f),-R(.65f,1.20f)),Vector3.one*.19f, i%2==0?0xe38a50:0xe5b252,j+i,6);
-            }
-        }
     }
 }

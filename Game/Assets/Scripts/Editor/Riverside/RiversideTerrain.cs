@@ -18,22 +18,15 @@ namespace GuiLian.Riverside
         static readonly Vector2 BridgeA=new(24.1f,34.0f), BridgeB=new(34.6f,40.2f);
         const float BridgeWidth=3.55f;
         const float WaterY=-1.40f;
-        const int WaterDeep=0x389f98, WaterMiddle=0x58bab0, WaterShallow=0x82d1b8, WaterFoam=0xb3dfc3;
+        const int WaterFoam=0xb3efce;
         static float Smooth(float a,float b,float v)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,v));
-        // The bamboo clearing, enclosure and south courtyard sit on level ground.
-        static float Height(float x,float z)=>2.20f*Smooth(-16,-7,x)*Smooth(4,30,z);
+        static Vector3 BambooBase(Vector2 p) =>
+            Point(p,2.20f*Smooth(-16,-7,p.x)*Smooth(4,30,p.y));
+
+        static float Height(float x,float z) =>
+            z >= 31 && z <= 50 && x >= Bank(z).z-.001f ? MiddleLevel : VillageHeight(new Vector2(x,z));
         static Vector3 At(float x,float z,float up=0)=>P(x,Height(x,z)+up,z);
         static Vector3 At(Vector2 p,float up=0)=>At(p.x,p.y,up);
-        Collider[] terrainSurfaces;
-        float WalkHeight(Vector3 local)
-        {
-            // Sample only the newly authored terraces. The previous scene is still present during baking.
-            terrainSurfaces??=map.GetComponentsInChildren<MeshCollider>().Where(c=>c.name=="地面碰撞").Cast<Collider>().ToArray();
-            var ray=new Ray(Origin+P(local.x,14,local.z),Vector3.down);
-            foreach(var c in terrainSurfaces)
-                if(c.Raycast(ray,out var hit,20) && hit.normal.y>.75f)return hit.point.y;
-            return Height(local.x,local.z);
-        }
         static Vector4 Bank(float z)
         {
             for(int i=1;i<Banks.Length;i++)
@@ -47,6 +40,7 @@ namespace GuiLian.Riverside
             Block(island,"西麓缓坡","WesternFoothills",Vector3.zero,MakeWesternFoothills);
             var land=Block(island,"村台与溪岸","VillageLand",Vector3.zero, MakeLand);
             WalkSurface(land);
+            ReplaceVillageFloor(land);
             Block(island,"碧溪水面","BendingStream",Vector3.zero,MakeWater);
             Block(island,"溪外碎石与浅滩","FarBank",Vector3.zero,MakeFarBank);
             var landing=Block(island,"桥东村口台地","GateBank",Vector3.zero,MakeLanding);
@@ -76,13 +70,18 @@ namespace GuiLian.Riverside
             for(int i=1;i<outline.Length;i++) Edge(fences,At(outline[i-1]),At(outline[i]));
             // The last (western) side of this polygon opens onto the bridge.
             BankWithBridgeGap(outline[outline.Length-1],outline[0]);
+            Ridges(island);
+            Bridge(island);
+        }
+
+        void Ridges(Transform island)
+        {
             Peak(island,"西岭主峰",-70,74,27,22,28,13);
             Peak(island,"后岭",-49,76,24,18,22,25);
             Peak(island,"青屏峰",-25,80,29,24,32,37);
             Peak(island,"竹海西峰",-100,56,15.18f,15.2f,19,42);
             Peak(island,"西南山肩",-92,9,11.2f,12,14,53);
             Peak(island,"东岭余脉",-5,63,16,14,12,72);
-            Bridge(island);
         }
 
         static void MakeLand(RiversideMesh m)
@@ -92,7 +91,7 @@ namespace GuiLian.Riverside
             Vector3 V(int j,float z)
             {
                 Vector4 b=Bank(z);
-                return At(Mathf.Lerp(b.y,b.z,j/(float)divisions),z);
+                return P(Mathf.Lerp(b.y,b.z,j/(float)divisions),0,z);
             }
             for(int z=-44;z<75;z+=2)
             {
@@ -105,9 +104,11 @@ namespace GuiLian.Riverside
                     m.Top(a,b,c,d,tint);
                 }
                 BankFace(m,V(divisions,z),V(divisions,nz),z);
+                RiverBed(m,V(divisions,z),V(divisions,nz),z+53);
                 BankFace(m,V(0,nz),V(0,z),z+3);
             }
             BankFace(m,V(0,-44),V(divisions,-44),0);
+            RiverBed(m,V(0,-44),V(divisions,-44),42);
             BankFace(m,V(divisions,75),V(0,75),3);
             // Break up the river edge with river-worn blocks and small moss cushions.
             var rand=new System.Random(127);
@@ -115,9 +116,9 @@ namespace GuiLian.Riverside
             {
                 float z=-38+(float)rand.NextDouble()*105;
                 if(z>32 && z<42) continue;
-                float x=Bank(z).z+(float)rand.NextDouble()*.9f;
+                float x=Bank(z).z+.32f+(float)rand.NextDouble()*.89f;
                 float s=.30f+(float)rand.NextDouble()*.65f;
-                m.Rock(P(x,Mathf.Lerp(WaterY,Height(x,z),.68f),z),P(s*.9f,s*1.2f,s*1.65f),i%4==0?0xa0ad80:0xa7aa98,i);
+                m.Rock(P(x,WaterY+s*.19f,z),P(s*.9f,s*1.2f,s*1.65f),i%4==0?0xa0ad80:0xa7aa98,i);
             }
         }
 
@@ -143,28 +144,70 @@ namespace GuiLian.Riverside
                 m.Top(a,b,At(40.4f,40.6f),i%3==0?0xb4c18c:0xbcc58e);
                 BankFace(m,a,b,i);
             }
+            var apron = new Terrace("驿道坪",MiddleLevel+.006f);
+            apron.Rim.AddRange(p);
+            Flagstones(m,apron,95);
+            Masonry(m,apron,56);
+        }
+
+        // The dry blocks darken below the waterline. Offset joints keep the edge
+        // irregular even where the playable bank is quite straight.
+        static void RiverBed(RiversideMesh m,Vector3 a,Vector3 b,int seed)
+        {
+            float length=(b-a).magnitude;
+            Vector3 along=(b-a).normalized, inward=Vector3.Cross(along,Vector3.up);
+            var random=new System.Random(seed);
+            float R(float low,float high)=>Mathf.Lerp(low,high,(float)random.NextDouble());
+            for(int row=0;row<2;row++)
+            {
+                float s=0;
+                while(s<length-.03f)
+                {
+                    float width=R(.68f,1.35f);
+                    if(length-s-width<.45f) width=length-s;
+                    var front=a+along*s-inward*R(.20f,.39f)+Vector3.up*(.018f-row*.68f);
+                    int col=Tone(row==0 ? 0x9e9a74 : 0x677e66,R(.88f,1.18f));
+                    CutBlock(m,front,along,inward,width-.015f,.48f,.85f,col,.048f,.118f);
+                    s+=width;
+                }
+            }
         }
 
         static void MakeWater(RiversideMesh m)
         {
-            float[] lanes={0,.085f,.26f,.47f,.62f,.86f,1};
-            int[] colors={WaterShallow,0x70cbb1,WaterMiddle,WaterDeep,0x49b3a6,WaterShallow};
-            Vector3 V(float z,int lane)
+            // Short slivers of reflected light follow the bend. The middle of the
+            // channel stays deep teal, with broken jade shoals on both sides.
+            float[] lanes={0,.10f,.21f,.345f,.52f,.68f,.83f,.927f,1};
+            int[] colors={0x85deb2,0x3ed7a6,0x15c4a4,0x0aa18e,0x058879,0x0d9a89,0x16bd9e,0x50dbae,0x92e7bd};
+            Vector3 V(float z,float t,float lift=0)
             {
-                var b=Bank(z); float t=lanes[lane];
-                float bend=(lane==0 || lane==lanes.Length-1)?0:.18f*Mathf.Sin(z*.45f+lane);
-                return P(b.z-.14f+(b.w+.34f)*t+bend,WaterY,z);
+                var b=Bank(z);
+                float bend=Mathf.Sin(t*Mathf.PI)*(.43f*Mathf.Sin(z*.35f)+.16f*Mathf.Cos(z*.83f+t*6));
+                return P(b.z-.19f+(b.w+.38f)*t+bend,WaterY+lift,z);
             }
-            for(int z=-44;z<75;z++) for(int j=0;j<colors.Length;j++)
-                m.Top(V(z,j),V(z,j+1),V(z+1,j+1),V(z+1,j),colors[j]);
+            int Tint(int lane,int z) => Tone(colors[lane],.94f+.12f*Mathf.PerlinNoise(31+lane*1.96f,17+z*.43f));
+            for(int z=-44;z<75;z++)
+                for(int j=0;j<lanes.Length-1;j++)
+                {
+                    var a=V(z,lanes[j]);var b=V(z,lanes[j+1]);
+                    var c=V(z+1,lanes[j+1]);var d=V(z+1,lanes[j]);
+                    m.Wash(a,b,c,Tint(j,z),Tint(j+1,z),Tint(j+1,z+1));
+                    m.Wash(a,c,d,Tint(j,z),Tint(j+1,z+1),Tint(j,z+1));
+                }
             var r=new System.Random(390);
-            for(int i=0;i<177;i++)
+            float R(float a,float b)=>Mathf.Lerp(a,b,(float)r.NextDouble());
+            for(int i=0;i<465;i++)
             {
-                float z=-42+(float)r.NextDouble()*115, t=(float)r.NextDouble();
-                float len=.32f+(float)r.NextDouble()*2.1f;
-                var a=Bank(z); var b=Bank(z+len);
-                Vector3 p=P(a.z+a.w*t,WaterY+.019f,z),q=P(b.z+b.w*t+.09f,WaterY+.019f,z+len);
-                m.Top(p,q+Vector3.right*.045f,q+Vector3.forward*.16f,WaterFoam);
+                float z=R(-43,72),t=R(.04f,.97f);
+                float end=z+R(.18f,1.82f);
+                float width=R(.007f,.032f);
+                int col=i%6==0 ? WaterFoam : t>.37f && t<.72f
+                    ? (i%2==0 ? 0x1db49d : 0x159c8c) : (i%3==0 ? 0x77dcb2 : 0x44cfac);
+                var p=V(z,t,.015f);
+                var a=V(Mathf.Lerp(z,end,.44f),t-width,.015f);
+                var b=V(Mathf.Lerp(z,end,.66f),t+width*.34f,.015f);
+                var q=V(end,t+width*.4f,.015f);
+                m.Top(p,a,q,b,col);
             }
         }
 
@@ -214,6 +257,7 @@ namespace GuiLian.Riverside
 
         void Peak(Transform parent,string title,float x,float z,float rx,float rz,float height,int seed)
         {
+            bool placed=parent.Find(title)!=null;
             var peak=Block(parent,title,"Peak"+seed,P(x,-.82f,z),m=>{
                 const int n=11;
                 var rand=new System.Random(seed);
@@ -226,27 +270,38 @@ namespace GuiLian.Riverside
                     float ridge=i%2==0?1.05f:.80f;
                     for(int k=0;k<4;k++)
                     {
-                        float t=new[]{0f,.24f,.56f,.84f}[k];
+                        float t=new[]{0f,.265f,.57f,.827f}[k];
                         float rad=(1-t)*rag*(k==0?1:ridge);
+                        if(k>0) rad*=1.04f+.113f*Mathf.Sin(k*2.966f+i*13.1f+seed);
                         ring[k,i]=P(dx*t+rx*Mathf.Cos(a)*rad,height*t*(k==0?1:.84f+.22f*(float)rand.NextDouble()),
                             dz*t+rz*Mathf.Sin(a)*rad);
                     }
                 }
-                int[] sun={0x578e75,0x639e77,0x80ae70,0xb0c66a};
-                int[] shade={0x3f796f,0x427e74,0x4b8c78,0x659a75};
+                int[] sun={0x397f61,0x528f5b,0x78a847,0xbfcd42,0xd8da45};
+                int[] shade={0x266350,0x2b7965,0x388666,0x52925b,0x779f47};
                 Vector3 tip=P(dx,height,dz);
                 for(int i=0;i<n;i++)
                 {
                     int j=(i+1)%n;
+                    var colors=(ring[0,i].x<0 && ring[0,i].z<rz*.3f) || i%5==0 ? sun : shade;
+                    float tone=.96f+.088f*Mathf.Sin(seed+i*5.33f);
                     for(int k=0;k<3;k++)
                     {
-                        bool lit=(ring[0,i].x<0 && ring[0,i].z<rz*.3f) || i%5==0;
-                        m.Top(ring[k,i],ring[k,j],ring[k+1,i],lit?sun[k]:shade[k]);
-                        m.Top(ring[k,j],ring[k+1,j],ring[k+1,i],lit?sun[k+1]:shade[k+1]);
+                        var a=ring[k,i];var b=ring[k,j];var c=ring[k+1,i];var d=ring[k+1,j];
+                        Vector3 fold=(a+b+c+d)*.25f;
+                        fold.y-=height*.047f*Mathf.Sin(4.2f*i+seed+k);
+                        fold.x+=rx*.035f*Mathf.Cos(i*2.1f+k);
+                        int low=Tone(colors[k],tone), high=Tone(colors[k+1],tone);
+                        int half=Tone(k>0 && i%3==0 ? colors[k+1] : colors[k],tone*1.03f);
+                        m.Wash(a,b,fold,low,low,half);
+                        m.Wash(b,d,fold,low,high,Tone(half,.93f));
+                        m.Wash(d,c,fold,high,high,Tone(half,1.08f));
+                        m.Wash(c,a,fold,high,low,half);
                     }
-                    m.Top(ring[3,i],ring[3,j],tip,ring[0,i].x<0?sun[3]:shade[3]);
+                    m.Wash(ring[3,i],ring[3,j],tip,colors[3],Tone(colors[3],tone),colors[4]);
                 }
             });
+            if(placed)return;
             var footprint=peak.Find("Model").GetComponent<MeshFilter>().sharedMesh.vertices
                 .Where(v=>Mathf.Abs(v.y)<.001f).Distinct().OrderBy(v=>Mathf.Atan2(v.z,v.x)).ToArray();
             for(int i=0;i<footprint.Length;i++)
@@ -292,58 +347,5 @@ namespace GuiLian.Riverside
             var box=t.gameObject.AddComponent<BoxCollider>(); box.size=P(.18f,1.80f,line.magnitude+.08f);
         }
 
-        void Paths(Transform parent)
-        {
-            void Road(string name,float width,params Vector2[] nodes)=>Path(parent,name,width,nodes);
-            Road("石板主街",4.0f,new(-10,-38),new(-6,-30),new(0,-23),new(4,-16),new(8,-8),new(11,2),new(12.8f,12),new(14.2f,22),new(17.0f,29),new(23.0f,33.0f),BridgeA);
-            Road("北街市集",4.7f,new(-14,32.4f),new(-6,33.4f),new(3,33.9f),new(12.3f,33.0f),new(17.0f,29));
-            Road("院门巷",3.25f,new(4,-16),new(-3,-16.4f),new(-9,-16.1f),new(-13,-16.1f));
-            WorkshopPaths(parent);
-            Road("李家山径",2.7f,new(13,13),new(5.5f,12.5f),new(-2,13.2f),new(-10.8f,15.8f),new(-17.8f,21.8f),new(-23.4f,25.4f),new(-27.8f,27.9f));
-            Road("茶棚横街",2.65f,new(-14,32.4f),new(-17.2f,29.2f),new(-23.4f,25.4f));
-            Road("南街",2.8f,new(-27,-29),new(-18,-29.0f),new(-9.5f,-28.2f),new(-4,-27.5f));
-            Road("桥东驿道",3.2f,BridgeB,new(40,41.6f),new(44.2f,43.9f),new(47.0f,44.8f));
-        }
-
-        void Path(Transform parent,string name,float width,Vector2[] nodes)
-        {
-            var lengths=new float[nodes.Length];
-            for(int i=1;i<nodes.Length;i++) lengths[i]=lengths[i-1]+Vector2.Distance(nodes[i-1],nodes[i]);
-            float length=lengths[lengths.Length-1]; Vector2 start=nodes[0]; Vector3 origin=At(start);
-            Vector3 Sample(float s,float side,float y)
-            {
-                int i=0; while(i<lengths.Length-2 && s>lengths[i+1]) i++;
-                float t=Mathf.InverseLerp(lengths[i],lengths[i+1],s);
-                Vector2 Dir(int k)=> (nodes[k+1]-nodes[k]).normalized;
-                var dir0=i==0?Dir(i):(Dir(i-1)+Dir(i)).normalized;
-                var dir1=i==nodes.Length-2?Dir(i):(Dir(i)+Dir(i+1)).normalized;
-                Vector2 dir=Vector2.Lerp(dir0,dir1,t).normalized;
-                var p=Vector2.Lerp(nodes[i],nodes[i+1],t)+new Vector2(-dir.y,dir.x)*side;
-                return P(p.x,WalkHeight(P(p.x,0,p.y))+y,p.y)-origin;
-            }
-            Block(parent,name,name,origin,m=>{
-                int sections=Mathf.CeilToInt(length/.8f);
-                for(int j=0;j<sections;j++)
-                {
-                    float a=length*j/sections,b=length*(j+1)/sections;
-                    m.Top(Sample(a,-width*.52f,.036f),Sample(a,width*.52f,.036f),Sample(b,width*.52f,.036f),Sample(b,-width*.52f,.036f),0xa29f81);
-                }
-                int lanes=Mathf.Max(2,Mathf.RoundToInt(width/1.12f));
-                int[] colors={0xd6cfb7,0xe0d8bf,0xc5c1ad,0xd2cbb4,0xcac7ad,0xe3d9c1};
-                var r=new System.Random(61+nodes.Length+name.Length);
-                for(int c=0;c<lanes;c++)
-                {
-                    float s=0;
-                    while(s<length-.15f)
-                    {
-                        float b=Mathf.Min(length,s+(s==0&&c%2==1?.68f:1.1f)+(float)r.NextDouble()*.60f);
-                        float l=(c/(float)lanes-.5f)*width+.052f, right=((c+1)/(float)lanes-.5f)*width-.052f;
-                        float lift=.095f+c*.002f;
-                        m.Top(Sample(s+.032f,l,lift),Sample(s+.06f,right,lift),Sample(b-.03f,right-.018f,lift),Sample(b-.055f,l,lift),colors[r.Next(colors.Length)]);
-                        s=b;
-                    }
-                }
-            });
-        }
     }
 }

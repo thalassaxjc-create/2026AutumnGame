@@ -52,6 +52,7 @@ namespace GuiLian.Riverside
             Physics.SyncTransforms();
             village.Paths(Group(village.map,"街巷 · 石板路"));
             village.Town();
+            village.FinishTerraces();
             village.Connect();
             village.RemoveOldScenery();
             village.PlaceGuidance();
@@ -84,15 +85,37 @@ namespace GuiLian.Riverside
         Transform Lot(Transform parent,string name,float x,float z,float yaw=0)=>
             Lot(parent,name,At(x,z),Quaternion.Euler(0,yaw,0));
 
+        static Mesh SaveMesh(string key, RiversideMesh brush)
+        {
+            string path = ArtPath + "/Meshes/" + key + ".asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            var mesh = brush.Bake(key,existing);
+            if (existing == null) AssetDatabase.CreateAsset(mesh,path);
+            else EditorUtility.SetDirty(mesh);
+            return mesh;
+        }
+
         GameObject Visual(string key,Action<RiversideMesh> draw)
         {
             if(prefabs.TryGetValue(key,out var asset)) return asset;
-            var brush=new RiversideMesh(); draw(brush);
-            string meshPath=ArtPath+"/Meshes/"+key+".asset";
-            Mesh existing=AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-            Mesh mesh=brush.Bake(key,existing);
-            if(existing==null) AssetDatabase.CreateAsset(mesh,meshPath);
-            else EditorUtility.SetDirty(mesh);
+            Mesh mesh;
+            if (draw==null)
+            {
+                mesh=AssetDatabase.LoadAssetAtPath<Mesh>(ArtPath+"/Meshes/"+key+".asset");
+                if (mesh==null) throw new IOException("缺少已导入的草木模型 "+key);
+            }
+            else
+            {
+                var brush=new RiversideMesh();
+                draw(brush);
+                mesh=SaveMesh(key,brush);
+            }
+            asset=AssetDatabase.LoadAssetAtPath<GameObject>(ArtPath+"/Models/"+key+".prefab");
+            if(asset!=null)
+            {
+                prefabs.Add(key,asset);
+                return asset;
+            }
             var prototype=new GameObject(key,typeof(MeshFilter),typeof(MeshRenderer));
             prototype.GetComponent<MeshFilter>().sharedMesh=mesh;
             prototype.GetComponent<MeshRenderer>().sharedMaterial=matte;
@@ -107,8 +130,15 @@ namespace GuiLian.Riverside
 
         Transform Block(Transform parent,string name,string key,Vector3 pos,Action<RiversideMesh> draw,float yaw=0)
         {
-            var t=Lot(parent,name,pos,Quaternion.Euler(0,yaw,0));
-            var child=(GameObject)PrefabUtility.InstantiatePrefab(Visual(key,draw),t);
+            var t=parent.Find(name);
+            var model=Visual(key,draw);
+            if(t!=null)
+            {
+                t.SetLocalPositionAndRotation(pos,Quaternion.Euler(0,yaw,0));
+                return t;
+            }
+            t=Lot(parent,name,pos,Quaternion.Euler(0,yaw,0));
+            var child=(GameObject)PrefabUtility.InstantiatePrefab(model,t);
             child.name="Model";
             PrefabUtility.RecordPrefabInstancePropertyModifications(child);
             return t;
@@ -163,7 +193,7 @@ namespace GuiLian.Riverside
 
             var north=Group(map,"北街 · 市集");
             market=Lot(north,"市集广场",0,33.1f);
-            Paving(market,"市集晒场",18.6f,9.0f,false);
+            MarketPaving(market);
             HouseAt(north,"北市楼 · 朱白布幌",At(.4f,46.3f),-5,11.6f,6.3f,5.9f,HouseUse.Market,4);
             HouseAt(north,"王家茶铺",At(-10.5f,40.1f),-10,7.0f,5.0f,3.65f,HouseUse.Cottage,5);
             HouseAt(north,"铁匠铺",At(11.0f,42.8f),10,7.1f,5.2f,3.78f,HouseUse.Smith,6);
@@ -197,6 +227,12 @@ namespace GuiLian.Riverside
             return t;
         }
 
+        void MarketPaving(Transform plaza)
+        {
+            Paving(plaza,"市集晒场",21.8f,5.25f,false);
+            plaza.Find("市集晒场").localPosition=P(0,.016f,1.9f);
+        }
+
         void Paving(Transform parent,string name,float w,float d,bool clay)
         {
             Block(parent,name,name,P(0,.016f,0),m=>{
@@ -211,7 +247,7 @@ namespace GuiLian.Riverside
                     Vector3 Corner(float x,float z)
                     {
                         Vector3 world=parent.TransformPoint(P(x,0,z));
-                        world.y=WalkHeight(world-Origin)+.052f;
+                        world.y=parent.position.y+.052f;
                         return parent.InverseTransformPoint(world)-P(0,.016f,0);
                     }
                     float x0=left-w*.5f+.031f,x1=right-w*.5f-.031f;
@@ -249,18 +285,18 @@ namespace GuiLian.Riverside
         }
 
         // Low orchard trees mark the former workshop plot and leave the lane open.
-        static readonly Vector3[] OrchardTrees={P(-28,.86f,-22),P(-26.4f,.83f,10.8f),P(-17.9f,.78f,7.7f),P(-30,.88f,-29),
-                P(-13,.70f,-25),P(-6,.73f,-35),P(1,.78f,-18),P(11,.77f,-26),P(21,1.1f,-14),
-                P(26,.91f,-7),P(29,1.03f,4),P(30,1.12f,15),P(27,1.03f,22),P(22,1.15f,29),
-                P(18,1.18f,42),P(15,.92f,50),P(-10,1.02f,47),P(-17,.96f,38),P(-7,.81f,24),
-                P(-13,.88f,10),P(8,.76f,8),P(-29.5f,.66f,7.1f),P(41,.69f,47.7f)};
+        static readonly Vector3[] OrchardTrees={P(-27.38f,.86f,-23.08f),P(-26.4f,.83f,10.8f),P(-17.9f,.78f,7.7f),P(-30,.88f,-29),
+                P(-13,.70f,-25),P(-4.55f,.73f,-35.39f),P(-1.81f,.78f,-19.62f),P(9.2f,.77f,-25.1f),P(21,1.1f,-14),
+                P(26,.91f,-7),P(29.9f,.93f,7.75f),P(30,1.12f,15),P(27f,1.03f,22.25f),P(23.5f,.89f,27.25f),
+                P(18,1.18f,42),P(15f,.92f,49.75f),P(-10.8f,1.02f,46.5f),P(-17,.96f,38),P(-6.85f,.77f,26.14f),
+                P(-13,.88f,10),P(8,.76f,8),P(-29.25f,.66f,7.53f),P(41,.69f,47.7f)};
 
         void Planting(Transform area)
         {
             for(int i=0;i<OrchardTrees.Length;i++)
             {
                 var p=OrchardTrees[i];int variant=i%4;
-                var t=Block(area,"果树 "+(i+1).ToString("00"),"OrchardTree"+variant,At(p.x,p.z),m=>Tree(m,11+variant),i*137f%360);
+                var t=Block(area,"果树 "+(i+1).ToString("00"),"OrchardTree"+variant,At(p.x,p.z),null,i*137f%360);
                 t.localScale=Vector3.one*p.y;
                 Solid(t,"树干碰撞",P(0,.70f,0),P(.39f,1.4f,.39f));
             }

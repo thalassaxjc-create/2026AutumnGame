@@ -39,54 +39,33 @@ namespace GuiLian.Riverside
             }
         }
 
-        static void Verge(RiversideMesh m,int seed)
-        {
-            var r=new System.Random(85+seed);
-            float R(float a,float b)=>Mathf.Lerp(a,b,(float)r.NextDouble());
-            for(int i=0;i<10;i++)
-            {
-                Vector3 p=P(R(-1.75f,1.75f),.07f,R(-.72f,.72f));
-                float s=R(.25f,.72f);
-                if(i%4==0) m.Rock(p,P(s*1.3f,s*.72f,s),0xa9ac94,i+seed,7);
-                else
-                {
-                    m.Rock(p+Vector3.up*(s*.25f),P(s,.79f*s,s*.86f),i%3==0?0x9eb45e:0x779c60,i,7);
-                    for(int k=0;k<5;k++)
-                    {
-                        float a=k*2.4f+i; Vector3 end=p+P(Mathf.Cos(a)*s,s*R(.6f,1.12f),Mathf.Sin(a)*s);
-                        var across=P(-Mathf.Sin(a),0,Mathf.Cos(a))*.085f;
-                        m.Top(p-across,p+across,end,0xadbd68);
-                    }
-                }
-            }
-        }
-
         static readonly Vector2[] GardenClumps={new(-38.8f,-24.7f),new(-40.8f,-21.7f),new(-62.4f,-3),new(-66,.2f),new(-65,3.1f),
                 new(-60.8f,2.4f),new(-24.2f,14.8f),new(-29.2f,12.6f),new(-36.5f,-22.0f),new(-20.8f,13.4f),
                 new(-16,43.6f),new(-18.3f,46),new(-15.5f,49)};
-        static readonly Vector2[] GardenVerges={new(-33,-25),new(-31.2f,-22),new(-30,-28),new(-4.9f,-24.8f),new(3,-20.4f),new(7,-27.6f),
-                new(10.3f,-22.5f),new(17,-24),new(23,-17),new(26,-12),new(24,-4),new(28.8f,2),
-                new(30,11),new(31,16.3f),new(25,26),new(17.8f,25.9f),new(13.4f,28),
-                new(6.2f,27.3f),new(4.2f,18.6f),new(-5.8f,17.2f),new(-9.4f,27.2f),new(-13.8f,29.8f),
-                new(-15.6f,13.1f),new(-11.8f,11.7f),new(5.3f,.95f),new(1.4f,3.2f),new(-4.7f,-4.3f),
+        static readonly Vector2[] GardenVerges={new(-33,-25),new(-29.8f,-23.35f),new(-30,-28),new(-6.4f,-24.75f),new(4.69f,-20.85f),new(7f,-27.35f),
+                new(9.57f,-21.22f),new(16.8f,-23.88f),new(23,-17),new(26,-12),new(24.43f,-3.75f),new(28.8f,2),
+                new(30,11),new(30.1f,16.3f),new(25,26),new(19.73f,24.68f),new(10.6f,29.51f),
+                new(5.27f,25.98f),new(4.2f,18.6f),new(-4.84f,17.7f),new(-11.35f,26.98f),new(-12.44f,32.06f),
+                new(-15.6f,13.1f),new(-11.8f,11.7f),new(5.3f,2.45f),new(2.97f,3.65f),new(-4.7f,-4.3f),
                 new(-7.4f,-21.3f),new(-23.1f,6.7f),new(-19.2f,10.8f),new(36.1f,43.5f),new(44,47.7f)};
+
+        static readonly Vector2[] KitchenGardens={new(-35,-21),new(-11,-32.8f),new(-14,12.9f),new(20f,1.89f)};
 
         void GardenEdges(Transform parent)
         {
             for(int i=0;i<GardenClumps.Length;i++)
             {
                 int variant=i%3;
-                Block(parent,"院旁风竹 "+(i+1).ToString("00"),"GardenBamboo"+variant,At(GardenClumps[i]),m=>BambooClump(m,variant),i*71f);
+                Block(parent,"院旁风竹 "+(i+1).ToString("00"),"GardenBamboo"+variant,BambooBase(GardenClumps[i]),m=>BambooClump(m,variant),i*71f);
             }
             for(int i=0;i<GardenVerges.Length;i++)
             {
                 int variant=i%4;
-                Block(parent,"草石花境 "+(i+1).ToString("00"),"StoneVerge"+variant,At(GardenVerges[i]),m=>Verge(m,variant),i*39f);
+                Block(parent,"草石花境 "+(i+1).ToString("00"),"StoneVerge"+variant,At(GardenVerges[i]),null,i*39f);
             }
-            Vector2[] gardens={new(-35,-21),new(-11,-28.8f),new(-15,15),new(22.5f,0)};
-            for(int i=0;i<gardens.Length;i++)
+            for(int i=0;i<KitchenGardens.Length;i++)
             {
-                Block(parent,"菜圃竹篱 "+(i+1),"KitchenGarden",At(gardens[i]),m=>{
+                Block(parent,"菜圃竹篱 "+(i+1),"KitchenGarden",At(KitchenGardens[i]),m=>{
                     m.Box(P(0,.03f,0),P(4,.08f,1.70f),0x9b956d);
                     for(int line=0;line<2;line++)
                         for(int j=0;j<7;j++) m.Rock(P(j*.50f-1.5f,.16f,line*.64f-.32f),P(.28f,.42f,.25f),
@@ -94,16 +73,6 @@ namespace GuiLian.Riverside
                     for(int j=-2;j<=2;j++) m.Rod(P(j,0,.89f),P(j,.83f,.89f),.051f,.044f,Wood,5);
                     for(int j=1;j<=2;j++) m.Rod(P(-2.12f,j*.32f,.87f),P(2.12f,j*.32f,.87f),.043f,.045f,0xb39a64,5);
                 },i*29-16);
-            }
-            // The shallow risers share the street grade. The smooth walkable terrace underneath
-            // lets the same controller and companion travel uphill in both directions.
-            for(int i=0;i<7;i++)
-            {
-                float z=15.2f+i*.95f, x=Mathf.Lerp(12.8f,14.2f,(z-12)/10);
-                Block(parent,"中街石级 "+(i+1),"MarketStep",At(x,z,.11f),m=>{
-                    for(int k=0;k<3;k++)
-                        m.Box(P((k-1)*1.25f,-.036f,0),P(1.21f,.12f,.55f),k%2==0?0xd0c9b5:0xc0bca9);
-                },8);
             }
         }
     }

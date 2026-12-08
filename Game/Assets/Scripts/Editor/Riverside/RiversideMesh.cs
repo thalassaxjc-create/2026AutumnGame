@@ -28,6 +28,19 @@ namespace GuiLian.Riverside
             triangles.Add(i); triangles.Add(i + 1); triangles.Add(i + 2);
         }
 
+        public void Wash(Vector3 a,Vector3 b,Vector3 c,int ca,int cb,int cc)
+        {
+            if(Vector3.Cross(b-a,c-a).y<0)
+            {
+                (a,b)=(b,a);
+                (ca,cb)=(cb,ca);
+            }
+            int first=points.Count;
+            points.Add(a);points.Add(b);points.Add(c);
+            paint.Add(C(ca));paint.Add(C(cb));paint.Add(C(cc));
+            triangles.Add(first); triangles.Add(first+1);triangles.Add(first+2);
+        }
+
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int col)
         {
             int i = points.Count;

@@ -22,12 +22,14 @@ namespace GuiLian.Riverside
         {
             var fork=new Vector2(-26.5f,2.6f);
             Path(streets,"篾匠巷",3.0f,new Vector2[]{new(10,0),new(3,-.1f),new(-5,-.1f),new(-12,.6f),
-                new(-20,2.1f),fork,new(-31.1f,1.4f),WorkshopGround(13.05f,.8f),
+                new(-20,2.1f),Steps("篾匠巷石阶").Head,Steps("篾匠巷石阶").Foot,fork,new(-31.1f,1.4f),WorkshopGround(13.05f,.8f),
                 WorkshopGround(12.80f,-3.7f),WorkshopGround(12.0f,Front-2.1f),
                 WorkshopGround(9.6f,Front-3.1f),WorkshopGround(4.7f,Front-3.1f),WorkshopGround(0,Front-3.1f)});
-            Path(streets,"竹林小路",2.5f,new Vector2[]{WorkshopGround(West-.20f,0),WorkshopGround(West-2.9f,0),
+            if(streets.Find("竹林小路")==null)
+                Path(streets,"竹林小路",2.5f,new Vector2[]{WorkshopGround(West-.20f,0),WorkshopGround(West-2.9f,0),
                 new(-59.2f,-4.1f),new(-58.9f,-.1f),new(-58.7f,3.1f),new(-57.6f,6.3f),new(-55.9f,8.8f)});
-            Path(streets,"林口横巷",2.45f,new Vector2[]{fork,new(-30.4f,4.4f),new(-32.1f,7.9f),
+            if(streets.Find("林口横巷")==null)
+                Path(streets,"林口横巷",2.45f,new Vector2[]{fork,new(-30.4f,4.4f),new(-32.1f,7.9f),
                 new(-34,13.5f),new(-43,20)});
         }
 
