@@ -72,6 +72,18 @@ namespace GuiLian.Riverside
             foreach(var p in spawns.Select(s=>s.transform).Append(player.transform))
                 if(!Support(p.position,out float y)||Mathf.Abs(p.position.y-1-y)>.3f)
                     throw new InvalidOperationException("出生点脚下缺少可行走地面 "+p.name);
+            foreach(var f in Flights)
+            {
+                for(int lane=-1;lane<=1;lane++)
+                    for(int i=-1;i<=f.Count*2+1;i++)
+                    {
+                        Vector2 p=f.Foot+f.Forward*(i*f.Tread*.5f)+f.Right*(lane*f.Width*.30f);
+                        float expected=f.Surface(p);
+                        if(!Support(Origin+Point(p,0),out float y) || Mathf.Abs(y-expected)>.09f)
+                            throw new InvalidOperationException("石阶接缝 "+f.Name+" "+p+" 预期 "+expected+" 实际 "+y);
+                    }
+            }
+            if(Application.isBatchMode) WalkFlights(player.GetComponent<CharacterController>());
             // Flood from the actual village entrance using a capsule footprint. This detects severed
             // banks, paved-over doorways, fenced-in vendors and isolated daily spawn points.
             var ignore=new HashSet<Collider>(player.GetComponentsInChildren<Collider>());
@@ -88,11 +100,14 @@ namespace GuiLian.Riverside
             while(queue.Count>0)
             {
                 var at=queue.Dequeue();
+                if(!Support(Center(at),out float fromHeight)) continue;
                 foreach(var step in steps)
                 {
                     Vector2Int cell=at+step;
-                    if(!explored.Add(cell))continue;
-                    Vector3 p=Center(cell); if(!Support(p,out float y)) continue;
+                    if(explored.Contains(cell))continue;
+                    Vector3 p=Center(cell);
+                    if(!Support(p,out float y) || Mathf.Abs(y-fromHeight)>.46f) continue;
+                    explored.Add(cell);
                     p.y=y+.38f;
                     int hits=Physics.OverlapCapsuleNonAlloc(p,p+Vector3.up, .26f,hitBuffer,~0,QueryTriggerInteraction.Ignore);
                     bool clear=true;
@@ -119,8 +134,49 @@ namespace GuiLian.Riverside
                 if(filter.sharedMesh==null || !PrefabUtility.IsPartOfPrefabInstance(filter) || filter.GetComponent<Renderer>().sharedMaterial==null)
                     throw new InvalidOperationException("模型引用丢失 "+filter.transform.parent.name);
             Directory.CreateDirectory("Logs/Riverside");
-            File.WriteAllText("Logs/Riverside/layout-check.txt",$"Playable grid cells {reached.Count}; reachable targets {targets.Count}; doors {doors.Length}; spawns {spawns.Length}; vendors {merchants.Length}; harvest stalks {stalks.Length}; reachable daily candidates {candidates.Length}.");
+            File.WriteAllText("Logs/Riverside/layout-check.txt",$"Playable grid cells {reached.Count}; reachable targets {targets.Count}; doors {doors.Length}; spawns {spawns.Length}; vendors {merchants.Length}; harvest stalks {stalks.Length}; reachable daily candidates {candidates.Length}; stair flights {Flights.Length}.");
             Debug.Log(File.ReadAllText("Logs/Riverside/layout-check.txt"));
+        }
+
+        // Probe the same capsule, slope limit and step offset as the live player.
+        // No movement scripts, storyline, pickups, saves or scene actors run here.
+        static void WalkFlights(CharacterController player)
+        {
+            var actor=new GameObject("石阶通行检查"){hideFlags=HideFlags.HideAndDontSave};
+            try
+            {
+                actor.SetActive(false);
+                var body=actor.AddComponent<CharacterController>();
+                body.height=player.height; body.radius=player.radius;
+                body.center=player.center;body.slopeLimit=player.slopeLimit;
+                body.skinWidth=player.skinWidth;body.stepOffset=player.stepOffset;
+                var results=new List<string>();
+                foreach(var f in Flights)
+                    foreach(int dir in new[]{1,-1})
+                        for(int lane=-1;lane<=1;lane++)
+                        {
+                            actor.SetActive(false);
+                            Vector2 start=(dir>0?f.Foot:f.Head)-f.Forward*(dir*.69f)+f.Right*(lane*f.Width*.20f);
+                            Vector3 initial=Origin+Point(start,(dir>0?f.Low:f.High)+body.height*.5f+.086f);
+                            actor.transform.position=initial;
+                            actor.SetActive(true);
+                            Physics.SyncTransforms();
+                            Vector3 along=Point(f.Forward*dir,0);
+                            body.Move(Vector3.down*.35f);
+                            int steps=Mathf.CeilToInt((f.Run+1.63f)/.083f);
+                            for(int j=0;j<steps;j++) body.Move(along*.083f+Vector3.down*.052f);
+                            body.Move(Vector3.down*.31f);
+                            Vector3 end=actor.transform.position;
+                            float distance=Vector3.Dot(end-initial,along);
+                            float dy=end.y-(dir>0?f.High:f.Low)-body.height*.5f;
+                            if(distance<f.Run+.79f || Mathf.Abs(dy)>.27f)
+                                results.Add($"{f.Name} {dir} {lane} moved {distance:F2}/{f.Run:F2}, height offset {dy:F2}");
+                        }
+                File.WriteAllText("Logs/Riverside/step-walk.txt",results.Count==0
+                    ? $"{Flights.Length} flights, both directions, 3 lanes each passed." : string.Join("\n",results));
+                if(results.Count>0)Debug.LogWarning("石阶通行需核对 "+string.Join("，",results));
+            }
+            finally { Object.DestroyImmediate(actor); }
         }
 
         [MenuItem("宣纸帘/河湾场景/导出村落全景图")]
@@ -162,6 +218,37 @@ namespace GuiLian.Riverside
                 image.ReadPixels(new Rect(0,0,w,h),0,0);image.Apply();
                 Directory.CreateDirectory("场景设计");
                 File.WriteAllBytes("场景设计/河湾村全景.png",image.EncodeToPNG());
+                if (Application.isBatchMode)
+                {
+                    Directory.CreateDirectory("Logs/Riverside");
+                    void Shot(string filename, Vector3 focus, float pitch, float yaw, float size)
+                    {
+                        Quaternion view = Quaternion.Euler(pitch,yaw,0);
+                        camera.orthographic = size > 0;
+                        camera.fieldOfView = 44;
+                        if (size > 0) camera.orthographicSize = size;
+                        camera.transform.SetPositionAndRotation(Origin+focus-view*Vector3.forward*(size>0 ? 108 : 32.24f),view);
+                        camera.Render();
+                        RenderTexture.active=rt;
+                        image.ReadPixels(new Rect(0,0,w,h),0,0);
+                        image.Apply();
+                        File.WriteAllBytes("Logs/Riverside/"+filename+".png",image.EncodeToPNG());
+                    }
+                    Shot("望市长阶",P(14,4.6f,23),35,0,0);
+                    Shot("北街鸟瞰",P(6,4,21),39,22,23);
+                    Shot("沿溪石坎",P(5,2,8),21,-44,33);
+                    Shot("桥头果树",P(27,4.95f,22.25f),27,-60,4.65f);
+                    Shot("篾匠巷",P(-45,2.12f,-5),35,0,0);
+                    Shot("南街",P(-6,1,-21),38,16,17);
+                    Shot("溪岸",P(20,3.7f,26.3f),29,-47,11.5f);
+                    Shot("茶岭",P(-7,2.84f,29.5f),32,45,8);
+                    Shot("石阶近景",P(13.5f,3.46f,20.88f),30,-16,6.1f);
+                    Shot("果木",P(21,3.65f,-14),27,14,4.4f);
+                    Shot("沿河村落",P(-1.5f,2,11),37,-25,37);
+                    Shot("石坪与市楼",P(3.5f,4.2f,36.2f),34,13,12.6f);
+                    Shot("染坊",P(13.4f,1.4f,-22),35,10,7.5f);
+                    Shot("果林小径",P(25f,4.6f,22.8f),29,-31,6.6f);
+                }
             }
             finally
             {
