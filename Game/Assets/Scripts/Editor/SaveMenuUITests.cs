@@ -45,6 +45,12 @@ public sealed class SaveMenuUITests
     {
         stamp = 0; store = new SaveFileStore(Rules, DirectoryPath, utcNow: Now);
         SaveMenuUI.Instance.StoreOverride = store;
+        // Menu regression uses a short sequence; IntroCGTests verifies the complete reading cadence.
+        var intro = Object.Instantiate(Resources.Load<IntroCGSettings>(IntroCGPlayer.SettingsPath));
+        foreach (var line in intro.lines) line.holdSeconds = .01f;
+        intro.pictureFadeSeconds = intro.captionFadeSeconds = .01f;
+        intro.titleFadeInSeconds = intro.titleHoldSeconds = intro.titleFadeOutSeconds = .01f;
+        SaveMenuUI.Instance.IntroSettingsOverride = intro;
         SessionState.SetInt("SaveMenuTests.Background", (int)InputSystem.settings.backgroundBehavior);
         SessionState.SetInt("SaveMenuTests.Input", (int)InputSystem.settings.editorInputBehaviorInPlayMode);
         InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -276,6 +282,7 @@ public sealed class SaveMenuUITests
     {
         if (Application.isPlaying)
         {
+                if (SaveMenuUI.Instance.IntroSettingsOverride != null) Object.Destroy(SaveMenuUI.Instance.IntroSettingsOverride);
             if (SessionState.GetInt("SaveMenuTests.Background", -1) >= 0)
                 InputSystem.settings.backgroundBehavior = (InputSettings.BackgroundBehavior)SessionState.GetInt("SaveMenuTests.Background", 0);
             if (SessionState.GetInt("SaveMenuTests.Input", -1) >= 0)

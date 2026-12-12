@@ -37,6 +37,7 @@ namespace GamePersistence
         public bool ConfirmationOpen => confirmation != null && confirmation.activeSelf;
         public SaveFileStore StoreOverride { get; set; }
         public SessionSceneAccess SceneAccessOverride { get; set; }
+        public IntroCGSettings IntroSettingsOverride { get; set; }
         SaveFileStore store;
         GameObject overlay, list, confirmation;
         RectTransform content;
@@ -44,6 +45,7 @@ namespace GamePersistence
         ScrollRect scroll;
         CanvasGroup controls;
         IDisposable pause;
+        IntroCGPlayer activeIntro;
         Action returnToOwner;
         Action confirmed;
         bool inGame;
@@ -228,14 +230,26 @@ namespace GamePersistence
         IEnumerator Launch(SaveRecord record)
         {
             if (IsBusy) yield break;
+            var introSettings = record == null
+                ? IntroSettingsOverride ?? Resources.Load<IntroCGSettings>(IntroCGPlayer.SettingsPath) : null;
+            if (record == null && (introSettings == null || !introSettings.IsValid))
+            {
+                Error("开头 CG 素材或序列缺失，未启动新周目。"); yield break;
+            }
             IsBusy = true; controls.interactable = false;
             if (ConfirmationOpen) confirmText.text = "正在加载，请稍候……";
             else { list.SetActive(true); status.text = "正在加载，请稍候……"; }
+            if (record == null)
+            {
+                activeIntro = IntroCGPlayer.Create(introSettings);
+                yield return activeIntro.Play();
+            }
             // The loader installs state directly. Release only our own modal; the old scene releases settings on disable.
             pause?.Dispose(); pause = null; GameFlowModalState.Release(this, false);
             var operation = record == null ? GameSessionBootstrap.StartNewGame(scenes: SceneAccessOverride)
                 : GameSessionBootstrap.Load(record, scenes: SceneAccessOverride);
             yield return operation;
+            if (activeIntro != null) { activeIntro.gameObject.SetActive(false); Destroy(activeIntro.gameObject); activeIntro = null; }
             IsBusy = false; controls.interactable = true;
             if (operation.Result.Success) { Close(false); yield break; }
             if (inGame) returnToOwner?.Invoke();
@@ -271,6 +285,7 @@ namespace GamePersistence
         }
         void OnDestroy()
         {
+            if (activeIntro != null) Destroy(activeIntro.gameObject);
             pause?.Dispose(); GameFlowModalState.Release(this, false);
             if (instance == this) instance = null;
         }

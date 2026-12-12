@@ -140,6 +140,12 @@ public sealed class MainMenuTests
         GamePersistence.SaveMenuUI.Instance.StoreOverride = new GamePersistence.SaveFileStore(
             Resources.Load<WorkshopOrderSettings>("WorkshopOrderSettings"),
             Path.Combine(Path.GetTempPath(), "MainMenuReadTests-" + Guid.NewGuid().ToString("N")));
+        // Full reading times are covered by IntroCGTests; this test checks menu/session integration.
+        var intro = Object.Instantiate(Resources.Load<IntroCGSettings>(IntroCGPlayer.SettingsPath));
+        foreach (var line in intro.lines) line.holdSeconds = .01f;
+        intro.pictureFadeSeconds = intro.captionFadeSeconds = .01f;
+        intro.titleFadeInSeconds = intro.titleHoldSeconds = intro.titleFadeOutSeconds = .01f;
+        GamePersistence.SaveMenuUI.Instance.IntroSettingsOverride = intro;
         yield return Frames(2);
         Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("MainMenu"));
         Assert.That(WorkshopOrder.Current, Is.Null);
@@ -153,9 +159,11 @@ public sealed class MainMenuTests
         GamePersistence.SaveMenuUI.Instance.Close();
         var start = controller.GetComponentsInChildren<Button>().Single(button => button.name == "开始游戏");
         Click(start);
+        Assert.That(Object.FindFirstObjectByType<IntroCGPlayer>().IsPlaying, Is.True);
         controller.StartGame(); // The first click disables the old scene's EventSystem; repeated requests remain harmless.
         var deadline = EditorApplication.timeSinceStartup + 45;
-        while (SceneManager.GetActiveScene().name != SceneTransitionState.WorldSceneName || WorkshopOrder.Current == null)
+        while (SceneManager.GetActiveScene().name != SceneTransitionState.WorldSceneName || WorkshopOrder.Current == null ||
+            GamePersistence.SaveMenuUI.Instance.IsBusy)
         {
             Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待正式主线初始化");
             yield return null;
@@ -169,6 +177,7 @@ public sealed class MainMenuTests
         Object.FindFirstObjectByType<OpeningSequence>().CompleteImmediately();
         Assert.That(WorkshopOrder.Current.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Village));
         Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
+        Object.Destroy(intro);
         yield return new ExitPlayMode();
     }
 
