@@ -128,13 +128,16 @@ public static class BambooForestLandscape
             float warp=Mathf.PerlinNoise(u*5+30,v*5+70);
             float patches=Mathf.PerlinNoise(u*7+warp*.7f+4,v*7+warp*.7f+9)*.72f+Mathf.PerlinNoise(u*16+12,v*16+6)*.28f;
             float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.25f,.76f,patches));
-            Color c=Color.Lerp(new Color(.39f,.31f,.20f),new Color(.65f,.54f,.36f),blend);
-            c*=.92f+h*.16f;
+            // Keep the forest floor in the same light, warm earth range as the village paths.
+            Color c=Color.Lerp(new Color(.55f,.48f,.35f),new Color(.77f,.68f,.51f),blend);
+            c*=.96f+h*.10f;
             Vector3 at=new Vector3(-125+u*78,0,17+v*60);
             float edge=DistanceToEdge(at,outline);
             // Feather into the actual grass below, with an irregular 4–7 metre fringe.
             float fringe=4.4f+Mathf.PerlinNoise(at.x*.18f+70,at.z*.18f+30)*2.4f;
             c.a=Contains(at)?Mathf.SmoothStep(0,1,Mathf.Clamp01(edge/fringe)):0;
+            // Fade the rear edge into the surrounding green terrain instead of leaving a broad soil patch behind the grove.
+            c.a*=1f-Mathf.SmoothStep(64f,71f,at.z);
             texture.SetPixel(x,y,c);
             Vector3 n=new Vector3((Height(x-1,y)-Height(x+1,y))*2,(Height(x,y-1)-Height(x,y+1))*2,1).normalized;
             normal.SetPixel(x,y,new Color(n.x*.5f+.5f,n.y*.5f+.5f,n.z*.5f+.5f));
