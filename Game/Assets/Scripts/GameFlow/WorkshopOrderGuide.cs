@@ -127,7 +127,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         {
             elder = ConfigureDialogue("村口大爷", WorkshopOrder.Phase.Village,
                 new[] { "村口大爷：哟，大学生回来啦？你舅舅最近可是接到了政府的支持款，非遗传承人有指望咯！\n" +
-                    "村口大爷：村里这些年变化不小，别急着赶路，沿途多走走看看。岔路边的路牌能给你指方向。" },
+                    "村口大爷：过桥下了集市的长阶，沿宽石路往南。到南街往西拐，进了院门就能见到你舅舅。" },
                 new[] { "我就是回来休息一下", "我回来看看舅舅需要帮忙不" });
 
             uncle = ConfigureDialogue("舅舅", WorkshopOrder.Phase.Home, UncleLines(order.Days),
@@ -141,6 +141,15 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                 CreateCompanions(uncle, order.Days);
                 if (order.Days >= 4)
                     CreateCustomer(uncle, order.Days);
+                var guide = uncle.GetComponentInParent<VillageWayfinding>();
+                if (guide) guide.Bind((RectTransform)transform, sceneCamera, uncle);
+                // Only the people sharing this courtyard compete for the same E press.
+                NpcDialogueInteraction.ShareConversationArea(
+                    uncle.GetComponent<NpcDialogueInteraction>(),
+                    GameObject.Find("小皮")?.GetComponent<NpcDialogueInteraction>(),
+                    GameObject.Find("小白")?.GetComponent<NpcDialogueInteraction>(),
+                    order.Days >= 4 ? GameObject.Find(order.IsTeachingDay ? "艾琳" : "老周")
+                        ?.GetComponent<NpcDialogueInteraction>() : null);
             }
             ConfigureForestTarget();
 
@@ -520,18 +529,21 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     static void CreateCustomer(Transform uncleTransform, int day)
     {
+        // The guest waits beside the east window, clear of the hall trigger
+        // and the family group. Leave an approach from both the left and south.
+        Vector3 window = uncleTransform.position + new Vector3(5.32f, 0f, 2.62f);
         if (day != 4)
         {
             WorkshopOrder order = WorkshopOrder.Current;
             if (order != null && order.LessonPrepared && !order.TaughtLesson.HasValue)
                 AilinCompanion.JoinPlayer();
             else
-                AilinCompanion.Ensure(uncleTransform.position + new Vector3(.3f, 0f, 5.5f));
+                AilinCompanion.Ensure(window);
             return;
         }
         string customerName = "老周";
         var customer = new GameObject(customerName);
-        customer.transform.position = uncleTransform.position + new Vector3(.3f, 0f, 5.5f);
+        customer.transform.position = window;
         CreatePrimitivePart(customer.transform, PrimitiveType.Capsule, "Body", Vector3.zero,
             new Vector3(.64f, .9f, .64f), day == 4 ? new Color32(92, 113, 78, 255) : new Color32(148, 86, 94, 255));
         CreatePrimitivePart(customer.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, .94f, 0f),
@@ -550,7 +562,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         if (GameObject.Find("小皮") == null)
         {
             GameObject child = new GameObject("小皮");
-            child.transform.position = uncleTransform.position + new Vector3(1.7f, 0f, .35f);
+            child.transform.position = uncleTransform.position + new Vector3(3.40f, 0f, -.48f);
             CreatePrimitivePart(child.transform, PrimitiveType.Capsule, "Body", new Vector3(0f, -.1f, 0f),
                 new Vector3(.62f, .72f, .62f), new Color32(70, 126, 172, 255));
             CreatePrimitivePart(child.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, .82f, 0f),
@@ -564,7 +576,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         if (GameObject.Find("小白") == null)
         {
             GameObject dog = new GameObject("小白");
-            dog.transform.position = uncleTransform.position + new Vector3(-1.45f, -.55f, .55f);
+            dog.transform.position = uncleTransform.position + new Vector3(-2.17f, -.55f, -2.04f);
+            dog.transform.rotation = Quaternion.Euler(0, 105, 0);
             CreatePrimitivePart(dog.transform, PrimitiveType.Capsule, "Body", Vector3.zero,
                 new Vector3(.48f, .46f, .72f), new Color32(238, 232, 211, 255), new Vector3(90f, 0f, 0f));
             CreatePrimitivePart(dog.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, .2f, .65f),

@@ -17,8 +17,25 @@ public class InteractionPromptUI : MonoBehaviour
     Transform measuredTarget;
     Renderer targetRenderer;
 
-    public static bool IsVisible => instance != null && instance.label != null && instance.label.enabled;
-    public static string CurrentMessage => IsVisible ? instance.label.text : string.Empty;
+    Text localPrompt;
+    Text CurrentLabel => localPrompt != null && localPrompt.isActiveAndEnabled ? localPrompt : label;
+
+    public static bool IsVisible => instance != null && instance.CurrentLabel != null && instance.CurrentLabel.enabled;
+    public static string CurrentMessage => IsVisible ? instance.CurrentLabel.text : string.Empty;
+
+    // A world-space marker can own the current interaction without drawing a second HUD caption.
+    internal static void TrackLocalPrompt(Text source, bool active)
+    {
+        if (instance == null) return;
+        if (!active)
+        {
+            if (instance.localPrompt == source) instance.localPrompt = null;
+            return;
+        }
+        if (instance.trackingWorldTarget || (instance.label != null && instance.label.enabled))
+            Hide();
+        instance.localPrompt = source;
+    }
 
     // Read-only layout query used solely by workshop marker presentation. Does not change prompt text or placement.
     public static bool TryGetWorldPromptBounds(Transform target, out Rect bounds)
@@ -59,6 +76,7 @@ public class InteractionPromptUI : MonoBehaviour
     {
         if (instance == null || GameFlowModalState.IsInteractionBlocked)
             return;
+        instance.localPrompt = null;
         instance.worldTarget=null;instance.trackingWorldTarget=false;
         instance.EnsureLabel();
         if (instance.label == null)
@@ -107,15 +125,14 @@ public class InteractionPromptUI : MonoBehaviour
 
     public static void Hide()
     {
-        if(instance!=null){instance.worldTarget=null;instance.trackingWorldTarget=false;}
+        if (instance == null) return;
+        instance.localPrompt = null;
+        instance.worldTarget = null;
+        instance.trackingWorldTarget = false;
         SetVisible(false);
     }
 
-    public static void HideImmediate()
-    {
-        if(instance!=null){instance.worldTarget=null;instance.trackingWorldTarget=false;}
-        SetVisible(false);
-    }
+    public static void HideImmediate() => Hide();
 
     static void SetVisible(bool visible)
     {

@@ -112,7 +112,7 @@ namespace GuiLian.Riverside
 
         // Intersect each fieldstone with the perpendicular bisectors between it and
         // the surrounding stones. This bonds different sizes without a visible grid.
-        static void Flagstones(RiversideMesh mesh, Terrace tier, int seed)
+        static void Flagstones(RiversideMesh mesh, Terrace tier, int seed, bool localYard = false)
         {
             float y = tier.Level;
             Strips(new[]{tier.Rim},(a,b,c,d) => {
@@ -135,7 +135,7 @@ namespace GuiLian.Riverside
                 for(int j=2;j<rows-2;j++)
                 {
                     Vector2 p=sites[i,j];
-                    if(!tier.Contains(p) || VillageHeight(p)>y+.15f) continue;
+                    if(!tier.Contains(p) || (!localYard && VillageHeight(p)>y+.15f)) continue;
                     cell.Clear();
                     cell.Add(p+new Vector2(-2,-2)); cell.Add(p+new Vector2(2,-2));
                     cell.Add(p+new Vector2(2,2)); cell.Add(p+new Vector2(-2,2));

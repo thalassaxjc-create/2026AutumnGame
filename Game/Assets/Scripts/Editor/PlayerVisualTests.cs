@@ -80,6 +80,8 @@ public sealed class PlayerVisualTests
             Time.captureDeltaTime = 1f / 30f;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.EnableDevice(keyboard);
+            keyboard.MakeCurrent();
             var player = Object.FindFirstObjectByType<PlayerController>();
             var visual = player.transform.Find("ProtagonistVisual");
             Assert.That(visual, Is.Not.Null);
@@ -177,11 +179,12 @@ public sealed class PlayerVisualTests
         float start = -1;
         System.Action queue = () =>
         {
-            if (start >= 0 || InputState.currentUpdateType != InputUpdateType.Dynamic) return;
-            InputSystem.QueueStateEvent(keyboard, state);
-            start = Time.time;
+            if (InputState.currentUpdateType != InputUpdateType.Dynamic) return;
+            // Hold the real binding across dynamic frames, including focus changes in batch mode.
+            InputState.Change(keyboard, state);
+            if (start < 0) start = Time.time;
         };
-        InputSystem.onBeforeUpdate += queue;
+        InputSystem.onAfterUpdate += queue;
         double deadline = EditorApplication.timeSinceStartup + 15;
         try
         {
@@ -191,6 +194,6 @@ public sealed class PlayerVisualTests
                 yield return null;
             }
         }
-        finally { InputSystem.onBeforeUpdate -= queue; }
+        finally { InputSystem.onAfterUpdate -= queue; }
     }
 }

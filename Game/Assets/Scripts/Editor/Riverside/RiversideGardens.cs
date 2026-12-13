@@ -42,14 +42,14 @@ namespace GuiLian.Riverside
         static readonly Vector2[] GardenClumps={new(-38.8f,-24.7f),new(-40.8f,-21.7f),new(-62.4f,-3),new(-66,.2f),new(-65,3.1f),
                 new(-60.8f,2.4f),new(-24.2f,14.8f),new(-29.2f,12.6f),new(-36.5f,-22.0f),new(-20.8f,13.4f),
                 new(-16,43.6f),new(-18.3f,46),new(-15.5f,49)};
-        static readonly Vector2[] GardenVerges={new(-33,-25),new(-29.8f,-23.35f),new(-30,-28),new(-6.4f,-24.75f),new(4.69f,-20.85f),new(7f,-27.35f),
+        static readonly Vector2[] GardenVerges={new(-36.5f,-26.7f),new(-23.5f,-19.8f),new(-33.28f,-30.8f),new(-6.4f,-24.75f),new(4.69f,-20.85f),new(7f,-27.35f),
                 new(9.57f,-21.22f),new(16.8f,-23.88f),new(23,-17),new(26,-12),new(24.43f,-3.75f),new(28.8f,2),
-                new(30,11),new(30.1f,16.3f),new(25,26),new(19.73f,24.68f),new(10.6f,29.51f),
+                new(30,11),new(30.1f,16.3f),new(25,26),new(19.73f,24.68f),new(5.11f,28.92f),
                 new(5.27f,25.98f),new(4.2f,18.6f),new(-4.84f,17.7f),new(-11.35f,26.98f),new(-12.44f,32.06f),
                 new(-15.6f,13.1f),new(-11.8f,11.7f),new(5.3f,2.45f),new(2.97f,3.65f),new(-4.7f,-4.3f),
-                new(-7.4f,-21.3f),new(-23.1f,6.7f),new(-19.2f,10.8f),new(36.1f,43.5f),new(44,47.7f)};
+                new(-5.73f,-23.68f),new(-23.1f,6.7f),new(-19.2f,10.8f),new(36.1f,43.5f),new(44,47.7f)};
 
-        static readonly Vector2[] KitchenGardens={new(-35,-21),new(-11,-32.8f),new(-14,12.9f),new(20f,1.89f)};
+        static readonly Vector2[] KitchenGardens={new(-43.24f,-17.1f),new(-12.2f,-34.9f),new(-14,12.9f),new(20f,1.89f)};
 
         void GardenEdges(Transform parent)
         {

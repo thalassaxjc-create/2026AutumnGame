@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -28,11 +28,21 @@ public sealed class HudLayoutFixTests
   yield return null;Canvas.ForceUpdateCanvases();
   var scroll=root.GetComponentInChildren<ScrollRect>();Assert.That(scroll.content.rect.height,Is.GreaterThan(scroll.viewport.rect.height));
   var bg=panel.transform.Find("对话背景").GetComponent<RectTransform>();
-  Assert.That(((RectTransform)root.transform).rect.height*.12f+bg.offsetMin.y,Is.GreaterThanOrEqualTo(145.1f));
+  // The backdrop continues behind the footer. Keep the actual text, hint and choices above it.
+  var canvasRect=(RectTransform)root.transform;
+  float Bottom(RectTransform rect) => canvasRect.InverseTransformPoint(rect.TransformPoint(rect.rect.min)).y - canvasRect.rect.yMin;
+  Assert.That(Bottom(bg),Is.EqualTo(0f).Within(.1f));
+  Assert.That(bg.GetComponent<Image>().raycastTarget,Is.False);
+  Assert.That(Bottom(scroll.viewport),Is.GreaterThanOrEqualTo(145.1f));
+  Assert.That(Bottom((RectTransform)panel.transform.Find("推进提示")),Is.GreaterThanOrEqualTo(145.1f));
   Render(canvas,new Vector2Int(1920,1080),"-long-dialogue");
   recordedChoice=-1;view.Display(new[]{"舅舅：请选择。"},0,true,Enumerable.Range(1,8).Select(n=>"选项 "+n).ToArray(),0,"",RecordChoice);
   yield return null;Assert.That(root.GetComponentsInChildren<Button>().Length,Is.EqualTo(8));
-  foreach(var b in root.GetComponentsInChildren<Button>())Assert.That(((RectTransform)b.transform).anchorMin.y,Is.GreaterThan(.2f));
+  foreach(var b in root.GetComponentsInChildren<Button>()){
+   var rect=(RectTransform)b.transform;
+   Assert.That(rect.anchorMin.y,Is.GreaterThan(.2f));
+   Assert.That(Bottom(rect),Is.GreaterThanOrEqualTo(145.1f));
+  }
   Render(canvas,new Vector2Int(1920,1080),"-eight-choices");
   root.GetComponentsInChildren<Button>().Single(b=>b.name=="剧情选项 7").onClick.Invoke();Assert.That(recordedChoice,Is.EqualTo(7));
   Object.Destroy(root);yield return null;yield return new ExitPlayMode();
@@ -66,7 +76,18 @@ public sealed class HudLayoutFixTests
   var save=modal.GetComponentsInChildren<Button>().Single(b=>b.name=="保存图标按钮");
   Assert.That(((RectTransform)save.transform).anchorMax.x-((RectTransform)save.transform).anchorMin.x,Is.EqualTo(.135f).Within(.0001f));
   Render(guide.GetComponent<Canvas>(),new Vector2Int(1920,1080),"-settings");
-  Click(save);Assert.That(modal.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="内容").text,Is.EqualTo("存档功能暂未开放"));
+  string slot=Path.Combine(Path.GetTempPath(),"GuiLian-Hud-"+System.Guid.NewGuid().ToString("N"));
+  try
+  {
+   var store=new GamePersistence.SaveFileStore(Resources.Load<WorkshopOrderSettings>("WorkshopOrderSettings"),slot);
+   GamePersistence.SaveManager.Instance.ConfigureStore(store);
+   Click(save);
+   var feedback=GamePersistence.SaveMenuUI.Instance.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="保存反馈");
+   Assert.That(feedback.text,Is.EqualTo("保存成功"));
+   Assert.That(Directory.GetFiles(Path.Combine(slot,"manual"),"*.sav").Length,Is.EqualTo(1));
+   Assert.That(GameFlowModalState.IsModalOpen,Is.True);
+  }
+  finally { if(Directory.Exists(slot))Directory.Delete(slot,true); }
   hud.Close();yield return null;
   Click(button);yield return null;Click(button);Assert.That(clock.activeSelf,Is.False);
   if(order.CanCloseDay&&!order.TaughtLesson.HasValue){Click(button);yield return null;Click(next.GetComponent<Button>());for(int i=0;i<240&&order.Days==1;i++)yield return null;Assert.That(order.Days,Is.EqualTo(2));}

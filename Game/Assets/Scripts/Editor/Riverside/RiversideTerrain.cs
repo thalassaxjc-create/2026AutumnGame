@@ -9,8 +9,9 @@ namespace GuiLian.Riverside
     {
         // z, western edge, village-side waterline, stream width (local map metres).
         static readonly Vector4[] Banks={
-            new(-44,-16,-4,2), new(-40,-34,5,3.1f), new(-32,-44,16,4.1f),
-            new(-22,-48,26,5.2f), new(-12,-55,30,5.6f), new(0,-73,33,5.9f),
+            new(-60,-51,-13,4.4f), new(-56,-55,-11,4.8f), new(-50,-59,-10,4f),
+            new(-44,-62,-4,3.5f), new(-40,-65,5,3.1f), new(-32,-69,16,4.1f),
+            new(-22,-71,26,5.2f), new(-12,-72,30,5.6f), new(0,-73,33,5.9f),
             new(12,-88,34,5.8f), new(22,-93,32,6.4f), new(32,-94,28,6.6f),
             new(42,-91,23,6.1f), new(53,-85,16,5.8f), new(63,-77,7,4.6f),
             new(70,-62,-2,3.7f), new(75,-48,-12,2)
@@ -18,6 +19,7 @@ namespace GuiLian.Riverside
         static readonly Vector2 BridgeA=new(24.1f,34.0f), BridgeB=new(34.6f,40.2f);
         const float BridgeWidth=3.55f;
         const float WaterY=-1.40f;
+        const int SouthBank=-60;
         const int WaterFoam=0xb3efce;
         static float Smooth(float a,float b,float v)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,v));
         static Vector3 BambooBase(Vector2 p) =>
@@ -29,6 +31,8 @@ namespace GuiLian.Riverside
         static Vector3 At(Vector2 p,float up=0)=>At(p.x,p.y,up);
         static Vector4 Bank(float z)
         {
+            if(z<SouthBank) return new Vector4(z,Banks[0].y,
+                Banks[0].z+4.5f*Mathf.Sin((z-SouthBank)*.114f),Banks[0].w);
             for(int i=1;i<Banks.Length;i++)
                 if(z<=Banks[i].x) return Vector4.Lerp(Banks[i-1],Banks[i],Mathf.InverseLerp(Banks[i-1].x,Banks[i].x,z));
             return Banks[Banks.Length-1];
@@ -64,7 +68,7 @@ namespace GuiLian.Riverside
                 else Edge(fences,At(from),At(to));
                 Edge(fences,At(a.y,a.x),At(b.y,b.x));
             }
-            Edge(fences,At(Banks[0].y,-44),At(Banks[0].z,-44));
+            Edge(fences,At(Banks[0].y,SouthBank),At(Banks[0].z,SouthBank));
             Edge(fences,At(Banks[Banks.Length-1].y,75),At(Banks[Banks.Length-1].z,75));
             var outline=LandingLoop();
             for(int i=1;i<outline.Length;i++) Edge(fences,At(outline[i-1]),At(outline[i]));
@@ -93,7 +97,7 @@ namespace GuiLian.Riverside
                 Vector4 b=Bank(z);
                 return P(Mathf.Lerp(b.y,b.z,j/(float)divisions),0,z);
             }
-            for(int z=-44;z<75;z+=2)
+            for(int z=SouthBank;z<75;z+=2)
             {
                 int nz=Mathf.Min(75,z+2);
                 for(int j=0;j<divisions;j++)
@@ -107,8 +111,8 @@ namespace GuiLian.Riverside
                 RiverBed(m,V(divisions,z),V(divisions,nz),z+53);
                 BankFace(m,V(0,nz),V(0,z),z+3);
             }
-            BankFace(m,V(0,-44),V(divisions,-44),0);
-            RiverBed(m,V(0,-44),V(divisions,-44),42);
+            BankFace(m,V(0,SouthBank),V(divisions,SouthBank),0);
+
             BankFace(m,V(divisions,75),V(0,75),3);
             // Break up the river edge with river-worn blocks and small moss cushions.
             var rand=new System.Random(127);
@@ -186,7 +190,7 @@ namespace GuiLian.Riverside
                 return P(b.z-.19f+(b.w+.38f)*t+bend,WaterY+lift,z);
             }
             int Tint(int lane,int z) => Tone(colors[lane],.94f+.12f*Mathf.PerlinNoise(31+lane*1.96f,17+z*.43f));
-            for(int z=-44;z<75;z++)
+            for(int z=SouthBank-42;z<75;z++)
                 for(int j=0;j<lanes.Length-1;j++)
                 {
                     var a=V(z,lanes[j]);var b=V(z,lanes[j+1]);
@@ -245,7 +249,7 @@ namespace GuiLian.Riverside
                 float y=WaterY-.08f+width*(.42f+3.18f*landing);
                 return P(x,y,z);
             }
-            for(int z=-44;z<75;z++)
+            for(int z=SouthBank;z<75;z++)
             {
                 Vector3 a=Shore(z,0),b=Shore(z,1),c=Shore(z+1,1),d=Shore(z+1,0);
                 m.Top(a,b,c,d,z%5==0?0x9bab8e:0xaab48e);

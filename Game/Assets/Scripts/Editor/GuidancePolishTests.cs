@@ -8,22 +8,13 @@ using UnityEngine.SceneManagement;
 public sealed class GuidancePolishTests
 {
     [Test]
-    public void GeneratedMapGuidanceUsesExistingSystemsAndAssets()
+    public void MapKeepsTheForestAndBanksWithoutSignposts()
     {
         Scene scene=EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath,OpenSceneMode.Single);
-        Assert.That(GuidancePolishSetup.Validate(scene),Does.Contain("5 个路牌").And.Contain("30 株边界林木"));
+        Assert.That(GuidancePolishSetup.Validate(scene),Does.Contain("30 株边界林木"));
         Transform root=GameObject.Find(GuidancePolishSetup.GuidanceRootName).transform;
-        var signs=root.GetComponentsInChildren<VillageSignpostDialogue>(true);
-        Assert.That(signs.Select(sign=>sign.name).Distinct().Count(),Is.EqualTo(5));
-        foreach(var sign in signs)
-        {
-            var interaction=sign.GetComponent<NpcDialogueInteraction>();
-            Assert.That(sign.DirectionInformation,Is.Not.Empty);
-            Assert.That(interaction.DialogueEntryPointComponent,Is.SameAs(sign));
-            Assert.That(new SerializedObject(interaction).FindProperty("ordinaryInteractionMarker").boolValue,Is.True);
-            Assert.That(sign.GetComponent<NpcCharacter>(),Is.Not.Null);
-        }
-        Assert.That(signs.Single(sign=>sign.name=="村口路牌").DirectionInformation,Does.Contain("西南").And.Contain("舅舅家"));
+        Assert.That(root.Find(GuidancePolishSetup.SignpostRootName),Is.Null);
+        Assert.That(root.parent.GetComponentsInChildren<VillageSignpostDialogue>(true),Is.Empty);
         var forest=root.Find(GuidancePolishSetup.BoundaryRootName);
         Assert.That(forest.GetComponentsInChildren<MeshFilter>(true)
             .All(f=>PrefabUtility.IsPartOfPrefabInstance(f) && f.sharedMesh!=null),Is.True);
@@ -39,13 +30,13 @@ public sealed class GuidancePolishTests
         try
         {
             var npc=actor.GetComponent<NpcCharacter>();
-            npc.SendMessage("SetNameplateVisible",false);
+            npc.SetNameplateVisible(false);
             npc.Configure("货商");
             Transform plate=actor.transform.Find("Nameplate");
             Assert.That(plate.gameObject.activeSelf,Is.False);
-            npc.SendMessage("SetNameplateVisible",true);
+            npc.SetNameplateVisible(true);
             Assert.That(plate.gameObject.activeSelf,Is.True);
-            npc.SendMessage("SetNameplateVisible",false);
+            npc.SetNameplateVisible(false);
             Assert.That(plate.gameObject.activeSelf,Is.False);
             Assert.That(actor.GetComponentsInChildren<Canvas>(true).Length,Is.EqualTo(1));
         }

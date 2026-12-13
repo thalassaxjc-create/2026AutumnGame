@@ -13,7 +13,7 @@ public class NpcCharacter : MonoBehaviour
 
     public string DisplayName => displayName;
 
-    internal void SetNameplateVisible(bool visible)
+    public void SetNameplateVisible(bool visible)
     {
         nameplateVisible = visible;
         if (labelPivot != null && labelPivot.gameObject.activeSelf != visible)

@@ -68,7 +68,7 @@ namespace GuiLian.Riverside
             var candidates=forest.transform.Cast<Transform>().Where(t=>t.name.StartsWith("Bamboo_",StringComparison.Ordinal)).ToArray();
             if(candidates.Length!=90)throw new InvalidOperationException("原竹林的候选竹根数量有变。");
             targets.AddRange(candidates);
-            targets.AddRange(All<VillageSignpostDialogue>().Select(sign=>sign.transform));
+            GuidancePolishSetup.Validate(scene);
             foreach(var p in spawns.Select(s=>s.transform).Append(player.transform))
                 if(!Support(p.position,out float y)||Mathf.Abs(p.position.y-1-y)>.3f)
                     throw new InvalidOperationException("出生点脚下缺少可行走地面 "+p.name);
@@ -108,8 +108,8 @@ namespace GuiLian.Riverside
                     Vector3 p=Center(cell);
                     if(!Support(p,out float y) || Mathf.Abs(y-fromHeight)>.46f) continue;
                     explored.Add(cell);
-                    p.y=y+.38f;
-                    int hits=Physics.OverlapCapsuleNonAlloc(p,p+Vector3.up, .26f,hitBuffer,~0,QueryTriggerInteraction.Ignore);
+                    p.y=y+.55f;
+                    int hits=Physics.OverlapCapsuleNonAlloc(p,p+Vector3.up, .45f,hitBuffer,~0,QueryTriggerInteraction.Ignore);
                     bool clear=true;
                     for(int i=0;i<hits && clear;i++) if(!ignore.Contains(hitBuffer[i]) && Array.IndexOf(ground,hitBuffer[i])<0) clear=false;
                     if(clear){ reached.Add(cell); queue.Enqueue(cell); }
@@ -130,7 +130,7 @@ namespace GuiLian.Riverside
                 if(!near) missing.Add(target.name);
             }
             if(missing.Count>0)throw new InvalidOperationException("从村口无法走到 "+string.Join("、",missing));
-            foreach(var filter in root.GetComponentsInChildren<MeshFilter>().Where(f=>f.name=="Model"))
+            foreach(var filter in root.GetComponentsInChildren<MeshFilter>().Where(f=>f.name=="Model" && f.sharedMesh.name!="SouthValley"))
                 if(filter.sharedMesh==null || !PrefabUtility.IsPartOfPrefabInstance(filter) || filter.GetComponent<Renderer>().sharedMaterial==null)
                     throw new InvalidOperationException("模型引用丢失 "+filter.transform.parent.name);
             Directory.CreateDirectory("Logs/Riverside");
@@ -153,7 +153,7 @@ namespace GuiLian.Riverside
                 var results=new List<string>();
                 foreach(var f in Flights)
                     foreach(int dir in new[]{1,-1})
-                        for(int lane=-1;lane<=1;lane++)
+                        for(int lane=f.Width>=9?-2:-1;lane<=(f.Width>=9?2:1);lane++)
                         {
                             actor.SetActive(false);
                             Vector2 start=(dir>0?f.Foot:f.Head)-f.Forward*(dir*.69f)+f.Right*(lane*f.Width*.20f);
@@ -173,8 +173,8 @@ namespace GuiLian.Riverside
                                 results.Add($"{f.Name} {dir} {lane} moved {distance:F2}/{f.Run:F2}, height offset {dy:F2}");
                         }
                 File.WriteAllText("Logs/Riverside/step-walk.txt",results.Count==0
-                    ? $"{Flights.Length} flights, both directions, 3 lanes each passed." : string.Join("\n",results));
-                if(results.Count>0)Debug.LogWarning("石阶通行需核对 "+string.Join("，",results));
+                    ? $"{Flights.Length} flights, both directions, 3 lanes each plus the two outer lanes of the wide market stair passed." : string.Join("\n",results));
+                if(results.Count>0)throw new InvalidOperationException("石阶通行需核对 "+string.Join("，",results));
             }
             finally { Object.DestroyImmediate(actor); }
         }
@@ -198,7 +198,7 @@ namespace GuiLian.Riverside
                 float x=Vector3.Dot(v,right),y=Vector3.Dot(v,up);
                 minX=Mathf.Min(minX,x);maxX=Mathf.Max(maxX,x);minY=Mathf.Min(minY,y);maxY=Mathf.Max(maxY,y);minZ=Mathf.Min(minZ,Vector3.Dot(v,forward));
             }
-            foreach(var filter in root.GetComponentsInChildren<MeshFilter>().Where(f=>f.name=="Model"))
+            foreach(var filter in root.GetComponentsInChildren<MeshFilter>().Where(f=>f.name=="Model" && f.sharedMesh.name!="SouthValley"))
                 foreach(var v in filter.sharedMesh.vertices)Fit(filter.transform.TransformPoint(v));
             const int w=1800,h=1200;
             camera.aspect=w/(float)h;camera.orthographicSize=Mathf.Max((maxY-minY)*.50f,(maxX-minX)*.5f/camera.aspect)*1.05f;
@@ -234,7 +234,9 @@ namespace GuiLian.Riverside
                         image.Apply();
                         File.WriteAllBytes("Logs/Riverside/"+filename+".png",image.EncodeToPNG());
                     }
-                    Shot("望市长阶",P(14,4.6f,23),35,0,0);
+                    Shot("望市长阶",P(11.85f,3.4f,23),35,0,0);
+                    Shot("河东民居",P(37,2,3),45,24,27);
+                    Shot("村口牌楼",P(42,2.8f,43),36,18,12);
                     Shot("北街鸟瞰",P(6,4,21),39,22,23);
                     Shot("沿溪石坎",P(5,2,8),21,-44,33);
                     Shot("桥头果树",P(27,4.95f,22.25f),27,-60,4.65f);

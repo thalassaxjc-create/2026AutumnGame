@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -19,7 +19,9 @@ public sealed class Hud2Tests
         var root=new GameObject("HUD regression",typeof(RectTransform));WorkshopStoryUIProxy(root);
         var overlay=root.AddComponent<WorkshopDayOverlay>();overlay.Build(order);
         var hud=root.AddComponent<WorkshopHudV2>();hud.Build(overlay);yield return null;
-        Assert.That(root.GetComponentsInChildren<Button>(true).Count(x=>x.name.EndsWith("图标按钮")),Is.EqualTo(8));
+        var icons = root.GetComponentsInChildren<Button>(true).Where(x=>x.name.EndsWith("图标按钮")).Select(x=>x.name);
+        Assert.That(icons, Is.EquivalentTo(new[]{"设置","时间控制","背包","手册","小皮","七坨","保存","读取","主菜单"}
+            .Select(title=>title+"图标按钮")));
         foreach(var image in root.GetComponentsInChildren<RawImage>(true).Where(x=>x.name.EndsWith("图标")))Assert.That(image.texture,Is.Not.Null,image.name);
         var player=Object.FindFirstObjectByType<PlayerController>();bool wasEnabled=player.enabled;
         Directory.CreateDirectory("Logs/BambooHarvest/Hud2");Render("hud",root.GetComponent<Canvas>());yield return null;yield return null;

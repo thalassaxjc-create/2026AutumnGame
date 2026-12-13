@@ -255,6 +255,8 @@ public sealed class GameStateSnapshotTests
         // Acquire a real round through the existing side-quest interface.
         Day(2); Order.AdvanceTime(6 * 60);
         Assert.That(Order.TryBuyOfficialTip(), Is.True);
+        Assert.That(Order.OpenOfficialInspection(), Is.Null, "开工前不能提前验纸");
+        Order.AdvanceTime((WorkshopOrder.OfficialOpeningHour - Order.Hour) * 60 - Order.Minute);
         var round = Order.OpenOfficialInspection(); Assert.That(round, Is.Not.Null);
         Order.TryClassifyOfficialPaper(round.Current.Defect);
         var data = round.CaptureSnapshot();
