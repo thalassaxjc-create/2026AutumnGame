@@ -49,7 +49,6 @@ namespace GuiLian.Riverside
             foreach(var lane in laneGraph) Link(lane);
             Link(BridgeA,BridgeB);
             Link(new(10,0),Steps("中街下阶").Foot);
-            Link(new(8.45f,33.54f),new(10.45f,33.52f));
             Link(new(-10.4f,-37.49f),new(-9.48f,-36.87f));
             Link(SouthBend,SouthBend+Vector2.right*1.3f);
             Link(new(-30.54f,BackZ),gate.Foot,gate.Head,inside);

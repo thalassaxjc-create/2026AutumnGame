@@ -31,11 +31,18 @@ namespace GuiLian.Riverside
             Road("望市阶坪",marketStair.Width,lower,marketStair.Foot,marketStair.Head,upper);
             Road("石板主街",4.0f,new(-11.65f,-38.34f),new(-9.48f,-36.87f),new(-5.97f,-31.6f),south.Foot,south.Head,new(0,-23),new(4,-16),new(8,-8),
                 middle.Foot,middle.Head,junction,lower);
-            Road("市桥街",3.85f,upper,new(16.36f,29.45f),bridge.Head,bridge.Foot,BridgeA);
+            // A single centred approach meets the shopfront. The bridge turns off
+            // the wide landing itself, without a second diagonal across the square.
+            const float approachWidth = 5.2f;
+            var marketCorner = new Vector2(upper.x,33.54f);
+            Road("北街市集",4.45f,new(-13.2f,34.8f),new(-7,34.17f),new(.6f,34.35f),
+                new(6.55f,marketCorner.y),marketCorner,marketCorner + marketStair.Right * (approachWidth * .5f));
+            Road("药铺街",approachWidth,upper,marketCorner);
+            var bridgeTurn = upper + marketStair.Right * (approachWidth * .5f) - marketStair.Forward * .6f;
+            Road("市桥街",3.85f,bridgeTurn,bridge.Head,bridge.Foot,BridgeA);
+            laneGraph.Add(new[]{upper,bridgeTurn});
             Road("南门石埠",1.93f,new(-10.40f,-37.49f),new(-14.74f,-38.88f),new(-18.9f,-40.49f),
                 new(-22.15f,-40.85f),new(-25.83f,-40.79f));
-            Road("北街市集",4.45f,new(-13.2f,34.8f),new(-7,34.17f),new(.6f,34.35f),
-                new(10.45f,33.52f),new(14.46f,31.45f),new(16.36f,29.45f));
             var front=Steps("正院门阶");
             var yardJunction=new Vector2(FrontX,-23.80f);
             Road("南街",3.36f,SouthBend,new(FrontX,-30.46f),new(-10,-30.61f),new(-5.97f,-31.6f));
@@ -51,9 +58,6 @@ namespace GuiLian.Riverside
             Road("茶棚横街",2.65f,new(.65f,34.32f),new(.29f,31.15f),new(-1.54f,29.55f),
                 tea.Head,tea.Foot,grove.Head,grove.Foot,
                 new(-20.65f,27.14f),new(-23.4f,25.4f));
-            var upperWest = upper - marketStair.Right * 3.55f;
-            Road("药铺街",2.85f,upperWest,new(8.45f,33.54f));
-            laneGraph.Add(new[]{upperWest, upper});
             Road("府前巷",2.7f,junction,new(17.3f,junction.y),new(20.28f,15.08f),new(25.4f,13.59f));
             Road("桥东驿道",3.2f,BridgeB,new(40,41.6f),new(44.2f,43.9f),new(47.0f,44.8f));
             GardenPaths(parent);
