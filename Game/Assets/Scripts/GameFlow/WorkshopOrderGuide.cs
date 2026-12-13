@@ -113,6 +113,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     void Configure(Scene scene)
     {
         sceneCamera = Camera.main;
+        gameObject.AddComponent<VillageAtmosphere>();
         ConfigureCanvas();
         WorkshopStoryUI.EnsureEventSystem(transform);
         BuildHud();

@@ -12,4 +12,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f655c5de3df900842a87ddf1debc6652, type: 3}
   m_Name: RenderStyleSelection
   m_EditorClassIdentifier: Assembly-CSharp::RenderStyleSelection
-  active: 1
+  active: 0

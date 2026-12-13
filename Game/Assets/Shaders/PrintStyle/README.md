@@ -54,6 +54,25 @@ PC/Mobile Renderer 使用 URP 自带 Full Screen Pass（PrintAdaptiveOutline）�
 
 本次转换 VillagePaint、WorkshopPlaque 和四个自然竹林材质；保留透明 ForestSoil 的叠加行为。已通过现有编辑器菜单应用，并检查 Scene 视图显示和导入日志；未运行完整项目测试。全局设置文件与转换前逐字节一致，原有 69 个版画材质也未改动。转换前文件备份位于 `Logs/BambooHarvest/GlobalPrintStyle/20261206-164426/`，新增原材质同时纳入现有恢复菜单的备份资产。
 
+## 屋檐遮蔽与干净阴影（2026-12-08）
+
+- 背光墙面的屋檐暗带主要依靠环境遮蔽；仅加深主光投影不能替代这部分。PC SSAO 使用 Interleaved Gradient、全分辨率、High（12 次采样）、High 双边滤波，Radius 0.8、Intensity 2.5。此前将 Radius 缩到 0.28 会漏掉 rural house 较深的屋檐，请不要用缩小覆盖范围来代替去噪。
+- Shader 保留线性 AO 响应，不再用幂函数放大采样误差；全局 Grain Amount 为 0。主光独立使用 4096 阴影贴图和 Medium 软阴影，避免恢复大片柔化。
+- 调整时同时检查 rural house 屋檐／小雨棚的暗带，以及普通店铺平墙的噪点；SSAO 依赖屏幕内几何，不能替代离屏遮挡的烘焙 AO。调整 PC Renderer 的 AO 会影响使用它的其他材质，不是仅作用于该房子。
+- 本轮复用编辑器检查实际 GPU 渲染，无 Shader 编译错误；未运行完整 EditMode 测试。截图存放在 `Logs/BambooHarvest/PrintStyle/Eaves/`。
+
+## 环境补光与反射（2026-12-08）
+
+版画全局参数新增 Environment Fill（默认 0.3）、Environment Reflection（默认 0.5）、两项颜色及 Reflection Softness（默认 0.55）。补光读取已有 SH／光照探针／lightmap 的 RGB；反射使用 URP 的天空盒或反射探针，并保留材质金属度、平滑度与禁用反射开关。柔和度是最小粗糙度，调到 0 完全遵循材质。两项强度都为 0 可恢复新增前的计算。
+
+间接光受完整 AO 遮蔽，不额外生成纹理、材质或实时反射相机，也不实现实时全局光照／屏幕空间反射。当前检查场景无局部 Reflection Probe，反射来自天空环境；周边建筑的反射需要场景提供相应探针。菜单“8 检查环境补光与反射”可独立导出补光、反射及组合效果，并恢复原参数；记录在 `Logs/BambooHarvest/PrintStyle/Environment/`。本轮两条路径实际 GPU 渲染均有可见差异，无 Shader 编译错误，未运行完整 EditMode 测试。
+
+## 近地范围与地面反色（2026-12-08）
+
+`Limit Height` 默认开启，新增环境补光在参考地面 Y 上方 2 米内平滑消退，环境反射在 1.2 米内消退。`Ground Tint` 和强度只为这两项间接光染色，侧面／底部明显，朝上表面不染色；不修改太阳投影、贴图或现有四项层次颜色。关闭 `Limit Height` 恢复此前的全局环境效果，并关闭近地染色。
+
+这是基于世界高度和指定颜色的美术模拟，不会自动识别草地／采样地形。当前默认参考地面为世界 Y=0；高台或坡地需要调整参考高度，单个全局平面无法同时精确适配不同高度的地表。没有额外捕捉相机、纹理或逐帧资源分配。菜单“8 检查环境补光与反射”同时导出不限制范围、关闭地面染色的对照图，并核对参数完整恢复。
+
 ## 来源
 
 PrintStyleLit.shader 的属性和 pass/keyword 框架，以及 PrintForwardPass.hlsl 中对 URP 标准片元流程的适配，基于项目安装的 URP 17.3 源码。com.unity.render-pipelines.universal copyright © 2020 Unity Technologies ApS，适用 Unity Companion License：https://unity.com/legal/licenses/unity-companion-license 。原包代码留在 Packages/Library 中，不修改包缓存。

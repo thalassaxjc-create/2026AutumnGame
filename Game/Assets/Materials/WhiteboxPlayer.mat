@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: WhiteboxPlayer
-  m_Shader: {fileID: 4800000, guid: 32ea7d711f0ef5448a2a4dbf18fd2d72, type: 3}
+  m_Shader: {fileID: 4800000, guid: d3ae3d60bdfc89a41b5397c48bfdb0a9, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -98,7 +98,6 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
-    - _BaseMapStrength: 1
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _BumpScale: 1
@@ -117,7 +116,6 @@ Material:
     - _Metallic: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.005
-    - _PrintVertexColor: 0
     - _QueueOffset: 0
     - _ReceiveShadows: 1
     - _Smoothness: 0.08

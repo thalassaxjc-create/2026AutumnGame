@@ -227,16 +227,56 @@ public sealed class PrintStyleTests
         {
             Assert.That(entry.target, Is.Not.Null);
             Assert.That(entry.original, Is.Not.Null);
-            Assert.That(entry.original.shader.name, Is.EqualTo("Universal Render Pipeline/Lit"));
+            CollectionAssert.Contains(new[] { "Universal Render Pipeline/Lit",
+                "Universal Render Pipeline/Unlit", "GuiLian/Riverside Matte", "GuiLian/Riverside Stone",
+                PrintStyleSettings.ShaderName }, entry.original.shader.name, entry.target.name);
             Assert.That(AssetDatabase.IsSubAsset(entry.original), Is.True);
+            Assert.That(entry.original, Is.Not.SameAs(entry.target));
         }
         foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets" }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
             if (!path.EndsWith(".mat")) continue;
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material.shader.name == PrintStyleSettings.ShaderName)
+            if (material.shader.name == PrintStyleSettings.ShaderName ||
+                material.shader.name == SoftIllustrationSettings.ShaderName)
                 Assert.That(backups.entries.Any(entry => entry.target == material), Is.True, path);
+        }
+    }
+
+    [Test]
+    public void BothStylesPreserveCourtyardAtlasAndForestTransparency()
+    {
+        var backups = AssetDatabase.LoadAssetAtPath<PrintStyleMaterialBackup>(PrintStyleSetup.BackupPath);
+        var styles = AssetDatabase.LoadAssetAtPath<RenderStyleLibrary>("Assets/Editor/Rendering/RenderStyleLibrary.asset");
+        foreach (var path in new[] { "Assets/Art/Riverside/CourtyardStone.mat", "Assets/Art/NatureBamboo/ForestSoil.mat" })
+        {
+            var target = AssetDatabase.LoadAssetAtPath<Material>(path);
+            Assert.That(target, Is.Not.Null, path);
+            var original = backups.entries.Single(e => e.target == target).original;
+            var entry = styles.entries.Single(e => e.target == target);
+            Assert.That(entry.print.shader.name, Is.EqualTo(PrintStyleSettings.ShaderName));
+            Assert.That(entry.soft.shader.name, Is.EqualTo(SoftIllustrationSettings.ShaderName));
+            foreach (var mat in new[] { entry.print, entry.soft })
+            {
+                if (path.EndsWith("CourtyardStone.mat"))
+                {
+                    Assert.That(original.shader.name, Is.EqualTo("GuiLian/Riverside Stone"));
+                    Assert.That(mat.IsKeywordEnabled("_PRINT_VERTEX_COLOR"), Is.True);
+                    Assert.That(mat.GetTexture("_LightMap"), Is.Not.Null);
+                    Assert.That(mat.GetTexture("_LightMap"), Is.SameAs(original.GetTexture("_LightMap")));
+                    Assert.That(mat.GetVector("_Plot"), Is.EqualTo(original.GetVector("_Plot")));
+                }
+                else
+                {
+                    Assert.That(original.shader.name, Is.EqualTo("Universal Render Pipeline/Lit"));
+                    Assert.That(mat.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"), Is.True);
+                    Assert.That(mat.GetFloat("_ZWrite"), Is.Zero);
+                    Assert.That(mat.renderQueue, Is.EqualTo(original.renderQueue));
+                    Assert.That(mat.GetTexture("_BaseMap"), Is.SameAs(original.GetTexture("_BaseMap")));
+                    Assert.That(mat.GetTexture("_BumpMap"), Is.SameAs(original.GetTexture("_BumpMap")));
+                }
+            }
         }
     }
 }

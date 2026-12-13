@@ -22,6 +22,60 @@ public sealed class PrintStyleSettings : ScriptableObject
     public Color shadowTint = new Color(0.34f, 0.39f, 0.83f);
     public Color accentTint = new Color(0.87f, 0.40f, 0.69f);
 
+    [Header("光影层次（全部为 0 恢复原双色光照）")]
+    [Tooltip("在版画色块中保留面朝光源的连续变化，建议 0.35～0.6。")]
+    [Range(0, 1)] public float formShading = 0.45f;
+    [InspectorName("明暗层次颜色 / Form Color"), ColorUsage(false)]
+    [Tooltip("为明暗层次的暗侧叠色。白色保持原效果；对应强度为 0 时不生效。")]
+    public Color formShadingColor = Color.white;
+    [Tooltip("真实投影比普通背光面更深；不会在未遮挡处生成阴影。")]
+    [Range(0, 0.8f)] public float castShadowDepth = 0.35f;
+    [InspectorName("投影颜色 / Cast Shadow Color"), ColorUsage(false)]
+    [Tooltip("只在主光实际投影处叠色。白色保持原效果。")]
+    public Color castShadowColor = Color.white;
+    [Tooltip("区分朝天面和屋檐底面的环境补光；保留已有 AO。")]
+    [Range(0, 1)] public float hemisphereDetail = 0.4f;
+    [InspectorName("环境补光颜色 / Hemisphere Color"), ColorUsage(false)]
+    [Tooltip("调整侧面与底面环境补光的色调。白色保持原效果。")]
+    public Color hemisphereColor = Color.white;
+    [Tooltip("屋檐和窗框挡住环境光产生的局部暗部，不依赖墙面是否朝向太阳。需要渲染器启用 SSAO。")]
+    [Range(0, 1)] public float contactShadowStrength = 0.9f;
+    [InspectorName("接触阴影颜色 / Contact Color"), ColorUsage(false)]
+    [Tooltip("只在环境遮蔽或 AO 贴图遮挡的区域叠色。白色保持原效果。")]
+    public Color contactShadowColor = Color.white;
+
+    [Header("环境补光与反射（强度均为 0 时关闭）")]
+    [InspectorName("环境补光强度 / Environment Fill"), Range(0, 2)]
+    [Tooltip("接入天空环境光、光照探针或烘焙间接光的颜色；暗部较明显，AO 遮蔽仍然保留。")]
+    public float environmentDiffuseStrength = 0.3f;
+    [InspectorName("环境补光颜色 / Fill Tint"), ColorUsage(false)]
+    public Color environmentDiffuseTint = Color.white;
+    [InspectorName("环境反射强度 / Environment Reflection"), Range(0, 2)]
+    [Tooltip("使用现有反射探针或天空盒；反射程度同时受材质的金属度和平滑度影响。不会自动捕捉周围物体。")]
+    public float environmentReflectionStrength = 0.5f;
+    [InspectorName("环境反射颜色 / Reflection Tint"), ColorUsage(false)]
+    public Color environmentReflectionTint = Color.white;
+    [InspectorName("反射柔和度下限 / Reflection Softness"), Range(0, 1)]
+    [Tooltip("限制反射的最小粗糙度。越高越柔和；0 完全遵循材质的平滑度。")]
+    public float environmentRoughnessFloor = 0.55f;
+
+    [Header("近地环境光范围与草地反色")]
+    [InspectorName("限制到近地范围 / Limit Height")]
+    [Tooltip("开启后，新增环境补光和反射随离地高度消退；关闭恢复原全局环境效果，同时关闭近地染色。")]
+    public bool limitEnvironmentHeight = true;
+    [InspectorName("参考地面高度 Y / Ground Height")]
+    [Tooltip("世界坐标中的地面 Y。手动指定，不自动采样地形；坡地或高台需按实际地面调整。")]
+    public float environmentGroundHeight = 0f;
+    [InspectorName("补光影响高度 / Fill Height"), Range(0.1f, 10)]
+    public float environmentFillHeight = 2f;
+    [InspectorName("反射影响高度 / Reflection Height"), Range(0.1f, 10)]
+    public float environmentReflectionHeight = 1.2f;
+    [InspectorName("地面反光颜色 / Ground Tint"), ColorUsage(false)]
+    [Tooltip("美术指定的地面反色，例如草地绿色、泥地暖棕；不是实时读取附近地表贴图。朝上的表面不染色。")]
+    public Color environmentGroundTint = new Color(0.62f, 0.8f, 0.4f);
+    [InspectorName("近地染色强度 / Ground Tint Strength"), Range(0, 1)]
+    public float environmentGroundTintStrength = 0.65f;
+
     [Header("暗部套色与表面颗粒")]
     [Range(0, 1)] public float shadowColorMix = 0.45f;
     [Range(0, 1)] public float accentAmount = 0.3f;
@@ -55,6 +109,16 @@ public sealed class PrintStyleSettings : ScriptableObject
     static readonly int Shadow = Shader.PropertyToID("_PrintShadowTint");
     static readonly int Accent = Shader.PropertyToID("_PrintAccentTint");
     static readonly int Detail = Shader.PropertyToID("_PrintNormalDetail");
+    static readonly int Depth = Shader.PropertyToID("_PrintDepth");
+    static readonly int FormColor = Shader.PropertyToID("_PrintFormColor");
+    static readonly int CastColor = Shader.PropertyToID("_PrintCastColor");
+    static readonly int HemisphereColor = Shader.PropertyToID("_PrintHemisphereColor");
+    static readonly int ContactColor = Shader.PropertyToID("_PrintContactColor");
+    static readonly int Environment = Shader.PropertyToID("_PrintEnvironment");
+    static readonly int EnvironmentDiffuseTint = Shader.PropertyToID("_PrintEnvironmentDiffuseTint");
+    static readonly int EnvironmentReflectionTint = Shader.PropertyToID("_PrintEnvironmentReflectionTint");
+    static readonly int EnvironmentHeight = Shader.PropertyToID("_PrintEnvironmentHeight");
+    static readonly int GroundTint = Shader.PropertyToID("_PrintGroundTint");
     static readonly int ShadowEdge = Shader.PropertyToID("_PrintShadowEdge");
     static readonly int ShadowEdgeTint = Shader.PropertyToID("_PrintShadowEdgeTint");
     static readonly int Outline = Shader.PropertyToID("_PrintOutline");
@@ -73,6 +137,20 @@ public sealed class PrintStyleSettings : ScriptableObject
         Shader.SetGlobalVector(Shadow, shadowTint.linear);
         Shader.SetGlobalVector(Accent, accentTint.linear);
         Shader.SetGlobalFloat(Detail, Mathf.Clamp01(normalDetail));
+        Shader.SetGlobalVector(Depth, new Vector4(Mathf.Clamp01(formShading),
+            Mathf.Clamp(castShadowDepth, 0, 0.8f), Mathf.Clamp01(hemisphereDetail), Mathf.Clamp01(contactShadowStrength)));
+        Shader.SetGlobalVector(FormColor, formShadingColor.linear);
+        Shader.SetGlobalVector(CastColor, castShadowColor.linear);
+        Shader.SetGlobalVector(HemisphereColor, hemisphereColor.linear);
+        Shader.SetGlobalVector(ContactColor, contactShadowColor.linear);
+        Shader.SetGlobalVector(Environment, new Vector4(Mathf.Clamp(environmentDiffuseStrength, 0, 2),
+            Mathf.Clamp(environmentReflectionStrength, 0, 2), Mathf.Clamp01(environmentRoughnessFloor), 0));
+        Shader.SetGlobalVector(EnvironmentDiffuseTint, environmentDiffuseTint.linear);
+        Shader.SetGlobalVector(EnvironmentReflectionTint, environmentReflectionTint.linear);
+        Shader.SetGlobalVector(EnvironmentHeight, new Vector4(environmentGroundHeight,
+            Mathf.Max(0.1f, environmentFillHeight), Mathf.Max(0.1f, environmentReflectionHeight), limitEnvironmentHeight ? 1 : 0));
+        Color groundTint = environmentGroundTint.linear;
+        Shader.SetGlobalVector(GroundTint, new Vector4(groundTint.r, groundTint.g, groundTint.b, Mathf.Clamp01(environmentGroundTintStrength)));
         Shader.SetGlobalVector(ShadowEdge, new Vector4(Mathf.Clamp01(shadowEdgeStrength),
             Mathf.Clamp(shadowEdgeWidth, 0, 8), Mathf.Clamp01(shadowEdgeSoftness), 0));
         Shader.SetGlobalVector(ShadowEdgeTint, shadowEdgeColor.linear);
@@ -84,6 +162,16 @@ public sealed class PrintStyleSettings : ScriptableObject
     public static void ClearGlobals()
     {
         Shader.SetGlobalVector(Controls, Vector4.zero);
+        Shader.SetGlobalVector(Depth, Vector4.zero);
+        Shader.SetGlobalVector(FormColor, Color.white);
+        Shader.SetGlobalVector(CastColor, Color.white);
+        Shader.SetGlobalVector(HemisphereColor, Color.white);
+        Shader.SetGlobalVector(ContactColor, Color.white);
+        Shader.SetGlobalVector(Environment, Vector4.zero);
+        Shader.SetGlobalVector(EnvironmentDiffuseTint, Color.white);
+        Shader.SetGlobalVector(EnvironmentReflectionTint, Color.white);
+        Shader.SetGlobalVector(EnvironmentHeight, new Vector4(0, 1, 1, 0));
+        Shader.SetGlobalVector(GroundTint, new Vector4(1, 1, 1, 0));
         Shader.SetGlobalVector(ShadowEdge, Vector4.zero);
         Shader.SetGlobalVector(Outline, Vector4.zero);
     }

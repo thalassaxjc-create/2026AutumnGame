@@ -11,6 +11,8 @@ Shader "Game/Soft Illustration Lit"
         _BaseMapStrength("Texture Strength", Range(0, 1)) = 1
         [Toggle(_PRINT_VERTEX_COLOR)] _PrintVertexColor("Use Mesh Vertex Colors (sRGB)", Float) = 0
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
+        [HideInInspector] _LightMap("Courtyard shelter", 2D) = "white" {}
+        [HideInInspector] _Plot("Courtyard world XZ origin and inverse size", Vector) = (0,0,0,0)
 
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
 

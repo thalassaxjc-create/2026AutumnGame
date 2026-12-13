@@ -79,6 +79,11 @@ public static class BambooWorkbenchSetup
                 case "configure-black-market": VillageMarketSetup.ConfigureBlackMarket(); break;
                 case "configure-official": VillageMarketSetup.ConfigureOfficial(); break;
                 case "test": RunAllTests(); break;
+                case "test-daylight": RunTests(new Filter
+                {
+                    testMode = TestMode.EditMode,
+                    groupNames = new[] { "^VillageAtmosphereTests[.]", "^PrintStyleTests[.]" }
+                }, "Running daylight and print style EditMode tests..."); break;
                 case "cancel-tests": TestRunnerApi.CancelTestRun(SessionState.GetString("BambooWorkbench.TestRunId", "")); break;
                 case "test-story": RunTests(new Filter
                 {
@@ -103,9 +108,15 @@ public static class BambooWorkbenchSetup
                 case "stop": EditorApplication.isPlaying = false; break;
                 case "status": WriteStatus(); break;
                 case "refresh": AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate); break;
+                case "render-apply": PrintStyleSetup.Enable(); break;
+                case "render-audit": PrintStyleValidation.AuditModels(); break;
                 case "render-soft": RenderStyleSwitcher.UseSoft(); break;
                 case "render-print": RenderStyleSwitcher.UsePrint(); break;
                 case "render-compare": RenderStyleComparison.Capture(); break;
+                case "render-depth": PrintStyleValidation.CaptureDepth(); break;
+                case "render-depth-colors": PrintStyleValidation.CaptureDepthColors(); break;
+                case "render-environment": PrintStyleValidation.CaptureEnvironment(); break;
+                case "render-daylight": VillageAtmospherePreview.Capture(); break;
                 case "capture": ScreenCapture.CaptureScreenshot(DirectoryPath + "/workbench-" + BambooCraftSession.Current.Stage + ".png"); break;
                 case "press-e": PressPreviewKey(Key.E); break;
                 case "press-space": PressPreviewKey(Key.Space); break;

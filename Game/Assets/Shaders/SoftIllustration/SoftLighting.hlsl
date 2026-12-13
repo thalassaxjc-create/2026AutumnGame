@@ -1,5 +1,6 @@
 #ifndef GAME_SOFT_LIGHTING_INCLUDED
 #define GAME_SOFT_LIGHTING_INCLUDED
+#include "../VillageAtmosphere.hlsl"
 
 float4 _SoftPalette; // saturation, paper lift, texture detail, blue-to-teal shift
 float4 _SoftLighting; // threshold, transition, shadow value, ambient floor
@@ -53,6 +54,7 @@ half4 SoftFragment(InputData inputData, SurfaceData surface)
     color *= max(_SoftLighting.w, saturate(ambient + energy));
     color *= lerp(0.78h, 1.0h, ao.indirectAmbientOcclusion);
     color = lerp(color, color * sun.color / max(energy, 0.001h), visibility * energy * 0.15h);
+    color *= VillagePigment();
     half3 albedo = SRGBToLinear(baseColor);
 #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();

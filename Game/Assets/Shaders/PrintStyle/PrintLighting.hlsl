@@ -1,5 +1,6 @@
 #ifndef GAME_PRINT_LIGHTING_INCLUDED
 #define GAME_PRINT_LIGHTING_INCLUDED
+#include "../VillageAtmosphere.hlsl"
 
 // Global palette, deliberately outside UnityPerMaterial. All passes retain URP Lit's buffer layout.
 float4 _PrintControls; // strength, saturation, color steps, quantization
@@ -7,6 +8,12 @@ float4 _PrintLighting; // threshold, transition width, ambient floor, additional
 float4 _PrintSurface;  // shadow tint mix, magenta accents, grain amount, grain scale
 float4 _PrintLightTint, _PrintShadowTint, _PrintAccentTint;
 float _PrintNormalDetail;
+float4 _PrintDepth; // continuous form shading, cast-shadow depth, hemisphere detail, contact occlusion
+float4 _PrintFormColor, _PrintCastColor, _PrintHemisphereColor, _PrintContactColor;
+float4 _PrintEnvironment; // diffuse strength, reflection strength, minimum perceptual roughness, reserved
+float4 _PrintEnvironmentDiffuseTint, _PrintEnvironmentReflectionTint;
+float4 _PrintEnvironmentHeight; // ground world Y, fill height, reflection height, enabled
+float4 _PrintGroundTint; // linear RGB, tint strength
 float4 _PrintShadowEdge; // intensity, approximate screen-pixel width, softness, reserved
 float4 _PrintShadowEdgeTint;
 
@@ -89,10 +96,15 @@ half4 PrintFragment(InputData inputData, SurfaceData surface)
     Light mainLight = GetMainLight(inputData, shadowMask, ao);
     half ndl = saturate(dot(inputData.normalWS, mainLight.direction));
     half band = smoothstep(_PrintLighting.x - _PrintLighting.y, _PrintLighting.x + _PrintLighting.y, ndl);
-    // Realtime cast shadows AND surface orientation contribute to the same colored shadow region.
-    half visibility = band * mainLight.shadowAttenuation * saturate(mainLight.distanceAttenuation);
+    // Keep the print band, but retain orientation within each band instead of flattening whole walls.
+    half signedNdl = dot(inputData.normalWS, mainLight.direction);
+    half facing = lerp(band, smoothstep(-0.25h, 1.0h, signedNdl), saturate(_PrintDepth.x));
+    half lightReach = saturate(mainLight.distanceAttenuation);
+    half castCoverage = (1 - mainLight.shadowAttenuation) * lightReach
+        * smoothstep(0.0h, 0.35h, ndl);
+    half visibility = facing * mainLight.shadowAttenuation * lightReach;
 #ifdef _LIGHT_LAYERS
-    if (!IsMatchingLightLayer(mainLight.layerMask, GetMeshRenderingLayer())) visibility = 0;
+    if (!IsMatchingLightLayer(mainLight.layerMask, GetMeshRenderingLayer())) { visibility = 0; castCoverage = 0; }
 #endif
     float3 p = inputData.positionWS;
     // Broad pigment patches remain attached to the surface; not a screen-space noise filter.
@@ -101,18 +113,32 @@ half4 PrintFragment(InputData inputData, SurfaceData surface)
     half3 ink = lerp(_PrintShadowTint.rgb, _PrintAccentTint.rgb, accent);
     half luminance = dot(albedo, half3(0.2126, 0.7152, 0.0722));
     half3 dark = lerp(albedo * ink, ink * max(luminance, 0.04h), _PrintSurface.x);
+    // Up-facing surfaces receive more sky fill; undersides retain depth. This is not fabricated AO.
+    half skyFacing = inputData.normalWS.y * 0.5h + 0.5h;
+    dark *= lerp(1.0h, lerp(0.65h, 1.1h, skyFacing), saturate(_PrintDepth.z));
     half3 bright = albedo * _PrintLightTint.rgb;
 
     // Respect light intensity and time-of-day. Ambient floor is an artistic minimum, not fullbright.
     half mainEnergy = saturate(max(mainLight.color.r, max(mainLight.color.g, mainLight.color.b)));
     visibility *= mainEnergy;
     half ambient = saturate(dot(inputData.bakedGI, half3(0.2126, 0.7152, 0.0722)));
+    // Backlit eaves still occlude the sky. Do not gate this by N.L or the sun's shadow map.
+    // Preserve the old AO response at zero; stronger response acts chiefly on the indirect/shaded region.
+    half occlusion = saturate(ao.indirectAmbientOcclusion);
+    // Keep the filtered AO response linear: contrast power amplified small sampling errors on flat walls.
+    half contact = lerp(lerp(0.6h, 1.0h, occlusion), max(0.16h, occlusion),
+        saturate(_PrintDepth.w) * lerp(1.0h, 0.5h, visibility));
     half3 color = lerp(dark, bright, visibility);
+    // A real eave shadow is deeper than an unoccluded back-facing surface, including inside the dark band.
+    color *= 1 - castCoverage * saturate(_PrintDepth.y) * mainEnergy;
     color *= max(_PrintLighting.z, saturate(ambient + mainEnergy));
-    color *= lerp(0.6h, 1.0h, ao.indirectAmbientOcclusion);
+    color *= contact;
     // Preserve main light hue without allowing a warm light to erase the shadow palette.
     color = lerp(color, color * mainLight.color / max(mainEnergy, 0.001h), visibility * 0.35h);
 
+    // Only the sun and sky follow the time palette. Preserve warm light from lanterns.
+    half3 pigmentTint = VillagePigment();
+    color *= pigmentTint;
 #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();
 #if USE_CLUSTER_LIGHT_LOOP
@@ -144,8 +170,52 @@ half4 PrintFragment(InputData inputData, SurfaceData surface)
         half3 edgeInk = lerp(ink, _PrintShadowEdgeTint.rgb, 0.7h);
         half3 pigment = edgeInk * max(luminance, 0.04h)
             * max(_PrintLighting.z, saturate(ambient + mainEnergy))
-            * lerp(0.6h, 1.0h, ao.indirectAmbientOcclusion);
-        color = lerp(color, pigment, saturate(border * _PrintShadowEdge.x));
+            * contact;
+        color = lerp(color, pigment * pigmentTint, saturate(border * _PrintShadowEdge.x));
+    }
+
+    // Independent tint controls, masked by the corresponding lighting effect. White is exactly neutral.
+    // Apply after edge pigment so contact shadows keep their chosen hue at the colored shadow boundary.
+    color *= lerp(half3(1, 1, 1), _PrintFormColor.rgb, saturate(_PrintDepth.x) * (1 - facing));
+    color *= lerp(half3(1, 1, 1), _PrintCastColor.rgb, castCoverage * saturate(_PrintDepth.y) * mainEnergy);
+    color *= lerp(half3(1, 1, 1), _PrintHemisphereColor.rgb,
+        saturate(_PrintDepth.z) * (1 - skyFacing) * (1 - visibility));
+    color *= lerp(half3(1, 1, 1), _PrintContactColor.rgb, saturate(_PrintDepth.w) * (1 - occlusion));
+
+    // Reuse URP's existing SH/lightmaps and reflection probes; no capture cameras or custom cubemaps.
+    if (_PrintEnvironment.x > 0.0001 || _PrintEnvironment.y > 0.0001)
+    {
+        SurfaceData environmentSurface = surface;
+        environmentSurface.albedo = albedo;
+        environmentSurface.smoothness = min(surface.smoothness, 1 - saturate(_PrintEnvironment.z));
+        BRDFData environmentBRDF;
+        InitializeBRDFData(environmentSurface, environmentBRDF);
+        float heightAboveGround = max(0.0, inputData.positionWS.y - _PrintEnvironmentHeight.x);
+        half fillFalloff = 1 - smoothstep(0.0, max(0.1, _PrintEnvironmentHeight.y), heightAboveGround);
+        half reflectionFalloff = 1 - smoothstep(0.0, max(0.1, _PrintEnvironmentHeight.z), heightAboveGround);
+        half limited = saturate(_PrintEnvironmentHeight.w);
+        half fillMask = lerp(1.0h, fillFalloff, limited);
+        half reflectionMask = lerp(1.0h, reflectionFalloff, limited);
+        // Art-directed ground bounce, not realtime sampling of nearby grass. Avoid green roof tops.
+        half groundFacing = 1 - saturate(inputData.normalWS.y);
+        half tintWeight = limited * groundFacing * saturate(_PrintGroundTint.a);
+        half3 groundFill = lerp(half3(1, 1, 1), _PrintGroundTint.rgb, tintWeight * fillFalloff);
+        half3 groundReflection = lerp(half3(1, 1, 1), _PrintGroundTint.rgb, tintWeight * reflectionFalloff);
+        half3 indirectDiffuse = max(inputData.bakedGI, 0) * _PrintEnvironment.x
+            * _PrintEnvironmentDiffuseTint.rgb * lerp(1.0h, 0.4h, visibility) * fillMask * groundFill;
+        half3 indirectSpecular = 0;
+#if !defined(_ENVIRONMENTREFLECTIONS_OFF)
+        if (_PrintEnvironment.y > 0.0001)
+        {
+            half3 reflected = reflect(-inputData.viewDirectionWS, inputData.normalWS);
+            indirectSpecular = GlossyEnvironmentReflection(reflected, inputData.positionWS,
+                environmentBRDF.perceptualRoughness, 1.0h, inputData.normalizedScreenSpaceUV)
+                * _PrintEnvironment.y * _PrintEnvironmentReflectionTint.rgb * reflectionMask * groundReflection;
+        }
+#endif
+        half fresnel = Pow4(1 - saturate(dot(inputData.normalWS, inputData.viewDirectionWS)));
+        // Full AO on indirect lighting prevents environment fill from erasing eave/contact shadows.
+        color += EnvironmentBRDF(environmentBRDF, indirectDiffuse, indirectSpecular, fresnel) * occlusion * pigmentTint;
     }
 
     float3 grainPosition = p * _PrintSurface.w;

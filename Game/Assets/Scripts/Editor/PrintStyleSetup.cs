@@ -8,6 +8,8 @@ public static class PrintStyleSetup
 {
     public const string SettingsPath = "Assets/Resources/Rendering/PrintStyleSettings.asset";
     public const string BackupPath = "Assets/Editor/Rendering/PrintStyleMaterialBackup.asset";
+    const string StoneShader = "GuiLian/Riverside Stone";
+    const string ForestSoilPath = "Assets/Art/NatureBamboo/ForestSoil.mat";
     public const string ShaderPath = "Assets/Shaders/PrintStyle/PrintStyleLit.shader";
 
     static PrintStyleSetup()
@@ -43,38 +45,59 @@ public static class PrintStyleSetup
             backups = ScriptableObject.CreateInstance<PrintStyleMaterialBackup>();
             AssetDatabase.CreateAsset(backups, BackupPath);
         }
-        int changed = 0;
+        int previousCount = backups.entries.Count;
+        var targets = new System.Collections.Generic.List<Material>();
         foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets" }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
-            // Never touch imported FBX sub-assets, editor backups, UI, particles or transparent materials.
+            // Only standalone model materials. Leave embedded assets and editor backups alone.
             if (!path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) || path.Contains("/Editor/")) continue;
             Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            // A manually styled model may never have had a URP material. Preserve its actual starting look.
+            if (material && material.shader == shader)
+            {
+                Backup(backups, material);
+                continue;
+            }
             if (!CanConvert(material)) continue;
             Backup(backups, material);
+            targets.Add(material);
+        }
+        if (backups.entries.Count != previousCount)
+        {
+            EditorUtility.SetDirty(backups);
+            AssetDatabase.SaveAssetIfDirty(backups);
+        }
+        foreach (var material in targets)
+        {
             SwitchShader(material, shader);
             EditorUtility.SetDirty(material);
-            changed++;
+            AssetDatabase.SaveAssetIfDirty(material);
         }
-        EditorUtility.SetDirty(backups);
-        AssetDatabase.SaveAssets();
-        PrintStyleRuntime.Initialize();
+        // Register new targets in both presets, without resetting the selected look.
+        var selection = Resources.Load<RenderStyleSelection>(RenderStyleSelection.ResourceName);
+        RenderStyleSwitcher.Switch(selection ? selection.active : RenderStyleSelection.Look.Print);
         SceneView.RepaintAll();
-        Debug.Log($"[PrintStyle] 已转换 {changed} 个不透明/裁剪材质。原材质备份：{BackupPath}。场景和摄像机未修改。");
+        Debug.Log($"[PrintStyle] 已转换 {targets.Count} 个模型材质。原材质备份：{BackupPath}。场景和摄像机未修改。");
     }
 
     public static bool CanConvert(Material material)
     {
-        if (material == null || material.shader == null || material.renderQueue >= 3000) return false;
+        if (material == null || material.shader == null) return false;
         string name = material.shader.name;
-        if (name == "GuiLian/Riverside Matte") return true;
+        // The forest floor is a mesh with a feathered edge. Do not opt other transparencies in.
+        if (name == "Universal Render Pipeline/Lit" && AssetDatabase.GetAssetPath(material) == ForestSoilPath)
+            return true;
+        if (material.renderQueue >= 3000) return false;
+        if (name == "GuiLian/Riverside Matte" || name == StoneShader) return true;
         return (name == "Universal Render Pipeline/Lit" || name == "Universal Render Pipeline/Unlit") &&
             material.GetFloat("_Surface") < 0.5f;
     }
 
     public static void SwitchShader(Material material, Shader shader)
     {
-        bool riverside = material.shader != null && material.shader.name == "GuiLian/Riverside Matte";
+        bool riverside = material.shader != null &&
+            (material.shader.name == "GuiLian/Riverside Matte" || material.shader.name == StoneShader);
         string[] keywords = material.shaderKeywords;
         int queue = material.rawRenderQueue;
         string[] passes = { "ShadowCaster", "DepthOnly", "DepthNormals", "Meta", "MotionVectors", "XRMotionVectors" };
@@ -83,7 +106,6 @@ public static class PrintStyleSetup
         material.shader = shader;
         material.shaderKeywords = keywords;
         material.renderQueue = queue;
-        for (int i = 0; i < passes.Length; i++) material.SetShaderPassEnabled(passes[i], enabled[i]);
         if (shader.name == PrintStyleSettings.ShaderName)
         {
             material.SetFloat("_PrintVertexColor", riverside ? 1 : 0);
@@ -95,6 +117,8 @@ public static class PrintStyleSetup
             }
             new PrintStyleShaderGUI().ValidateMaterial(material);
         }
+        // URP validation can re-enable MotionVectors. Restore authored pass flags last.
+        for (int i = 0; i < passes.Length; i++) material.SetShaderPassEnabled(passes[i], enabled[i]);
     }
 
     static void Backup(PrintStyleMaterialBackup backups, Material material)
@@ -123,6 +147,7 @@ public static class PrintStyleSetup
         foreach (var entry in backups.entries)
         {
             if (entry.target == null || entry.original == null || entry.target.shader.name != PrintStyleSettings.ShaderName) continue;
+            if (entry.original.shader == entry.target.shader) continue;
             SwitchShader(entry.target, entry.original.shader);
             EditorUtility.SetDirty(entry.target);
             changed++;

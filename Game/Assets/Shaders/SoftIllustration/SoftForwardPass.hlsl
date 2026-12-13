@@ -45,7 +45,7 @@ void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
     surfaceData.albedo = SRGBToLinear(lerp(LinearToSRGB(_BaseColor.rgb),
         LinearToSRGB(max(surfaceData.albedo, 0)), _SoftPalette.z));
 #if defined(_PRINT_VERTEX_COLOR)
-    surfaceData.albedo *= paint;
+    ApplyModelPaint(surfaceData, paint, input.positionWS);
 #endif
     surfaceData.normalTS = normalize(lerp(half3(0, 0, 1), surfaceData.normalTS,
         _SoftDetail.x));
@@ -60,7 +60,7 @@ void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
 #endif
     InitializeBakedGIData(input, inputData);
     half4 color = SoftFragment(inputData, surfaceData);
-    color.rgb = MixFog(color.rgb, inputData.fogCoord);
+    color.rgb = MixFog(VillageAir(color.rgb, inputData.positionWS), inputData.fogCoord);
     color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent(_Surface));
     outColor = color;
 #ifdef _WRITE_RENDERING_LAYERS

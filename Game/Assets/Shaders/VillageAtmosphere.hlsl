@@ -1,0 +1,47 @@
+#ifndef VILLAGE_ATMOSPHERE_INCLUDED
+#define VILLAGE_ATMOSPHERE_INCLUDED
+
+float4 _VillagePigment; // alpha is zero outside a live session
+float4 _VillageAir;     // exterior, low mist, game hours since dawn, night
+float4 _VillageZenith, _VillageHorizon, _VillageOrb;
+
+float ClearDay()
+{
+    return smoothstep(0, 2, _VillageAir.z) * (1 - smoothstep(10, 11.7, _VillageAir.z));
+}
+
+half3 VillagePigment()
+{
+    return lerp(half3(1, 1, 1), _VillagePigment.rgb, _VillagePigment.a);
+}
+
+// Broad, irregular bands fixed in world space. Clock-based drift freezes with the game.
+float VillageCloud(float2 p)
+{
+    float2 waves = sin(p + 0.65 * sin(p.yx * float2(1.37, 1.71)));
+    return 0.5 + dot(waves, float2(0.23, 0.16)) + 0.11 * sin(p.x * 2.3 + p.y * 1.6);
+}
+
+half3 VillageAir(half3 color, float3 world)
+{
+    if (_VillageAir.x < 0.5) return color;
+    float depth = max(0, -TransformWorldToView(world).z);
+    float mist = _VillageAir.y;
+    float wind = _VillageAir.z * 3.1;
+    float night = _VillageAir.w;
+    // Project slow clouds across roofs and paving. Keep the silhouette of the real cast shadows.
+    float2 projected = world.xz - _VillageOrb.xz * world.y / max(0.25, _VillageOrb.y);
+    float cloud = VillageCloud(projected * float2(0.13, 0.22) + float2(wind, wind * 0.31));
+    float clearDay = ClearDay();
+    color *= 1 - smoothstep(0.52, 0.78, cloud) * lerp(0.105, 0.035, clearDay) * (1 - night);
+
+    // The follow target is about 29 m from the lens. Reserve the stronger wash for the far bank.
+    float veil = smoothstep(30, 61, depth) * (0.25 + 0.39 * mist - 0.14 * clearDay);
+    float reeds = VillageCloud(world.xz * float2(0.24, 0.67) + float2(-wind * 1.25, wind * 0.4));
+    float low = (1 - smoothstep(0.2, 6.5, world.y)) * smoothstep(20, 46, depth);
+    float ribbon = smoothstep(0.28, 0.76, reeds);
+    float fog = veil + low * mist * (0.09 + 0.28 * ribbon);
+    half3 haze = lerp(_VillageHorizon.rgb, _VillageZenith.rgb, 0.20 + 0.28 * night);
+    return lerp(color, haze, saturate(fog));
+}
+#endif

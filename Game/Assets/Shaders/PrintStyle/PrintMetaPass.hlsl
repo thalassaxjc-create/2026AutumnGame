@@ -5,11 +5,12 @@
 
 Varyings PrintVertexMeta(Attributes input
 #if defined(_PRINT_VERTEX_COLOR)
-    , half4 vertexColor : COLOR, out half3 paint : COLOR
+    , half4 vertexColor : COLOR, out half3 paint : COLOR, out float3 world : TEXCOORD7
 #endif
 )
 {
 #if defined(_PRINT_VERTEX_COLOR)
+    world = TransformObjectToWorld(input.positionOS.xyz);
     paint = vertexColor.rgb;
 #ifndef UNITY_COLORSPACE_GAMMA
     paint = SRGBToLinear(paint);
@@ -20,14 +21,14 @@ Varyings PrintVertexMeta(Attributes input
 
 half4 PrintFragmentMeta(Varyings input
 #if defined(_PRINT_VERTEX_COLOR)
-    , half3 paint : COLOR
+    , half3 paint : COLOR, float3 world : TEXCOORD7
 #endif
 ) : SV_Target
 {
 #if defined(_PRINT_VERTEX_COLOR)
     SurfaceData surface;
     InitializeStandardLitSurfaceData(input.uv, surface);
-    surface.albedo *= paint;
+    ApplyModelPaint(surface, paint, world);
     BRDFData brdf;
     InitializeBRDFData(surface.albedo, surface.metallic, surface.specular, surface.smoothness, surface.alpha, brdf);
     MetaInput meta;

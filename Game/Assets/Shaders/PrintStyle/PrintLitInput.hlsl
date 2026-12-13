@@ -17,6 +17,7 @@
 // NOTE: Do not ifdef the properties here as SRP batcher can not handle different layouts.
 CBUFFER_START(UnityPerMaterial)
 float4 _BaseMap_ST;
+float4 _Plot;
 float4 _BaseMap_TexelSize;
 float4 _DetailAlbedoMap_ST;
 half4 _BaseColor;
@@ -36,6 +37,26 @@ half _Surface;
 half _BaseMapStrength;
 UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
+
+#if defined(_PRINT_VERTEX_COLOR)
+#include "../../Art/Riverside/CourtyardPaint.hlsl"
+TEXTURE2D(_LightMap);
+SAMPLER(sampler_LightMap);
+
+void ApplyModelPaint(inout SurfaceData surface, half3 paint, float3 world)
+{
+    // Only CourtyardStone has a world-space atlas. Other vertex palettes use zero scale.
+    UNITY_BRANCH if (_Plot.z > 0 && _Plot.w > 0)
+    {
+        float2 uv = (world.xz - _Plot.xy) * _Plot.zw;
+        half3 sky = SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, uv).rgb;
+        paint = CourtyardPaint(paint, world, sky.b);
+        // Keep the baked shelter separate from the style's realtime sun and cast shadows.
+        surface.occlusion *= sky.r * lerp(0.8h, 1.0h, sky.g);
+    }
+    surface.albedo *= paint;
+}
+#endif
 
 // NOTE: Do not ifdef the properties for dots instancing, but ifdef the actual usage.
 // Otherwise you might break CPU-side as property constant-buffer offsets change per variant.
