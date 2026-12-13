@@ -61,10 +61,14 @@ namespace GuiLian.Riverside
             var surfaces=new List<MeshRenderer>();
             foreach(var mf in map.GetComponentsInChildren<MeshFilter>())
             {
-                if(mf.name!="Model" || mf.sharedMesh==null)continue;
+                // Account for the fitted building meshes and skip disabled blockouts.
+                bool fitted=mf.name is "House_Clean_Closed" or "House_Optimized" or "V4_Roofs" or
+                    "V4_HouseWalls" or "V4_PerimeterWalls" or "V4_EntranceGate";
+                if((mf.name!="Model" && !fitted) || mf.sharedMesh==null ||
+                    !mf.GetComponent<MeshRenderer>().enabled) continue;
                 string key=mf.sharedMesh.name;
                 if(key.StartsWith("GardenBamboo") || key.StartsWith("Peak") ||
-                   key is "VillageLand" or "FarBank" or "WesternFoothills" or "BendingStream" or "竹林小路" or "林口横巷") continue;
+                   key is "VillageLand" or "FarBank" or "WesternFoothills" or "BendingStream") continue;
                 string group=mf.transform.parent.parent.name;
                 bool street=group is "石砌台地" or "石阶" or "街巷 · 石板路" ||
                             key is "GateBank" or "院内晒帘坪" or "市集晒场";

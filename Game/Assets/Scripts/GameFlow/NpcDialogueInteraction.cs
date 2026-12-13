@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -56,6 +56,33 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     internal bool CanInteractFrom(PlayerController player) => isActiveAndEnabled && player != null &&
         !dialogueOpen && StoryAvailable && IsWithinInteractionRadius(player.transform.position);
 
+    NpcDialogueInteraction[] neighbours;
+
+    internal static void ShareConversationArea(params NpcDialogueInteraction[] members)
+    {
+        foreach (var member in members)
+            if (member) member.neighbours = members;
+    }
+
+    // A shared prompt and the E key must resolve to the same speaker, regardless
+    // of Update order. Registration order breaks exact ties. No scene-wide scans.
+    bool HasFocus(PlayerController player)
+    {
+        if (neighbours == null) return true;
+        NpcDialogueInteraction nearest = null;
+        float best = float.PositiveInfinity;
+        foreach (var speaker in neighbours)
+        {
+            if (!speaker || !speaker.CanInteractFrom(player)) continue;
+            var delta = player.transform.position - speaker.transform.position;
+            float d = delta.x * delta.x + delta.z * delta.z;
+            if (d >= best) continue;
+            best = d;
+            nearest = speaker;
+        }
+        return nearest == this;
+    }
+
     void Awake() => EnsureMarker();
 
     void Update()
@@ -77,7 +104,8 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             scenePlayer = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
 
         bool wasInRange = nearbyPlayer != null;
-        bool isInRange = scenePlayer != null && IsWithinInteractionRadius(scenePlayer.transform.position);
+        bool isInRange = scenePlayer != null && IsWithinInteractionRadius(scenePlayer.transform.position)
+            && HasFocus(scenePlayer);
         nearbyPlayer = isInRange ? scenePlayer : null;
 
         if (wasInRange && !isInRange && !dialogueOpen && InteractionPromptUI.CurrentMessage == promptText)
@@ -188,6 +216,10 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         EnsureMarker();
         bool showPrompt = nearbyPlayer != null && StoryAvailable && !dialogueOpen &&
             !GameFlowModalState.IsInteractionBlocked && !SceneTransitionState.IsLoading;
+        // 水桶和编帘台的范围重叠。沿用水桶自己的头顶提示，避免工作台重复显示。
+        if (dialogueEntryPoint is VillageMarketDialogue { MerchantRole: VillageMarketDialogue.Role.XiaoPiBucket })
+            InteractionPromptUI.TrackLocalPrompt(markerLabel, showPrompt);
+
         bool visible = showPrompt || StoryAvailable && !dialogueOpen && !GameFlowModalState.IsModalOpen &&
             !SceneTransitionState.IsLoading &&
             !(WorkshopOrder.Current != null && dialogueEntryPoint is TemporaryDialogueEntryPoint dialogue &&

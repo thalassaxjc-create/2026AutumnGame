@@ -9,8 +9,11 @@ namespace GuiLian.Riverside
     {
         const string WorkshopLotName="宣纸帘工坊 · 南门与竹林侧门";
         const float WorkshopWidth=20.8f, WorkshopDepth=9.1f, WorkshopEaves=6.15f;
-        const float WorkshopYaw=-12f, Front=-WorkshopDepth/2, West=-WorkshopWidth/2;
-        static readonly Vector2 WorkshopSite=new(-45.5f,-4.55f);
+        const float ShopWidth=1.39f, ShopDepth=1.16f, ShopHeight=1.14f;
+        const float MainDoor=2.95f*ShopWidth, DoorFront=-4.39f*ShopDepth;
+        const float YardLane=-8.14f, SideLane=-11.88f;
+        const float WorkshopYaw=-17f, Front=-WorkshopDepth/2, West=-WorkshopWidth/2;
+        static readonly Vector2 WorkshopSite=new(-44.45f,-1.50f);
 
         static Vector2 WorkshopGround(float x,float z)
         {
@@ -18,29 +21,88 @@ namespace GuiLian.Riverside
             return WorkshopSite+new Vector2(offset.x,offset.z);
         }
 
+        static Vector2 WorkLanding => WorkshopGround(MainDoor,YardLane);
+        static Vector2 WestLanding => WorkshopGround(SideLane,0);
+
         void WorkshopPaths(Transform streets)
         {
-            var fork=new Vector2(-26.5f,2.6f);
-            Path(streets,"篾匠巷",3.0f,new Vector2[]{new(10,0),new(3,-.1f),new(-5,-.1f),new(-12,.6f),
-                new(-20,2.1f),Steps("篾匠巷石阶").Head,Steps("篾匠巷石阶").Foot,fork,new(-31.1f,1.4f),WorkshopGround(13.05f,.8f),
-                WorkshopGround(12.80f,-3.7f),WorkshopGround(12.0f,Front-2.1f),
-                WorkshopGround(9.6f,Front-3.1f),WorkshopGround(4.7f,Front-3.1f),WorkshopGround(0,Front-3.1f)});
-            if(streets.Find("竹林小路")==null)
-                Path(streets,"竹林小路",2.5f,new Vector2[]{WorkshopGround(West-.20f,0),WorkshopGround(West-2.9f,0),
-                new(-59.2f,-4.1f),new(-58.9f,-.1f),new(-58.7f,3.1f),new(-57.6f,6.3f),new(-55.9f,8.8f)});
-            if(streets.Find("林口横巷")==null)
-                Path(streets,"林口横巷",2.45f,new Vector2[]{fork,new(-30.4f,4.4f),new(-32.1f,7.9f),
-                new(-34,13.5f),new(-43,20)});
+            var fork=Steps("篾匠巷石阶");
+            var lower=Steps("后巷石阶");
+            var gate=Steps("西后门阶");
+            // Start at the front door and keep both arms of the apron on the
+            // valley floor. No section crosses the retaining wall diagonally.
+            Path(streets,"篾匠巷",3.44f,new Vector2[]{
+                new(10,0),new(3,-.1f),new(-5,-.1f),new(-12,.6f),new(-19.2f,2.34f),
+                fork.Head,fork.Foot,new(-28.9f,2.34f),new(-32.1f,1.4f),new(-33.6f,-1.7f),
+                new(-34.55f,-5.96f),WorkLanding,WorkshopGround(-2.3f,YardLane),
+                WorkshopGround(-8.64f,YardLane),WorkshopGround(SideLane,-5.41f),WestLanding});
+            Path(streets,"工坊门径",2.65f,new Vector2[]{WorkLanding,WorkshopGround(MainDoor,DoorFront)});
+            Path(streets,"回竹巷",3.14f,new Vector2[]{
+                WorkLanding,new(-37.1f,-11.8f),new(-36.88f,BackZ),new(-34.15f,-19.84f),
+                new(-32.55f,-22.85f),new(-29.65f,-26.95f),new(-26.1f,-29.6f),new(-23.65f,-30.46f),SouthBend+Vector2.right*1.3f});
+            Path(streets,"后门横巷",3.0f,new Vector2[]{
+                gate.Foot,lower.Head,lower.Foot,new(-36.88f,BackZ)});
+            Path(streets,"竹林小路",2.55f,new Vector2[]{WorkshopGround(-6.55f*ShopWidth,0),WestLanding,
+                new(-57.52f,-3.95f),new(-58.34f,-1.72f),new(-58.15f,2.3f),
+                new(-57.6f,6.3f),new(-55.9f,8.8f)});
+            Path(streets,"林口横巷",2.64f,new Vector2[]{new(-28.9f,2.34f),new(-31.15f,5.18f),
+                new(-32.1f,7.9f),new(-34,13.5f),new(-43,20)});
         }
 
         void ConnectWorkshopDoors(Transform doors)
         {
-            DoorAt("WorkshopSouthEntranceTrigger",doors,P(0,1.1f,Front-.58f),0,2.60f);
-            Attach("WorkshopSouthMarker",doors,P(0,.08f,Front-.21f),180);
-            Attach("WorkshopSouthSpawn",doors,P(0,1,Front-3.1f),180);
-            DoorAt("WorkshopNorthEntranceTrigger",doors,P(West-.55f,1.1f,0),90,2.25f);
-            Attach("WorkshopNorthMarker",doors,P(West-.18f,.08f,0),270);
-            Attach("WorkshopNorthSpawn",doors,P(West-2.90f,1,0),270);
+            bool fitted=doors.parent.Find("Model_workshop")!=null;
+            float doorX=fitted?MainDoor:0, doorZ=fitted?DoorFront:Front-.58f;
+            float side=fitted?-6.72f*ShopWidth:West-.55f;
+            DoorAt("WorkshopSouthEntranceTrigger",doors,P(doorX,1.1f,doorZ),0,3.0f);
+            Attach("WorkshopSouthMarker",doors,P(doorX,.08f,doorZ-.16f),180);
+            Attach("WorkshopSouthSpawn",doors,P(doorX,1f,fitted?YardLane:Front-3.1f),180);
+            DoorAt("WorkshopNorthEntranceTrigger",doors,P(side,1.1f,0),90,2.25f);
+            Attach("WorkshopNorthMarker",doors,P(side-.18f,.08f,0),270);
+            Attach("WorkshopNorthSpawn",doors,P(fitted?SideLane:West-2.9f,1,0),270);
+        }
+
+        // The imported shell has a plain gable on the bamboo side. Give
+        // the retained west trigger a visible timber entrance of its own.
+        static void DrawWorkshopSideDoor(RiversideMesh m)
+        {
+            m.Box(P(0,1.41f,.43f),P(2.42f,2.79f,.95f),0x503322);
+            for(int i=0;i<8;i++)
+            {
+                float x=(i-3.5f)*.27f;
+                m.Box(P(x,1.39f,-.073f),P(.26f,2.54f,.091f),
+                    Tone(0xc28a48,.94f+.03f*(i*5%4)));
+            }
+            foreach(int s in new[]{-1,1})
+            {
+                float x=s*1.19f;
+                m.Box(P(x,1.52f,-.08f),P(.22f,2.91f,.30f),0x875126);
+                m.Box(P(x,.20f,-.09f),P(.32f,.35f,.37f),0xb2a280);
+                foreach(float h in new[]{.73f,2.04f})
+                {
+                    m.Box(P(s*.941f,h,-.132f),P(.28f,.082f,.036f),0x563622);
+                    m.Rod(P(s*.84f,h,-.166f),P(s*.84f,h,-.148f),.025f,.024f,0xd89d4d);
+                }
+                m.Rod(P(s*.24f,1.37f,-.14f),P(s*.24f,1.37f,-.19f),.094f,.07f,0x5d4127,8);
+                for(int k=0;k<10;k++)
+                {
+                    Vector3 Ring(float theta)=>P(s*.24f+.103f*Mathf.Sin(theta),
+                        1.27f+.103f*Mathf.Cos(theta),-.215f);
+                    m.Rod(Ring(k*Mathf.PI/5),Ring((k+1)*Mathf.PI/5),.022f,.022f,0xdfb358,5);
+                }
+            }
+            m.Box(P(0,2.82f,-.09f),P(2.81f,.22f,.48f),0x774724);
+            m.Box(P(0,2.98f,-.12f),P(3.06f,.11f,.68f),0x9c652d);
+            for(int i=-5;i<=5;i++)
+            {
+                float x=i*.276f;
+                float lift=.16f*Mathf.Pow(Mathf.Abs(i)/5f,4);
+                var front=P(x,3.04f+lift,-.78f);
+                var back=P(x,3.45f,.14f);
+                m.Rod(front,back,.158f,.15f,i%2==0?0x514e49:0x615c57,9);
+                m.Rod(front-P(0,0,.035f),front,.166f,.169f,0x484944,9);
+            }
+            CutBlock(m,P(-1.4f,.142f,-.46f),Vector3.right,Vector3.forward,2.8f,.72f,.15f,0xb6a27f,.043f,.076f);
         }
 
         void PlaceWorkshop(Transform south)

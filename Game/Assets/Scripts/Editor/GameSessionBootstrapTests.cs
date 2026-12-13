@@ -409,6 +409,8 @@ public sealed class GameSessionBootstrapSceneTests
         var model = WorkshopOrder.RestoreSnapshot(special.Order, Rules);
         var trim = model.OpenTrimDraft(CurtainEdgeStyle.DarkBrown); trim.TryGrip(trim.Front); trim.Drag(VermilionTrimDraft.GuidePoint(2)); trim.Release();
         model.AdvanceTime(360); Assert.That(model.TryBuyOfficialTip(), Is.True);
+        Assert.That(model.OpenOfficialInspection(), Is.Null, "开工前不能提前验纸");
+        model.AdvanceTime((WorkshopOrder.OfficialOpeningHour - model.Hour) * 60 - model.Minute);
         var paper = model.OpenOfficialInspection(); Assert.That(paper, Is.Not.Null); model.TryClassifyOfficialPaper(paper.Current.Defect);
         special.Order = model.CaptureSnapshot();
         var restore = GameSessionBootstrap.Load(Record(special)); yield return restore;

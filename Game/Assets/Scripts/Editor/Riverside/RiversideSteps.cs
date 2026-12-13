@@ -9,6 +9,12 @@ namespace GuiLian.Riverside
     internal sealed partial class RiversideLayout
     {
         const float SouthLevel = 1.02f;
+        // The courtyard artwork has its own raised plinth. Both gates share the
+        // same walk mesh as the rest of the village, including their landings.
+        const float HomeWidthScale=1.30f, HomeDepthScale=1.16f;
+        const float HomeX=-16.7f, HomeZ=-10.30f, HomeDeck=SouthLevel+1.353f;
+        const float CourtHalfWidth=7.41f*HomeWidthScale, CourtFront=HomeZ-7.18f*HomeDepthScale;
+        const float FrontX = HomeX + 1.45f*HomeWidthScale, BackZ = -16.43f;
         const float MiddleLevel = 2.20f;
         const float MarketLevel = 4.58f;
         const float HallLevel = 5.60f;
@@ -94,9 +100,9 @@ namespace GuiLian.Riverside
         static readonly Terrace[] Levels =
         {
             new Terrace("南街 · 院巷台地",SouthLevel)
-                .To(-31,-23.2f).To(-27.8f,-26).To(-20,-26.9f)
-                .Stair("南院短阶",-16.4f,-26.9f,0,3.7f,0,6,.49f)
-                .To(-8.1f,-26.9f).Stair("南街石阶",-3.3f,-26.6f,26,4.35f,0,6,.54f)
+                .To(-29.45f,-22.6f).To(-26.9f,-24.7f).To(-21,-25.65f)
+                .Stair("南院短阶",FrontX,-25.65f,0,4.40f,0,6,.50f)
+                .To(-8.1f,-25.65f).Stair("南街石阶",-3.3f,-26.6f,26,4.35f,0,6,.54f)
                 .To(4.2f,-27.2f).To(11.5f,-26.95f).To(15.65f,-26.75f).To(18.8f,-24.67f).To(23.4f,-19)
                 .To(27.7f,-11.5f).To(31.1f,-.9f).To(32.6f,10.6f).To(30.8f,22.2f)
                 .To(27.9f,31.2f).To(27.9f,32).To(22.9f,42).To(15.1f,52.5f)
@@ -107,8 +113,10 @@ namespace GuiLian.Riverside
                 .Stair("李家下岭阶",-15.72f,19.6f,128,3.25f,0,6,.56f)
                 .To(-16.45f,15.5f).To(-18.25f,12.9f).To(-18.9f,8.1f).To(-22.3f,5.5f)
                 .Stair("篾匠巷石阶",-22.3f,2.34f,90,3.75f,0,6,.53f)
-                .To(-26.8f,-.75f).To(-29.9f,-1.75f).To(-32.22f,-4.9f)
-                .To(-32.22f,-17.9f),
+                .To(-26.8f,-.75f).To(-29.45f,-2.3f).To(-30.55f,-6.2f)
+                .To(-31.65f,-12.1f)
+                .Stair("后巷石阶",-31.65f,BackZ,90,3.85f,0,6,.49f)
+                .To(-31.1f,-19.7f),
 
             new Terrace("中街 · 临溪人家",MiddleLevel)
                 .To(-4.55f,4.2f).To(-3.4f,2.85f).To(4.35f,2.85f).To(6.6f,5.45f)
@@ -126,9 +134,7 @@ namespace GuiLian.Riverside
                 .To(-14.05f,32.44f).To(-12.6f,31.52f)
                 .Stair("茶棚长阶",-3.6f,29.55f,90,3.25f,SouthLevel,22,.47f)
                 .To(-3.1f,27.15f).To(2.1f,26.7f).To(5.4f,27.6f)
-                .Stair("药草巷石阶",8.2f,27.52f,0,3.6f,MiddleLevel,14,.51f)
-                .To(11.85f,27.35f)
-                .Stair("望市长阶",15.48f,26.35f,10,4.85f,MiddleLevel,14,.575f)
+                .Stair("望市长阶",11.85f,27.05f,0,10.60f,MiddleLevel,14,.56f)
                 .To(18.83f,26.92f)
                 .Stair("木桥迎客阶",17.55f,30.13f,-120,4.04f,MiddleLevel,14,.48f)
                 .To(19.8f,34.95f).To(20.15f,39.91f).To(16.1f,46.8f)
@@ -141,11 +147,12 @@ namespace GuiLian.Riverside
                 .To(3.4f,41.5f).To(6.42f,42.29f).To(7.26f,47.55f)
                 .To(6.44f,50.15f).To(-5.25f,50.36f).To(-6.8f,48.6f),
 
-            new Terrace("南门 · 晒谷台",.68f)
-                .To(-29.8f,-36).To(-28.5f,-38.1f)
-                .Stair("晒谷小阶",-22.35f,-38.1f,0,2.8f,0,4,.5f)
-                .To(-18.15f,-37.3f).To(-17.21f,-35.85f).To(-17.93f,-29.84f)
-                .To(-26.3f,-29.92f).To(-29.87f,-31.52f),
+            new Terrace("舅舅家 · 院坪", HomeDeck)
+                .To(HomeX-CourtHalfWidth, CourtFront)
+                .Stair("正院门阶",FrontX,CourtFront,0,3.58f,SouthLevel,8,.415f)
+                .To(HomeX+CourtHalfWidth, CourtFront).To(HomeX+CourtHalfWidth, HomeZ+7.17f*HomeDepthScale)
+                .To(HomeX-CourtHalfWidth, HomeZ+7.17f*HomeDepthScale)
+                .Stair("西后门阶",HomeX-CourtHalfWidth,BackZ,90,3.12f,SouthLevel,8,.40f),
             new Terrace("染坊 · 临水晒台",1.70f)
                 .To(7.97f,-20.95f).To(10,-22.78f)
                 .Stair("染坊小阶",13.34f,-22.9f,-5,2.88f,SouthLevel,4,.5f)

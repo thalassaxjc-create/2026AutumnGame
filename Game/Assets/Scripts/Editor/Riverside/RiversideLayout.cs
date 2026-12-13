@@ -214,7 +214,7 @@ namespace GuiLian.Riverside
             HouseAt(lanes,"南溪染坊",At(13.3f,-18.4f),15,8f,5.4f,3.65f,HouseUse.Dye,13);
             HouseAt(lanes,"巷尾小屋",At(4.3f,-31.0f),-10,5.7f,4.50f,3.15f,HouseUse.Cottage,14);
             HouseAt(lanes,"巷中民居",At(-1.3f,-8.2f),-23,6.3f,4.6f,3.56f,HouseUse.Cottage,16);
-            HouseAt(south,"南门人家",At(-23.5f,-34.2f),-17,8.8f,6f,3.85f,HouseUse.Cottage,15);
+            HouseAt(south,"南门人家",At(-23.50f,-37.35f),-3,8.8f,6f,3.85f,HouseUse.Cottage,15);
             Planting(Group(map,"果树 · 巷口与溪岸"));
             GardenEdges(Group(map,"竹丛 · 篱落与石埠"));
         }
@@ -285,8 +285,8 @@ namespace GuiLian.Riverside
         }
 
         // Low orchard trees mark the former workshop plot and leave the lane open.
-        static readonly Vector3[] OrchardTrees={P(-27.38f,.86f,-23.08f),P(-26.4f,.83f,10.8f),P(-17.9f,.78f,7.7f),P(-30,.88f,-29),
-                P(-13,.70f,-25),P(-4.55f,.73f,-35.39f),P(-1.81f,.78f,-19.62f),P(9.2f,.77f,-25.1f),P(21,1.1f,-14),
+        static readonly Vector3[] OrchardTrees={P(-22.36f,.65f,-19.84f),P(-26.4f,.83f,10.8f),P(-17.9f,.78f,7.7f),P(-32.25f,.85f,-30.17f),
+                P(-10.02f,.55f,-19.94f),P(-4.55f,.73f,-35.39f),P(-1.81f,.78f,-19.62f),P(9.2f,.77f,-25.1f),P(21,1.1f,-14),
                 P(26,.91f,-7),P(29.9f,.93f,7.75f),P(30,1.12f,15),P(27f,1.03f,22.25f),P(23.5f,.89f,27.25f),
                 P(18,1.18f,42),P(15f,.92f,49.75f),P(-10.8f,1.02f,46.5f),P(-17,.96f,38),P(-6.85f,.77f,26.14f),
                 P(-13,.88f,10),P(8,.76f,8),P(-29.25f,.66f,7.53f),P(41,.69f,47.7f)};

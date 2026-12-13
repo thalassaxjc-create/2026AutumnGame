@@ -427,6 +427,8 @@ public sealed class SaveFileStoreTests
         var trim = order.OpenTrimDraft(CurtainEdgeStyle.DarkBrown);
         Assert.That(trim, Is.Not.Null); trim.TryGrip(trim.Front); trim.Drag(VermilionTrimDraft.GuidePoint(1)); trim.Release();
         order.AdvanceTime(6 * 60); Assert.That(order.TryBuyOfficialTip(), Is.True);
+        Assert.That(order.OpenOfficialInspection(), Is.Null, "开工前不能提前验纸");
+        order.AdvanceTime((WorkshopOrder.OfficialOpeningHour - order.Hour) * 60 - order.Minute);
         var papers = order.OpenOfficialInspection(); Assert.That(papers, Is.Not.Null);
         order.TryClassifyOfficialPaper(papers.Current.Defect);
         snapshot.Order = order.CaptureSnapshot();
