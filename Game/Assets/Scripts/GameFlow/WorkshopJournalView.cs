@@ -33,6 +33,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
 
     void LateUpdate()
     {
+        if (FeatureTutorialOverlay.ConsumesInput) return;
         if (journal == null || SceneTransitionState.IsLoading)
             return;
         if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -216,6 +217,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
     void CloseBook()
     {
         modal.CloseAndResume();
+        if (WorkshopOrder.Current?.DeliveredCount > 0) FeatureTutorialOverlay.Request(FeatureTutorialOverlay.Handbook);
         ReleasePhoto();
     }
 

@@ -292,7 +292,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         RefreshHud(order);
         bool unobstructed = !GameFlowModalState.IsModalOpen && !SceneTransitionState.IsLoading;
         dayOverlay.Refresh(unobstructed);
-        unobstructed = !GameFlowModalState.IsModalOpen && !SceneTransitionState.IsLoading;
+        unobstructed = (!GameFlowModalState.IsModalOpen || FeatureTutorialOverlay.IsShowing) && !SceneTransitionState.IsLoading;
         task.enabled = unobstructed;
         RefreshVillageHints(order, unobstructed);
 

@@ -72,6 +72,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         footer.dog.onClick.AddListener(()=>Open(DogName));
         if(journalAction!=null)footer.journal.name="打开手册";
         funds=footer.funds;clock=footer.clock;day=footer.day;
+        gameObject.AddComponent<FeatureTutorialOverlay>().Initialize(this, overlay, footer);
         for (int i = 0; i < gainLabels.Length; i++)
         {
             gainLabels[i] = Label(root, "材料获得提示 " + i,
@@ -278,7 +279,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         if (hud == null || keyboard == null)
             return;
 
-        if (GamePersistence.SaveMenuUI.ConsumesInput) return;
+        if (GamePersistence.SaveMenuUI.ConsumesInput || FeatureTutorialOverlay.ConsumesInput) return;
 
         if (activePage != null)
         {
@@ -302,7 +303,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
             return;
 
         bool visible = order != null && order.CurrentPhase != WorkshopOrder.Phase.Opening &&
-            activePage == null && (!GameFlowModalState.IsModalOpen || NpcDialogueInteraction.AnyDialogueOpen) &&
+            activePage == null && (!GameFlowModalState.IsModalOpen || NpcDialogueInteraction.AnyDialogueOpen || FeatureTutorialOverlay.IsShowing) &&
             !SceneTransitionState.IsLoading;
         if (hud.activeSelf != visible)
             hud.SetActive(visible);

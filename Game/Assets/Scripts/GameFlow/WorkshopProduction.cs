@@ -224,6 +224,7 @@ public sealed partial class WorkshopOrder
         curtain.State = CurtainState.Drying;
         curtain.DryAt = CalendarMinute + settings.dryingMinutes;
         StockChanged();
+        if (Days == 1) FeatureTutorialOverlay.Request(FeatureTutorialOverlay.TimeControl);
         return true;
     }
 

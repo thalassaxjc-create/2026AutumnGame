@@ -17,6 +17,41 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
     GameObject clockBar;
     GameObject clockDismiss;
     bool clockExpanded;
+    bool tutorialPreview, beforeTutorialExpanded;
+    bool[] beforeTutorialButtons;
+    Selectable.Transition[] beforeTutorialTransitions;
+    internal Transform TutorialNextDayTarget => endDay.transform;
+    internal void BeginTutorialPreview()
+    {
+        if (tutorialPreview) return;
+        beforeTutorialExpanded = ClockExpanded;
+        beforeTutorialButtons = new bool[speedButtons.Length + 1];
+        beforeTutorialTransitions = new Selectable.Transition[speedButtons.Length + 1];
+        for (int i = 0; i < speedButtons.Length; i++)
+        {
+            beforeTutorialButtons[i] = speedButtons[i].interactable;
+            beforeTutorialTransitions[i] = speedButtons[i].transition;
+            speedButtons[i].transition = Selectable.Transition.None;
+            speedButtons[i].interactable = false;
+        }
+        beforeTutorialButtons[speedButtons.Length] = endDay.interactable;
+        beforeTutorialTransitions[speedButtons.Length] = endDay.transition;
+        endDay.transition = Selectable.Transition.None;
+        tutorialPreview = true; clockExpanded = true; Refresh(true);
+    }
+    internal void EndTutorialPreview()
+    {
+        if (!tutorialPreview) return;
+        tutorialPreview = false; clockExpanded = beforeTutorialExpanded;
+        Refresh(!GameFlowModalState.IsModalOpen && !SceneTransitionState.IsLoading);
+        for (int i = 0; i < speedButtons.Length; i++)
+        {
+            speedButtons[i].transition = beforeTutorialTransitions[i];
+            speedButtons[i].interactable = beforeTutorialButtons[i];
+        }
+        endDay.transition = beforeTutorialTransitions[speedButtons.Length];
+        endDay.interactable = beforeTutorialButtons[speedButtons.Length];
+    }
     public bool ClockExpanded {
         get=>clockExpanded;
         set { clockExpanded=value;if(order!=null&&endDay!=null)Refresh(!GameFlowModalState.IsModalOpen&&!SceneTransitionState.IsLoading); }
@@ -82,21 +117,22 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
 
     public void Refresh(bool worldVisible)
     {
+        if (FeatureTutorialOverlay.IsShowing) worldVisible = true;
         bool showClock = ClockExpanded && worldVisible && order.CurrentPhase != WorkshopOrder.Phase.Complete;
         clockDismiss.SetActive(showClock);
         if (clockBar.activeSelf != showClock)
             clockBar.SetActive(showClock);
         if (showClock)
             DrawSpeed();
-        bool showEndDay = ClockExpanded && worldVisible && order.CanCloseDay && !order.TaughtLesson.HasValue;
+        bool showEndDay = ClockExpanded && worldVisible && (tutorialPreview || order.CanCloseDay && !order.TaughtLesson.HasValue);
         if (endDay.gameObject.activeSelf != showEndDay)
             endDay.gameObject.SetActive(showEndDay);
         if (showEndDay)
         {
             endDayLabel.text = order.Days < WorkshopOrder.LastStoryDay ? "进入下一天" : "结算比赛";
-            endDay.interactable = !VillageSpottedGrove.IsSneaking;
+            endDay.interactable = !tutorialPreview && !VillageSpottedGrove.IsSneaking;
         }
-        if (worldVisible && !order.FinalSettlementAcknowledged && order.CurrentSettlement is { } record)
+        if (worldVisible && !FeatureTutorialOverlay.IsShowing && !order.FinalSettlementAcknowledged && order.CurrentSettlement is { } record)
             ShowReport(record);
     }
 
