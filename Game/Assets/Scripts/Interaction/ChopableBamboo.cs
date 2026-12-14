@@ -211,6 +211,7 @@ public partial class ChopableBamboo : MonoBehaviour
         WorkshopOrder.Current?.HarvestedStalks.Add(PersistenceId);
         RememberSnapshot();
         GreenBambooBag.AddOne();
+        if (WorkshopOrder.Current?.Days == 1) FeatureTutorialOverlay.Request(FeatureTutorialOverlay.Backpack);
         return true;
     }
 

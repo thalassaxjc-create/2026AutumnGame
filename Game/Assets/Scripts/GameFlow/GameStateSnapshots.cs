@@ -12,7 +12,7 @@ public sealed class GameStateSnapshot
     public BambooCraftProgress.Snapshot Craft;
     public WorkshopInventory.Snapshot Inventory;
     public int GreenBamboo;
-    public TutorialProgress.Snapshot Tutorial;
+    public TutorialProgress.Snapshot Tutorial = new();
     public PlayerController.LocationSnapshot Location;
 }
 
@@ -61,10 +61,11 @@ public static class GameStateSnapshots
         var order = WorkshopOrder.RestoreSnapshot(data.Order, settings);
         var craft = BambooCraftProgress.RestoreSnapshot(data.Craft);
         var tracked = WorkshopInventory.PrepareRestore(data.Inventory, craft);
-        var tutorial = TutorialProgress.PrepareRestore(data.Tutorial);
+        var tutorialData = data.Tutorial ?? new TutorialProgress.Snapshot();
+        var tutorial = TutorialProgress.PrepareRestore(tutorialData);
         if (data.Location != null) PlayerController.ValidateLocationSnapshot(data.Location);
         return new Prepared { Order = order, Craft = craft, Tracked = tracked, GreenBamboo = data.GreenBamboo,
-            Tutorial = tutorial, TutorialVersion = data.Tutorial.Version };
+            Tutorial = tutorial, TutorialVersion = tutorialData.Version };
     }
 
     internal static Prepared RetainCurrent() => new()
@@ -145,6 +146,7 @@ public static class TutorialProgress
 
     internal static HashSet<string> PrepareRestore(Snapshot data)
     {
+        data ??= new Snapshot();
         SnapshotGuard.Require(data != null && data.Version > 0 && data.CompletedSteps != null, "tutorial");
         var steps = new HashSet<string>(StringComparer.Ordinal);
         foreach (string id in data.CompletedSteps)
@@ -152,7 +154,11 @@ public static class TutorialProgress
         return steps;
     }
 
-    public static void RestoreSnapshot(Snapshot data) => InstallRestored(PrepareRestore(data), data.Version);
+    public static void RestoreSnapshot(Snapshot data)
+    {
+        data ??= new Snapshot();
+        InstallRestored(PrepareRestore(data), data.Version);
+    }
     internal static void InstallRestored(HashSet<string> steps, int version) { completed = steps; Version = version; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
