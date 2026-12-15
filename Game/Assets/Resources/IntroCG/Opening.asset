@@ -1,0 +1,119 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2c949045c64376c41b7f97a4ddde3871, type: 3}
+  m_Name: Opening
+  m_EditorClassIdentifier: Assembly-CSharp::IntroCGSettings
+  lines:
+  - picture: {fileID: 2800000, guid: 827c0edf832ab0b42b7236f7c4fad00f, type: 3}
+    caption: "2026\u5E74\u590F\u5929\uFF0C\u6211\u4ECETT\u5927\u5B66\u7684\u8BBE\u8BA1\u4E13\u4E1A\u6BD5\u4E1A\u4E86\u3002"
+    holdSeconds: 3.5
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: 827c0edf832ab0b42b7236f7c4fad00f, type: 3}
+    caption: "\u4F46\u6211\u4F3C\u4E4E\u5BF9\u672A\u6765\u611F\u5230\u66F4\u52A0\u8FF7\u832B\u4E86\u3002"
+    holdSeconds: 3
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: 28ee11ea798c5c640b70305b0a9021b4, type: 3}
+    caption: "\u6211\u4E0D\u559C\u6B22\u4E24\u70B9\u4E00\u7EBF\u7684\u4E0A\u73ED\u65CF\u751F\u6D3B\uFF1B"
+    holdSeconds: 3
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: 28ee11ea798c5c640b70305b0a9021b4, type: 3}
+    caption: "\u4E0D\u4EC5\u8F9B\u82E6\uFF0C\u4E5F\u8D5A\u4E0D\u5230\u4EC0\u4E48\u94B1\u3002"
+    holdSeconds: 3
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: 49bd4365da30fe543a9e9a949ee277f5, type: 3}
+    caption: "\u521B\u4E1A\u542C\u8D77\u6765\u662F\u4E0D\u9519\u7684\u9009\u62E9\u3002\u4F46\u6211\u8981\u6210\u7ACB\u4E00\u5BB6\u4EC0\u4E48\u6837\u7684\u516C\u53F8\u5462\uFF1F"
+    holdSeconds: 4.5
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: f36b3ac76ce40e1419c4e0cf652c43e2, type: 3}
+    caption: "\u53EF\u8BF4\u5230\u5E95\uFF0C\u6211\u6CA1\u6709\u94B1\u3002\u6CA1\u94B1\u90A3\u8FD8\u8BF4\u4EC0\u4E48\u521B\u4E1A\u5462\u3002"
+    holdSeconds: 4
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: 6cbb8c10f6c591a41a4aa9da6a72448f, type: 3}
+    caption: "\u4F46\u8FD9\u4E2A\u65F6\u5019\u8001\u5BB6\u7684\u8205\u8205\u7A81\u7136\u7ED9\u6211\u6253\u4E86\u7535\u8BDD\u3002"
+    holdSeconds: 3.5
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: 52e69443c8e62ca46aac5b166109e384, type: 3}
+    caption: "\u4ED6\u8BF4\u6709\u4E00\u4EF6\u7740\u6025\u7684\u4E8B\uFF0C\u5E0C\u671B\u6211\u9A6C\u4E0A\u56DE\u53BB\u4E00\u8D9F\u3002"
+    holdSeconds: 3.5
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: 26416c6c486507a4baf10eb4ed0f7ac0, type: 3}
+    caption: "\u5C31\u8FD9\u6837\uFF0C\u6211\u5750\u4E0A\u4E86\u56DE\u8001\u5BB6\u5B89\u5FBD\u5BA3\u57CE\u7684\u8F66\u3002"
+    holdSeconds: 3.5
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  - picture: {fileID: 2800000, guid: 26416c6c486507a4baf10eb4ed0f7ac0, type: 3}
+    caption: "\u771F\u662F\u5F88\u4E45\u6CA1\u56DE\u53BB\u4E86......\u4E0D\u77E5\u9053\u8205\u8205\u7684\u5BA3\u7EB8\u5E18\u751F\u610F\u600E\u4E48\u6837\u4E86\u3002"
+    holdSeconds: 4.5
+    captionArea:
+      serializedVersion: 2
+      x: 0.68
+      y: 0.26
+      width: 0.28
+      height: 0.4
+  pictureFadeSeconds: 0.55
+  captionFadeSeconds: 0.25
+  captionFontSize: 32
+  title: {fileID: 2800000, guid: 3be56c87c065ce3428114c60fb099e06, type: 3}
+  titleArea:
+    serializedVersion: 2
+    x: 0.08
+    y: 0.06
+    width: 0.84
+    height: 0.88
+  titleFadeInSeconds: 0.8
+  titleHoldSeconds: 2
+  titleFadeOutSeconds: 0.8
+  skipHoldSeconds: 1.5
