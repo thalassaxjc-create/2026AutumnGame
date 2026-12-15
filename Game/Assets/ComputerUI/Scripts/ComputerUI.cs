@@ -15,6 +15,8 @@ public sealed class ComputerUI : MonoBehaviour
     [SerializeField] TMP_Text dayLabel;
     [SerializeField] ComputerOrderView orderView;
 
+    int selectedPage = -1;
+    OnlineShopPaperView shop;
     public event Action CloseRequested;
 
     void OnEnable()
@@ -39,16 +41,25 @@ public sealed class ComputerUI : MonoBehaviour
 
     public void ShowOrders()
     {
+        if (selectedPage == 0) { SelectPage(-1); return; }
         SelectPage(0);
         WorkshopOrder.Current?.ReadOrder();
         Refresh();
     }
 
-    public void ShowShop() => SelectPage(1);
+    public void ShowShop()
+    {
+        if (selectedPage == 1) { SelectPage(-1); return; }
+        if (shop == null) { shop = shopPage.AddComponent<OnlineShopPaperView>(); shop.Build(); }
+        SelectPage(1);
+    }
     public void RequestClose() => CloseRequested?.Invoke();
 
     void SelectPage(int page)
     {
+        selectedPage = page;
+        pagePanel.transform.Find("订单进度纸框")?.gameObject.SetActive(page==0);
+        pagePanel.transform.Find("订单要求纸框")?.gameObject.SetActive(page==0);
         pagePanel.SetActive(page >= 0);
         orderPage.SetActive(page == 0);
         shopPage.SetActive(page == 1);

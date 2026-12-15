@@ -26,6 +26,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
     UnityAction openJournal;
     GameObject hud;
     GameObject modal;
+    InventoryPaperView inventoryPaper;
     TMP_Text funds;
     TMP_Text clock;
     TMP_Text day;
@@ -186,6 +187,15 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         modal.transform.SetAsLastSibling();
         modal.SetActive(true);
         CaptureBackground();
+        if (inventoryPaper == null) {
+            var area = WorkshopStoryUI.Region(modal.transform, "新版背包", new Rect(.23f,.06f,.54f,.88f));
+            inventoryPaper = area.gameObject.AddComponent<InventoryPaperView>(); inventoryPaper.Build();
+        }
+        inventoryPaper.gameObject.SetActive(isInventory);
+        body.gameObject.SetActive(!isInventory); secondColumn.gameObject.SetActive(false);
+        modal.transform.Find("深色框显示区域")?.gameObject.SetActive(!isInventory);
+        modal.transform.Find("深色框")?.gameObject.SetActive(!isInventory);
+        modal.transform.Find("关闭")?.gameObject.SetActive(!isInventory);
     }
 
     void CaptureBackground()
@@ -283,7 +293,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
 
         if (activePage != null)
         {
-            if (keyboard.escapeKey.wasPressedThisFrame || (activePage == "背包" && keyboard.bKey.wasPressedThisFrame))
+            if (keyboard.escapeKey.wasPressedThisFrame)
                 Close();
             return;
         }

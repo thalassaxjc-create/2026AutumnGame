@@ -1,4 +1,5 @@
 using System.Collections;
+using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -9,14 +10,17 @@ internal sealed class WorkshopJournalView : MonoBehaviour
     WorkshopJournal journal;
     GameObject page;
     SettlementExitController modal;
-    Text title;
-    Text notes;
-    Text position;
+    TMP_Text title;
+    TMP_Text notes;
+    TMP_Text position;
+    int textPage=1;
+    RectTransform peopleTab,eventTab;
     RawImage photo;
     AspectRatioFitter aspect;
     Button previous;
     Button next;
     Texture2D display;
+    byte[] loadedPhoto;
     bool people;
     int index;
     Coroutine capture;
@@ -45,7 +49,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
             WorkshopOrder.Current?.CurrentPhase != WorkshopOrder.Phase.Opening;
         Keyboard keyboard = Keyboard.current;
         if (modal.IsSettlementActive && keyboard != null &&
-            (keyboard.escapeKey.wasPressedThisFrame || keyboard.nKey.wasPressedThisFrame))
+            keyboard.escapeKey.wasPressedThisFrame)
         {
             CloseBook();
             return;
@@ -142,7 +146,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         {
             index = Mathf.Max(0, Entries.Count - 1);
         }
-        RenderPage();
+        page.SetActive(true); textPage=1; RenderPage();
         modal.BeginSettlement(page);
     }
 
@@ -150,57 +154,63 @@ internal sealed class WorkshopJournalView : MonoBehaviour
     {
         page = WorkshopStoryUI.Panel(transform, "宣纸帘手册", new Rect(0, 0, 1, 1),
             new Color32(30, 24, 18, 209), true).gameObject;
-        var sheet = WorkshopStoryUI.Panel(page.transform, "册页", new Rect(.16f, .07f, .68f, .86f),
-            WorkshopStoryUI.Paper, true).transform;
-        WorkshopStoryUI.Button(sheet, "事件书签", "事件", new Rect(.06f, .89f, .18f, .08f),
-            WorkshopStoryUI.Green, 28, () => Select(false));
-        WorkshopStoryUI.Button(sheet, "人物书签", "人物", new Rect(.26f, .89f, .18f, .08f),
-            WorkshopStoryUI.Green, 28, () => Select(true));
-        WorkshopStoryUI.Button(sheet, "关闭手册", "合上 [Esc]", new Rect(.74f, .89f, .20f, .08f),
-            WorkshopStoryUI.Wood, 24, CloseBook);
-        title = WorkshopStoryUI.Label(sheet, "条目标题", "", new Rect(.06f, .77f, .88f, .1f),
-            38, WorkshopStoryUI.Ink, bold: true);
-        var photoArea = WorkshopStoryUI.Region(sheet, "截图区域", new Rect(.12f, .31f, .76f, .45f));
-        photo = WorkshopStoryUI.Region(photoArea, "事件截图", new Rect(0, 0, 1, 1)).gameObject.AddComponent<RawImage>();
-        photo.raycastTarget = false;
-        aspect = photo.gameObject.AddComponent<AspectRatioFitter>();
-        aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-        notes = WorkshopStoryUI.Label(sheet, "记录", "", new Rect(.08f, .12f, .84f, .18f),
-            29, WorkshopStoryUI.Ink);
-        position = WorkshopStoryUI.Label(sheet, "页码", "", new Rect(.33f, .02f, .34f, .075f),
-            24, WorkshopStoryUI.Ink);
-        previous = WorkshopStoryUI.Button(sheet, "上一页", "上一页", new Rect(.08f, .02f, .2f, .075f),
-            WorkshopStoryUI.Wood, 24, () => Turn(-1));
-        next = WorkshopStoryUI.Button(sheet, "下一页", "下一页", new Rect(.72f, .02f, .2f, .075f),
-            WorkshopStoryUI.Wood, 24, () => Turn(1));
+        var sheet = PaperUI.Art(page.transform,"手册素材",new Rect(.22f,.035f,.56f,.92f)).rectTransform;
+        Button Tab(string name,string caption,bool person, float x, Color color) {
+            var button=WorkshopStoryUI.Button(sheet,name,caption,new Rect(x,.88f,.22f,.08f),color,28,()=>Select(person));
+            button.gameObject.AddComponent<Outline>().effectColor=PaperUI.Ink;
+            return button;
+        }
+        peopleTab=(RectTransform)Tab("人物书签","人物",true,.29f,new Color32(177,152,101,255)).transform;
+        eventTab=(RectTransform)Tab("事件书签","事件",false,.53f,new Color32(88,123,103,255)).transform;
+        var photoArea=PaperUI.Region(sheet,"截图区域",new Rect(.29f,.53f,.48f,.29f));
+        photo=PaperUI.Region(photoArea,"事件截图",new Rect(0,0,1,1)).gameObject.AddComponent<RawImage>();photo.raycastTarget=false;
+        aspect=photo.gameObject.AddComponent<AspectRatioFitter>();aspect.aspectMode=AspectRatioFitter.AspectMode.FitInParent;
+        title=PaperUI.Text(sheet,"条目标题","",new Rect(.2f,.44f,.62f,.08f),30);
+        notes=PaperUI.Text(sheet,"记录","",new Rect(.23f,.16f,.50f,.27f),24);notes.alignment=TextAlignmentOptions.TopLeft;
+        notes.overflowMode=TextOverflowModes.Page;notes.lineSpacing=5;
+        position=PaperUI.Text(sheet,"页码","",new Rect(.34f,.10f,.34f,.05f),18);
+        previous=PaperUI.Arrow(sheet,"上一页",new Rect(.19f,.10f,.09f,.06f),90,()=>Turn(-1));
+        next=PaperUI.Arrow(sheet,"下一页",new Rect(.71f,.10f,.09f,.06f),-90,()=>Turn(1));
         page.SetActive(false);
     }
 
     void Select(bool showPeople)
     {
         people = showPeople;
-        index = Mathf.Max(0, Entries.Count - 1);
+        index = 0; textPage=1;
         RenderPage();
     }
 
     void Turn(int offset)
     {
-        index += offset;
+        notes.ForceMeshUpdate();
+        int pages=Mathf.Max(1,notes.textInfo.pageCount);
+        if(offset>0 && textPage<pages) {textPage++;RenderPage();return;}
+        if(offset<0 && textPage>1) {textPage--;RenderPage();return;}
+        if(offset>0) {
+            if(index+1<Entries.Count) index++;
+            else if(people && journal.Events.Count>0) {people=false;index=0;} else return;
+            textPage=1;
+        } else {
+            if(index>0) index--;
+            else if(!people && journal.People.Count>0) {people=true;index=journal.People.Count-1;} else return;
+            textPage=int.MaxValue;
+        }
         RenderPage();
     }
 
     void RenderPage()
     {
-        ReleasePhoto();
         int count = Entries.Count;
         var entry = count == 0 ? null : Entries[index];
+        if (!object.ReferenceEquals(loadedPhoto,entry?.Photo)) ReleasePhoto();
         title.text = entry?.Title ?? (people ? "人物" : "事件");
         notes.text = entry?.Notes ?? (people ? "和村镇的人交谈后，名字会记在这里。" : "完成订单或重要事件后，会在这里留下一页。");
         position.text = $"{(people ? "人物" : "事件")} · {(count == 0 ? 0 : index + 1)}/{count}";
-        previous.interactable = index > 0;
-        next.interactable = index + 1 < count;
-        if (entry?.Photo != null)
+
+        if (entry?.Photo != null && display == null)
         {
+            loadedPhoto = entry.Photo;
             display = new Texture2D(2, 2, TextureFormat.RGB24, false);
             if (ImageConversion.LoadImage(display, entry.Photo, true))
             {
@@ -210,8 +220,15 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         }
         bool hasPhoto = photo.texture != null;
         photo.gameObject.SetActive(hasPhoto);
-        notes.rectTransform.anchorMin = new Vector2(.08f, hasPhoto ? .12f : .31f);
-        notes.rectTransform.anchorMax = new Vector2(.92f, hasPhoto ? .30f : .73f);
+        notes.rectTransform.anchorMin = new Vector2(.23f,.16f);
+        notes.rectTransform.anchorMax = new Vector2(.73f,hasPhoto?.43f:.75f);
+        if(!hasPhoto) {title.rectTransform.anchorMin=new Vector2(.2f,.75f);title.rectTransform.anchorMax=new Vector2(.82f,.83f);}
+        else {title.rectTransform.anchorMin=new Vector2(.2f,.44f);title.rectTransform.anchorMax=new Vector2(.82f,.52f);}
+        peopleTab.anchoredPosition=new Vector2(0,people?10:0);eventTab.anchoredPosition=new Vector2(0,people?0:10);
+        Canvas.ForceUpdateCanvases();notes.ForceMeshUpdate();
+        textPage=Mathf.Clamp(textPage,1,Mathf.Max(1,notes.textInfo.pageCount));notes.pageToDisplay=textPage;
+        previous.gameObject.SetActive(textPage>1||index>0||!people&&journal.People.Count>0);
+        next.gameObject.SetActive(textPage<notes.textInfo.pageCount||index+1<count||people&&journal.Events.Count>0);
     }
 
     void CloseBook()
@@ -227,7 +244,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
             photo.texture = null;
         if (display != null)
             Destroy(display);
-        display = null;
+        display = null; loadedPhoto = null;
     }
 
     void OnDisable()
