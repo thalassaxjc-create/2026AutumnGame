@@ -59,7 +59,11 @@ public sealed class IntroCGTests
     static IEnumerator Ready()
     {
         double deadline = EditorApplication.timeSinceStartup + 40;
-        while (SaveMenuUI.Instance.IsBusy && EditorApplication.timeSinceStartup < deadline) yield return null;
+        while (SaveMenuUI.Instance.IsBusy && EditorApplication.timeSinceStartup < deadline)
+        {
+            if (Player != null) Assert.That(Camera.allCamerasCount, Is.GreaterThan(0), "CG/loading must always have a rendering camera");
+            yield return null;
+        }
         Assert.That(SaveMenuUI.Instance.IsBusy, Is.False); yield return Frames();
     }
     static IEnumerator UntilLine(int index)
@@ -132,6 +136,12 @@ public sealed class IntroCGTests
         Assert.That(Player.WasSkipped, Is.False);
         Space(true); yield return new WaitForSecondsRealtime(1.2f); Assert.That(Player.IsPlaying, Is.True);
         yield return new WaitForSecondsRealtime(.4f); Assert.That(Player == null || Player.WasSkipped, Is.True);
+        Assert.That(Player, Is.Not.Null);
+        Assert.That(Player.ShowingTitle, Is.True);
+        // Continue holding Space: it must not consume the title as well.
+        yield return new WaitForSecondsRealtime(1);
+        Assert.That(Player.ShowingTitle, Is.True);
+        Assert.That(Player.transform.Find("标题留白/正式标题原图").GetComponent<CanvasGroup>().alpha, Is.GreaterThan(.9f));
         Space(false); yield return Ready(); AssertOriginalOpening();
     }
     [UnityTest]
@@ -140,17 +150,17 @@ public sealed class IntroCGTests
         Prepare(); yield return new EnterPlayMode(); Inject(); yield return Frames();
         var fast = Object.Instantiate(Settings);
         foreach (var line in fast.lines) line.holdSeconds = .01f;
-        fast.pictureFadeSeconds = fast.captionFadeSeconds = .01f; fast.titleHoldSeconds = 20;
+        fast.pictureFadeSeconds = fast.captionFadeSeconds = .01f; fast.titleHoldSeconds = 2;
         SaveMenuUI.Instance.IntroSettingsOverride = fast;
         SaveMenuUI.Instance.AskNewGame(); yield return Frames(); Click(Find("确认"));
         double deadline = EditorApplication.timeSinceStartup + 15;
         while (Player != null && !Player.ShowingTitle && EditorApplication.timeSinceStartup < deadline) yield return null;
         Assert.That(Player.ShowingTitle, Is.True);
         Space(true); yield return new WaitForSecondsRealtime(.7f);
-        Assert.That(Player.SkipProgress, Is.InRange(.3f, .8f)); yield return Capture("intro-cg-title-hold.png");
+        Assert.That(Player.SkipProgress, Is.Zero); Assert.That(Player.ShowingTitle, Is.True);
         yield return new WaitForSecondsRealtime(1); Space(false); yield return Ready(); AssertOriginalOpening();
         Object.Destroy(fast); SaveMenuUI.Instance.IntroSettingsOverride = null;
-        Object.FindFirstObjectByType<OpeningSequence>().CompleteImmediately();
+        Object.FindFirstObjectByType<OpeningSequence>()?.CompleteImmediately();
         var order = WorkshopOrder.Current;
         order.CloseIntroduction(WorkshopOrder.Phase.Village); order.CloseIntroduction(WorkshopOrder.Phase.Home);
         order.ReadOrder(); order.CloseComputer(); GameFlowModalState.NotifyInteractReleased(); yield return Frames();
@@ -177,10 +187,12 @@ public sealed class IntroCGTests
         Assert.That(Player, Is.Null); Assert.That(GameSessionBootstrap.Generation, Is.EqualTo(1));
         Assert.That(Resources.FindObjectsOfTypeAll<Texture2D>().Count(x => x.name == "IntroCG.SkipCircle"), Is.Zero);
         Assert.That(Resources.FindObjectsOfTypeAll<Sprite>().Count(x => x.name == "IntroCG.SkipCircle"), Is.Zero);
-        Assert.That(Object.FindObjectsByType<OpeningSequence>(FindObjectsSortMode.None).Count(x => x.IsPlaying), Is.EqualTo(1));
-        Assert.That(WorkshopOrder.Current.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Opening)); Assert.That(Time.timeScale, Is.EqualTo(1));
+        Assert.That(Object.FindObjectsByType<OpeningSequence>(FindObjectsSortMode.None).Count(x => x.IsPlaying), Is.Zero);
+        Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
+        Assert.That(GameFlowModalState.IsModalOpen, Is.False);
+        Assert.That(WorkshopOrder.Current.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Village)); Assert.That(Time.timeScale, Is.EqualTo(1));
         var context = GameSessionBootstrap.GetSaveContext();
-        Assert.That(context.ActivePlaySeconds, Is.LessThan(.1)); Assert.That(context.AutoSaveElapsedSeconds, Is.LessThan(.1));
+        Assert.That(context.ActivePlaySeconds, Is.LessThan(2)); Assert.That(context.AutoSaveElapsedSeconds, Is.LessThan(2));
     }
     // Capture live Play-mode canvases at target resolutions; never leave temporary render resources allocated.
     static IEnumerator Capture(string filename, int width = 1920, int height = 1080)
@@ -210,7 +222,7 @@ public sealed class IntroCGTests
             for (int x = (int)center.x - 20; x <= center.x + 20 && x < width; x++)
                 for (int y = (int)center.y - 20; y <= center.y + 20 && y < height; y++)
                     if (x >= 0 && y >= 0 && image.GetPixel(x, y).r > .1f) bright++;
-            Assert.That(bright, Is.GreaterThan(20), "Skip ring must be visibly rendered");
+            if (!Player.ShowingTitle) Assert.That(bright, Is.GreaterThan(20), "Skip ring must be visibly rendered");
         }
         finally
         {

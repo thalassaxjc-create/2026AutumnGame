@@ -41,8 +41,8 @@ namespace GamePersistence
                 ActivePlaySeconds = current.ActivePlaySeconds, AutoSaveElapsedSeconds = current.AutoSaveElapsedSeconds };
         }
 
-        public static SessionLaunchOperation StartNewGame(WorkshopOrderSettings rules = null, SessionSceneAccess scenes = null) =>
-            Launch(null, rules, scenes, false);
+        public static SessionLaunchOperation StartNewGame(WorkshopOrderSettings rules = null, SessionSceneAccess scenes = null,
+            bool openingAlreadyShown = false) => Launch(null, rules, scenes, false, openingAlreadyShown);
 
         public static SessionLaunchOperation Load(SaveRecord record, WorkshopOrderSettings rules = null, SessionSceneAccess scenes = null) =>
             record == null ? SessionLaunchOperation.Failed(SessionLaunchError.InvalidSave, "没有有效存档。") : Launch(record, rules, scenes, false);
@@ -54,7 +54,8 @@ namespace GamePersistence
             return Launch(read.Value, rules, scenes, read.UsedBackup);
         }
 
-        static SessionLaunchOperation Launch(SaveRecord source, WorkshopOrderSettings rules, SessionSceneAccess scenes, bool backup)
+        static SessionLaunchOperation Launch(SaveRecord source, WorkshopOrderSettings rules, SessionSceneAccess scenes, bool backup,
+            bool openingAlreadyShown = false)
         {
             if (!Application.isPlaying) return SessionLaunchOperation.Failed(SessionLaunchError.NotPlaying, "请在 Play 模式启动游戏会话。");
             if (IsSwitching || SceneTransitionState.IsLoading || SceneManager.sceneCount != 1 || SaveManager.Instance?.IsSaving == true)
@@ -94,7 +95,7 @@ namespace GamePersistence
             }
             var operation = new SessionLaunchOperation();
             IsSwitching = true; IsRestoring = record != null;
-            instance.StartCoroutine(instance.Switch(prepared, record, scenes ?? new SessionSceneAccess(), operation, backup));
+            instance.StartCoroutine(instance.Switch(prepared, record, scenes ?? new SessionSceneAccess(), operation, backup, openingAlreadyShown));
             return operation;
         }
 
@@ -106,7 +107,7 @@ namespace GamePersistence
         }
 
         IEnumerator Switch(GameStateSnapshots.Prepared prepared, SaveRecord record, SessionSceneAccess scenes,
-            SessionLaunchOperation result, bool usedBackup)
+            SessionLaunchOperation result, bool usedBackup, bool openingAlreadyShown)
         {
             Scene oldScene = SceneManager.GetActiveScene();
             var oldData = GameStateSnapshots.RetainCurrent();
@@ -151,7 +152,7 @@ namespace GamePersistence
                     SceneManager.SetActiveScene(candidate);
                     var player = SessionSceneAccess.Player(candidate);
                     if (record != null) fallback = SessionSceneAccess.RestorePosition(candidate, player, record.Snapshot.Location);
-                    WorkshopOrderGuide.AttachSessionScene(candidate);
+                    WorkshopOrderGuide.AttachSessionScene(candidate, openingAlreadyShown);
                     Physics.SyncTransforms();
                 }
                 catch (Exception error) { failure = error; }

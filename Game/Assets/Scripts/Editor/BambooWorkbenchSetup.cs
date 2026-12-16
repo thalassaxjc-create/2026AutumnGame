@@ -271,6 +271,12 @@ public static class BambooWorkbenchSetup
     public static void RunAllTests() =>
         RunTests(new Filter { testMode = TestMode.EditMode }, "Running full project EditMode tests...");
 
+    [MenuItem("宣纸帘/运行开头CG与主菜单测试")]
+    public static void RunIntroTests() =>
+        RunTests(new Filter { testMode = TestMode.EditMode,
+            testNames = new[] { nameof(IntroCGTests), nameof(MainMenuTests), nameof(SaveMenuUITests) } },
+            "Running CG and menu regression tests...");
+
     static void RunTests(Filter filter, string message)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("请先停止 Play Mode。");

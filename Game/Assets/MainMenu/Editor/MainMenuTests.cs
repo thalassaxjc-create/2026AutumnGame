@@ -170,11 +170,10 @@ public sealed class MainMenuTests
         }
         Assert.That(Object.FindFirstObjectByType<PlayerController>(), Is.Not.Null);
         Assert.That(Object.FindObjectsByType<WorkshopOrderGuide>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
-        Assert.That(Object.FindFirstObjectByType<OpeningSequence>(), Is.Not.Null);
-        Assert.That(WorkshopOrder.Current.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Opening));
+        Assert.That(Object.FindFirstObjectByType<OpeningSequence>(), Is.Null);
+        Assert.That(WorkshopOrder.Current.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Village));
         Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
         Assert.That(Object.FindFirstObjectByType<MainMenuController>(), Is.Null);
-        Object.FindFirstObjectByType<OpeningSequence>().CompleteImmediately();
         Assert.That(WorkshopOrder.Current.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Village));
         Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
         Object.Destroy(intro);

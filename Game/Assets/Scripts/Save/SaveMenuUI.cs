@@ -246,7 +246,7 @@ namespace GamePersistence
             }
             // The loader installs state directly. Release only our own modal; the old scene releases settings on disable.
             pause?.Dispose(); pause = null; GameFlowModalState.Release(this, false);
-            var operation = record == null ? GameSessionBootstrap.StartNewGame(scenes: SceneAccessOverride)
+            var operation = record == null ? GameSessionBootstrap.StartNewGame(scenes: SceneAccessOverride, openingAlreadyShown: true)
                 : GameSessionBootstrap.Load(record, scenes: SceneAccessOverride);
             yield return operation;
             if (activeIntro != null) { activeIntro.gameObject.SetActive(false); Destroy(activeIntro.gameObject); activeIntro = null; }

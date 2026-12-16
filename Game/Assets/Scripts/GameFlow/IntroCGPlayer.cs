@@ -38,6 +38,16 @@ public sealed class IntroCGPlayer : MonoBehaviour
     }
     void Build()
     {
+        // Overlay canvases alone do not count as a rendering camera in Game View.
+        // Keep this camera with the cover until the caller has finished loading the world.
+        var cameraObject = new GameObject("CG过渡相机", typeof(Camera));
+        cameraObject.transform.SetParent(transform, false);
+        var camera = cameraObject.GetComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        camera.cullingMask = 0;
+        camera.depth = -100;
+        camera.allowHDR = camera.allowMSAA = false;
         WorkshopStoryUI.ConfigureOverlay(gameObject, 1100);
         WorkshopStoryUI.Panel(transform, "纯黑背景", new Rect(0, 0, 1, 1), Color.black, true);
         var stage = WorkshopStoryUI.Region(transform, "完整画面", new Rect(0, 0, 1, 1));
@@ -138,13 +148,13 @@ public sealed class IntroCGPlayer : MonoBehaviour
                 yield return Fade(captionGroup, 0, settings.captionFadeSeconds);
             }
             yield return Fade(pictureGroup, 0, settings.pictureFadeSeconds);
-            if (!WasSkipped)
-            {
-                ShowingTitle = true;
-                yield return Fade(titleGroup, 1, settings.titleFadeInSeconds);
-                yield return Wait(settings.titleHoldSeconds);
-                yield return Fade(titleGroup, 0, settings.titleFadeOutSeconds);
-            }
+            // Skipping the story must still show the title, even while Space remains held.
+            ShowingTitle = true;
+            SkipProgress = 0;
+            skipView.SetActive(false);
+            yield return Fade(titleGroup, 1, settings.titleFadeInSeconds);
+            yield return Wait(settings.titleHoldSeconds);
+            yield return Fade(titleGroup, 0, settings.titleFadeOutSeconds);
         }
         finally
         {
@@ -157,19 +167,19 @@ public sealed class IntroCGPlayer : MonoBehaviour
     {
         float start = group.alpha;
         if (Mathf.Approximately(start, target)) yield break;
-        for (float elapsed = 0; elapsed < seconds && !WasSkipped; elapsed += Time.unscaledDeltaTime)
+        for (float elapsed = 0; elapsed < seconds && (!WasSkipped || ShowingTitle); elapsed += Time.unscaledDeltaTime)
         {
             group.alpha = Mathf.Lerp(start, target, elapsed / Mathf.Max(.001f, seconds)); yield return null;
         }
-        group.alpha = WasSkipped ? 0 : target;
+        group.alpha = WasSkipped && !ShowingTitle ? 0 : target;
     }
     IEnumerator Wait(float seconds)
     {
-        for (float elapsed = 0; elapsed < seconds && !WasSkipped; elapsed += Time.unscaledDeltaTime) yield return null;
+        for (float elapsed = 0; elapsed < seconds && (!WasSkipped || ShowingTitle); elapsed += Time.unscaledDeltaTime) yield return null;
     }
     void Update()
     {
-        if (!IsPlaying || WasSkipped) return;
+        if (!IsPlaying || WasSkipped || ShowingTitle) return;
         bool held = Keyboard.current != null && Keyboard.current.spaceKey.isPressed;
         SkipProgress = held ? Mathf.Clamp01(SkipProgress + Time.unscaledDeltaTime / Mathf.Max(.01f, settings.skipHoldSeconds)) : 0;
         ring.fillAmount = SkipProgress;

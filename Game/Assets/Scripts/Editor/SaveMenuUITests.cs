@@ -83,7 +83,7 @@ public sealed class SaveMenuUITests
         Click(Find("开始游戏")); yield return WaitReady();
         Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(SceneTransitionState.WorldScenePath));
         SaveManager.Instance.ConfigureStore(store);
-        Object.FindFirstObjectByType<OpeningSequence>().CompleteImmediately();
+        Object.FindFirstObjectByType<OpeningSequence>()?.CompleteImmediately();
         var order = WorkshopOrder.Current;
         order.CloseIntroduction(WorkshopOrder.Phase.Village); order.CloseIntroduction(WorkshopOrder.Phase.Home);
         order.ReadOrder(); order.CloseComputer(); GameFlowModalState.NotifyInteractReleased();
@@ -158,7 +158,8 @@ public sealed class SaveMenuUITests
         Click(Find("新游戏")); yield return Frames(); AssertConfirmationBounds();
         yield return Screenshot("save-stage5-new-game-confirm.png"); Click(Find("确认")); yield return WaitReady();
         Assert.That(WorkshopOrder.Current.Days, Is.EqualTo(1));
-        Assert.That(Object.FindFirstObjectByType<OpeningSequence>().IsPlaying, Is.True);
+        Assert.That(Object.FindFirstObjectByType<OpeningSequence>(), Is.Null);
+        Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
     }
 
     [UnityTest]

@@ -98,7 +98,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         AttachSessionScene(scene);
     }
 
-    internal static void AttachSessionScene(Scene scene)
+    internal static void AttachSessionScene(Scene scene, bool openingAlreadyShown = false)
     {
         if (scene.path != SceneTransitionState.WorldScenePath && scene.path != SceneTransitionState.WorkshopScenePath &&
             scene.path != SceneTransitionState.HomeScenePath) return;
@@ -107,10 +107,10 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         var root = new GameObject("主线订单引导", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),
             typeof(GraphicRaycaster));
         SceneManager.MoveGameObjectToScene(root, scene);
-        root.AddComponent<WorkshopOrderGuide>().Configure(scene);
+        root.AddComponent<WorkshopOrderGuide>().Configure(scene, openingAlreadyShown);
     }
 
-    void Configure(Scene scene)
+    void Configure(Scene scene, bool openingAlreadyShown)
     {
         sceneCamera = Camera.main;
         ConfigureCanvas();
@@ -154,7 +154,10 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             ConfigureForestTarget();
 
             if (order.CurrentPhase == WorkshopOrder.Phase.Opening)
-                gameObject.AddComponent<OpeningSequence>().Begin(order);
+            {
+                if (openingAlreadyShown) order.CompleteOpening();
+                else gameObject.AddComponent<OpeningSequence>().Begin(order);
+            }
             else if (!GamePersistence.GameSessionBootstrap.IsRestoring)
                 dayOverlay.ShowMorning();
         }
