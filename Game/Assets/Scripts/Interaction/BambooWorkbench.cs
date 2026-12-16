@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>挂在 BambooAreaMat 上：区域内 E 进入、空格放料、鼠标加工、Esc 返回。</summary>
@@ -134,8 +134,8 @@ public class BambooWorkbench : MonoBehaviour
             Close();
             return;
         }
-        bool mouseReleased = Mouse.current == null || (!Mouse.current.leftButton.isPressed && !Mouse.current.rightButton.isPressed);
-        flow.Tick(Progress, Time.deltaTime, mouseReleased);
+        bool released = Mouse.current?.leftButton.isPressed != true && keyboard?.spaceKey.isPressed != true;
+        flow.Tick(Progress, Time.deltaTime, released);
         view.SetFlowPresentation(flow.Offset, flow.Alpha, flow.AwaitingRelease);
         if (flow.BlocksInput)
         {
@@ -161,7 +161,7 @@ public class BambooWorkbench : MonoBehaviour
         {
             held = false;
             float vertical = keyboard == null ? 0 : (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
-            bool pulling = Mouse.current != null && Mouse.current.rightButton.isPressed;
+            bool pulling = Progress.Stage == BambooCraftProgress.Step.Drawing && keyboard?.spaceKey.isPressed == true;
             Progress.TickFinishing(Time.deltaTime, vertical, pulling);
             WorkshopOrder.Current?.ObserveBamboo(Progress);
             view.FinishingInput(pulling);
@@ -308,11 +308,12 @@ public class BambooWorkbench : MonoBehaviour
             return false;
 #if UNITY_EDITOR
         if (WorkshopPracticeMode.Enabled && !lesson)
-            practiceProgress = BambooCraftProgress.CreatePractice(step, order?.HasUpgradedKnife == true);
+            practiceProgress = BambooCraftProgress.CreatePractice(step, order?.HasUpgradedKnife == true, order?.HasDrawingComb == true);
 #endif
         if (lesson)
             practiceProgress = new BambooCraftProgress(() => 0f, () => false);
         Progress.UpgradedKnife = !lesson && order?.HasUpgradedKnife == true;
+        Progress.HasDrawingComb = !lesson && order?.HasDrawingComb == true;
         GameFlowModalState.Acquire(this);
         if (view == null) view = BambooWorkbenchView.Create(Progress);
         else

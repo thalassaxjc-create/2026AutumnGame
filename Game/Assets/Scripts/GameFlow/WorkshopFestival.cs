@@ -11,6 +11,7 @@ public sealed partial class WorkshopOrder
         public int ReviewFirst, ReviewSecond, ReviewLast, RegistrationRound;
         public int Bulletins, Titles, PaperStep;
         public bool ZhouOrder, AilinOrder, Follows, ExtraPattern;
+        public bool SmithTipPending, SmithTipSeen;
         public string TrialId;
         internal FestivalState Copy() => (FestivalState)MemberwiseClone();
     }

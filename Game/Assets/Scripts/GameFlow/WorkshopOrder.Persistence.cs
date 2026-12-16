@@ -72,6 +72,8 @@ public sealed partial class WorkshopOrder
         public bool TeaNoticeCompleted;
         public bool HasUpgradedKnife;
         public bool HasAutomaticShuttle;
+        public bool HasDrawingComb;
+        public int CollectorSaleAmount;
         public bool HasOfficialTip;
         public bool OfficialJobCompleted;
         public FestivalState Festival;
@@ -138,6 +140,8 @@ public sealed partial class WorkshopOrder
             TeaNoticeCompleted = TeaNoticeCompleted,
             HasUpgradedKnife = HasUpgradedKnife,
             HasAutomaticShuttle = HasAutomaticShuttle,
+            HasDrawingComb = HasDrawingComb,
+            CollectorSaleAmount = CollectorSaleAmount,
             HasOfficialTip = HasOfficialTip,
             OfficialJobCompleted = OfficialJobCompleted,
             Festival = festival.Copy(),
@@ -276,6 +280,9 @@ public sealed partial class WorkshopOrder
         order.TeaNoticeCompleted = data.TeaNoticeCompleted;
         order.HasUpgradedKnife = data.HasUpgradedKnife;
         order.HasAutomaticShuttle = data.HasAutomaticShuttle;
+        order.HasDrawingComb = data.HasDrawingComb;
+        SnapshotGuard.Range(data.CollectorSaleAmount, 0, int.MaxValue, "collector sale");
+        order.CollectorSaleAmount = data.CollectorSaleAmount;
         order.HasOfficialTip = data.HasOfficialTip;
         order.OfficialJobCompleted = data.OfficialJobCompleted;
         order.festival = data.Festival?.Copy() ?? new FestivalState();
@@ -347,7 +354,7 @@ public sealed partial class WorkshopOrder
         foreach (CurtainSnapshot c in data.Curtains)
         {
             SnapshotGuard.Require(c != null && !string.IsNullOrWhiteSpace(c.Id) && !all.ContainsKey(c.Id), "curtain id");
-            SnapshotGuard.Range(c.State, 0, (int)CurtainState.Dried, "curtain state");
+            SnapshotGuard.Range(c.State, 0, (int)CurtainState.OnRack, "curtain state");
             SnapshotGuard.EnumValue(c.Weaving); SnapshotGuard.EnumValue(c.Lacquer);
             SnapshotGuard.EnumValue(c.Pattern); SnapshotGuard.EnumValue(c.Edge);
             if (c.PatternGrade.HasValue) SnapshotGuard.EnumValue(c.PatternGrade.Value);

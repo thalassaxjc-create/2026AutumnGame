@@ -15,6 +15,10 @@ public sealed class MainMenuController : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         loadButton.interactable = true;
+        MenuButtonMotion.Attach(startButton);
+        MenuButtonMotion.Attach(newGameButton);
+        MenuButtonMotion.Attach(loadButton);
+        MenuButtonMotion.Attach(quitButton);
         startButton.onClick.AddListener(StartGame);
         loadButton.onClick.AddListener(OpenSaves);
         newGameButton.onClick.AddListener(NewGame);

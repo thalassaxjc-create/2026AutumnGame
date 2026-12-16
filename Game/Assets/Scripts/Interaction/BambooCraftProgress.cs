@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -27,6 +27,7 @@ public sealed partial class BambooCraftProgress
     public const float SplitGuideTolerance = 0.4f;
     const int ScrapeMinutesPerRound = 5;
     const int GateMinutesPerPass = 5;
+    const int DrawingMinutesPerPass = 5;
     readonly bool[] removed = new bool[Columns * Rows];
     readonly bool[] nodeContact = new bool[3];
     readonly List<Vector2> scars = new List<Vector2>(32);
@@ -97,6 +98,7 @@ public sealed partial class BambooCraftProgress
         splitScoreSum = 0;
         preparationCharged = finishingCharged = false;
         batchIsSpotted = spotted;
+        pairedDraw = false;
         ResetSurface();
         Stage = Step.Splitting;
         Say($"已放置{(spotted ? "斑竹" : "青竹")}。按住左键沿亮线横划，松开获得 {PiecesPerBatch} 块粗竹片");
@@ -114,7 +116,8 @@ public sealed partial class BambooCraftProgress
         if (!finishingCharged && Stage == Step.CraftFinished && DrawingGroupsCompleted == FinishingGroups)
         {
             finishingCharged = true;
-            minutes += Mathf.Max(0, finishingMinutes - (FinishingGroups - GatePassCount) * GateMinutesPerPass);
+            minutes += Mathf.Max(0, finishingMinutes - (FinishingGroups - GatePassCount) * GateMinutesPerPass
+                - (FinishingGroups - DrawingPassCount) * DrawingMinutesPerPass);
         }
         return minutes;
     }

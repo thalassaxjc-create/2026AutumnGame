@@ -73,6 +73,7 @@ public sealed class GameStateSnapshotTests
     {
         Production(Order);
         Assert.That(Order.TryBuyKnifeUpgrade(), Is.True);
+        Assert.That(Order.TryBuyDrawingComb(), Is.True);
         Assert.That(Order.TryBuySpottedBamboo(), Is.True);
         Assert.That(Order.TryFinishTeaNotice(), Is.True);
         GreenBambooBag.RestoreSnapshot(3);
@@ -84,6 +85,8 @@ public sealed class GameStateSnapshotTests
             GameStateSnapshots.RestoreBusinessState(data, settings);
             Same(data, GameStateSnapshots.Capture());
             Assert.That(Order.TryBuyKnifeUpgrade(), Is.False);
+            Assert.That(Order.HasDrawingComb, Is.True);
+            Assert.That(Order.TryBuyDrawingComb(), Is.False);
             Assert.That(Order.TryFinishTeaNotice(), Is.False);
             Assert.That(GreenBambooBag.Count, Is.EqualTo(3));
         }
@@ -175,6 +178,11 @@ public sealed class GameStateSnapshotTests
         Assert.That(Order.Begin(WorkshopOrder.Stage.Lacquer), Is.True);
         Order.ConfirmLacquer(new LacquerMinigameController.LacquerResult { grade = LacquerMinigameController.LacquerGrade.D, gameMinutes = 20 });
         Assert.That(Order.BeginDrying(), Is.True); Order.AdvanceTime(settings.dryingMinutes);
+        var onRack = GameStateSnapshots.Capture();
+        GameStateSnapshots.RestoreBusinessState(onRack, settings);
+        Assert.That(Order.RackReadyCount, Is.EqualTo(1));
+        Assert.That(Order.Submit(), Is.False);
+        Assert.That(Order.TryCollectDried(), Is.True);
         Assert.That(Order.Submit(), Is.True);
         var submitted = GameStateSnapshots.Capture();
         for (int i = 0; i < 2; i++)

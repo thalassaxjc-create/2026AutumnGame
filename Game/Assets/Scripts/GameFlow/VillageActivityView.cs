@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
@@ -24,6 +24,7 @@ internal sealed class VillageActivityView
     Text[] firstCorners;
     Text[] secondCorners;
     Text firstProofCaption;
+    Text toolDescription;
     readonly WorkshopToolGraphic[] toolPreviews = new WorkshopToolGraphic[OptionCount];
     readonly Button primary;
     readonly Text primaryLabel;
@@ -127,6 +128,7 @@ internal sealed class VillageActivityView
     internal void SetContent(string heading, string description)
     {
         title.text = heading;
+        if (toolDescription != null) toolDescription.gameObject.SetActive(false);
         if (proof != null)
             proof.SetActive(false);
         if (pullGauges != null)
@@ -268,13 +270,27 @@ internal sealed class VillageActivityView
         Bind(headerAction, headerActionLabel, caption, action, enabled);
     }
 
-    internal void ShowTool(int index, bool shuttle)
+    internal void ShowTool(int index, bool shuttle, string description, bool comb = false)
     {
+        if (toolDescription == null)
+        {
+            toolDescription = WorkshopStoryUI.Label(card, "工具说明", "", new Rect(.06f, .607f, .88f, .105f),
+                23, new Color32(255, 219, 153, 255), TextAnchor.MiddleLeft);
+            toolDescription.raycastTarget = false;
+            toolDescription.horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+        toolDescription.gameObject.SetActive(true);
+        toolDescription.text = ToolHoverHint.Prompt;
+        Layout(bodyViewport != null ? bodyViewport : body.rectTransform, new Rect(.06f, .72f, .88f, .108f));
+        Layout((RectTransform)options[0].transform, new Rect(.06f, .145f, .88f, .085f));
+        Layout((RectTransform)options[index].transform, new Rect(.06f, .49f - (index - 1) * .115f, .88f, .095f));
         if (toolPreviews[index] == null)
         {
             var swatch = WorkshopStoryUI.Region(options[index].transform, "工具样图", new Rect(.052f, .10f, .22f, .80f));
             toolPreviews[index] = swatch.gameObject.AddComponent<WorkshopToolGraphic>();
-            toolPreviews[index].Show(shuttle);
+            toolPreviews[index].Show(shuttle, comb);
+            options[index].gameObject.AddComponent<ToolHoverHint>().Bind(toolDescription, description);
+            optionLabels[index].resizeTextForBestFit = true;
         }
         toolPreviews[index].gameObject.SetActive(true);
         Layout(optionLabels[index].rectTransform, new Rect(.286f, .03f, .69f, .94f));

@@ -19,6 +19,13 @@ public sealed partial class BambooCraftProgress
     float dangerTimer, unsafePullTime;
     int dangerPhase, drawingErrorsTotal;
     int drawingDefectiveInput;
+    // Freeze the size of a pull when rods leave the stock. Equipping the comb
+    // between two half-batches must not double the yield of the second one.
+    public bool HasDrawingComb { get; internal set; }
+    bool pairedDraw;
+    public int DrawingPassCount => pairedDraw ||
+        (HasDrawingComb && DrawingGroupsCompleted == 0 && Stage == Step.DrawingReady) ? 1 : FinishingGroups;
+    int DrawingYield => pairedDraw ? ThreadsPerBatch : RodsPerGroup;
     int spottedGoodThreads;
     int spottedDefectiveThreads;
 
@@ -63,9 +70,9 @@ public sealed partial class BambooCraftProgress
         : preFinishingAccuracy * 0.5f + GateAccuracy * 0.25f + DrawingAccuracy * 0.25f;
 
 #if UNITY_EDITOR
-    internal static BambooCraftProgress CreatePractice(Step step, bool upgradedKnife)
+    internal static BambooCraftProgress CreatePractice(Step step, bool upgradedKnife, bool drawingComb = false)
     {
-        var craft = new BambooCraftProgress(consumeBamboo: () => true) { UpgradedKnife = upgradedKnife };
+        var craft = new BambooCraftProgress(consumeBamboo: () => true) { UpgradedKnife = upgradedKnife, HasDrawingComb = drawingComb };
         switch (step)
         {
             case Step.Splitting:
@@ -124,6 +131,7 @@ public sealed partial class BambooCraftProgress
         DefectiveCount -= InheritedDefectivePieces;
         GatePassCount = UpgradedKnife ? 1 : FinishingGroups;
         GatesCompleted = PerfectGates = DrawingGroupsCompleted = drawingErrorsTotal = 0;
+        pairedDraw = false;
         DrawProgress = Tension = 0;
         DrawErrors = 0;
         DrawNeedsRelease = false;
@@ -155,9 +163,12 @@ public sealed partial class BambooCraftProgress
     public bool BeginDrawingGroup()
     {
         if (Stage != Step.DrawingReady || DrawingGroupsCompleted >= FinishingGroups) return false;
+        bool pair = HasDrawingComb && DrawingGroupsCompleted == 0;
         int good = goodRodOutputs[DrawingGroupsCompleted];
-        int defective = RodsPerGroup - good;
+        if (pair) good += goodRodOutputs[1];
+        int defective = (pair ? ThreadsPerBatch : RodsPerGroup) - good;
         if (RodCount < good || DefectiveRodCount < defective) return false;
+        pairedDraw = pair;
         RodCount -= good;
         DefectiveRodCount -= defective;
         drawingDefectiveInput = defective;
@@ -168,8 +179,8 @@ public sealed partial class BambooCraftProgress
         dangerTimer = 1.5f;
         Stage = Step.Drawing;
         Say(drawingDefectiveInput > 0
-            ? $"本组有 {drawingDefectiveInput} 根残次竹条；按住右键抽丝，松开降张力"
-            : "按住右键拉拽，松开回落张力；分段抽拉，避开红色危险区");
+            ? $"本组有 {drawingDefectiveInput} 根残次竹条；按住空格抽丝，松开降张力"
+            : "按住空格抽丝，松开回落张力；分段抽拉，避开红色危险区");
         return true;
     }
 
@@ -270,24 +281,24 @@ public sealed partial class BambooCraftProgress
         {
             DrawErrors++; drawingErrorsTotal++; FinishingFeedbackSerial++;
             DrawNeedsRelease = true;
-            Say("张力过高，纤维受损！松开右键，等张力降到 24% 以下再继续");
+            Say("张力过高，纤维受损！松开空格，等张力降到 24% 以下再继续");
             return;
         }
-        DrawProgress = Mathf.Min(1, DrawProgress + dt * 0.1f);
+        DrawProgress = Mathf.Min(1, DrawProgress + dt / 5f);
         if (DrawProgress < 1) return;
-        int defective = Mathf.Min(RodsPerGroup, drawingDefectiveInput + DrawErrors * 5);
+        int defective = Mathf.Min(DrawingYield, drawingDefectiveInput + DrawErrors * 5);
         DefectiveThreadCount += defective;
-        ThreadCount += RodsPerGroup - defective;
+        ThreadCount += DrawingYield - defective;
         if (batchIsSpotted)
         {
             spottedDefectiveThreads += defective;
-            spottedGoodThreads += RodsPerGroup - defective;
+            spottedGoodThreads += DrawingYield - defective;
         }
-        DrawingGroupsCompleted++;
+        DrawingGroupsCompleted += pairedDraw ? FinishingGroups : 1;
         Tension = 0;
         Stage = DrawingGroupsCompleted == FinishingGroups ? Step.CraftFinished : Step.DrawingReady;
         Say(Stage == Step.CraftFinished
-            ? $"两组抽丝完成！本批 {ThreadsPerBatch} 根已入库，合格与残次分别计数"
+            ? $"抽丝完成！本批 {ThreadsPerBatch} 根已入库，合格与残次分别计数"
             : $"本组 {RodsPerGroup} 根已入库");
     }
 

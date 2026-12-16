@@ -321,9 +321,9 @@ public class BambooWorkbenchView : MonoBehaviour
         bool complete = step == BambooCraftProgress.Step.CraftFinished;
         int passes = progress.GatePassCount;
         int number = Mathf.Min(progress.GatesCompleted + (step == BambooCraftProgress.Step.GatePassing ? 1 : 0), passes);
-        stage.text = gate ? "对齐刀孔，穿过剑门" : complete ? "本批加工完成" : step == BambooCraftProgress.Step.DrawingReady ? "本轮竹丝已入库" : "分段抽出竹丝";
+        stage.text = gate ? "对齐刀孔，穿过剑门" : complete ? "本批加工完成" : step == BambooCraftProgress.Step.DrawingReady ? (progress.DrawingGroupsCompleted == 0 ? "竹条已备好" : "本轮竹丝已入库") : progress.DrawingPassCount == 1 ? "双排丝梳 · 并排抽丝" : "分段抽出竹丝";
         workHint.text = gate ? $"第 {number} / {passes} 轮    对准后松开按键，让竹片回平"
-            : complete ? $"本批产出 {BambooCraftProgress.ThreadsPerBatch} 根竹丝" : $"第 {Mathf.Min(progress.DrawingGroupsCompleted + 1, BambooCraftProgress.FinishingGroups)} / {BambooCraftProgress.FinishingGroups} 轮    张力升高时松手";
+            : complete ? $"本批产出 {BambooCraftProgress.ThreadsPerBatch} 根竹丝" : $"第 {Mathf.Min(progress.DrawingGroupsCompleted + 1, progress.DrawingPassCount)} / {progress.DrawingPassCount} 轮    张力升高时松手";
         stats.text = gate ? $"通过 {progress.GatesCompleted} / {passes}" : complete ? "进度 100%" : $"抽丝 {Mathf.FloorToInt(progress.DrawProgress * 100)}%";
         coverageFill.sizeDelta = new Vector2(246 * (gate ? progress.GatesCompleted / (float)passes : complete ? 1 : progress.DrawProgress), 9);
         detail.text = gate ? $"碰刃 {progress.GatesCompleted - progress.PerfectGates + (step == BambooCraftProgress.Step.GatePassing && progress.GateDamaged ? 1 : 0)} 次\n目标 {progress.RodsPerGate} 根 / 轮"
@@ -336,8 +336,9 @@ public class BambooWorkbenchView : MonoBehaviour
             : $"合格丝 {progress.ThreadCount}\n残次丝 {progress.DefectiveThreadCount}";
         inventory.text = $"库存    竹条 {progress.RodCount}    残条 {progress.DefectiveRodCount}    竹丝 {progress.ThreadCount}    残丝 {progress.DefectiveThreadCount}";
         prompt.text = complete ? "竹丝已入库，进度已保存" : gate ? "对准刀孔，避免碰刃"
-            : progress.DrawNeedsRelease ? "等张力降到 24% 以下" : progress.DangerWarning ? "留意即将出现的红区" : progress.DangerActive ? "松手回落，避开红区" : "按住抽丝，松手降张力";
-        action.text = complete ? "ESC  返回工坊\n空格  加工青竹" : gate ? "W 上移    S 下移\n松键  回平" : "右键按住  抽丝\n松开  降张力";
+            : progress.DrawNeedsRelease ? "等张力降到 24% 以下" : progress.DangerWarning ? "留意即将出现的红区" : progress.DangerActive ? "松手回落，避开红区" : "按住空格抽丝，松手降张力";
+        action.text = complete ? "ESC  返回工坊\n空格  加工青竹" : gate ? "W 上移    S 下移\n松键  回平" : "按住空格  抽丝\n松开  降张力";
+        if (awaitingRelease && !gate && !complete) action.text = "先松开空格，再按住抽丝";
         if (complete && lastSpotted is > 0) action.text = "ESC  返回工坊\n空格 青竹    V 斑竹";
     }
 

@@ -434,6 +434,7 @@ public sealed class WorkshopPatternOrderTests
         Assert.That(order.CollectorCurtainGrade, Is.EqualTo(combinedGrade));
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Home));
         Assert.That(order.TrySellToCollector(), Is.True);
+        Assert.That(order.CollectorSaleAmount, Is.EqualTo(salePrice));
         Assert.That(order.LastDelivery, Is.Null);
         Assert.That((order.DriedCurtains, order.DeliveredCount, order.TodayIncome), Is.EqualTo((2, 0, salePrice)));
         Assert.That(order.CollectorCurtainGrade, Is.EqualTo(WorkshopOrder.QualityGrade.B));

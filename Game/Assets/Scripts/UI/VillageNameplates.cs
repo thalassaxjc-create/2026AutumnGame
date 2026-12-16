@@ -16,10 +16,14 @@ internal sealed class VillageNameplates
         public Vector3 offset;
         public string title;
         public bool place;
+        public VillageSpottedGrove grove;
     }
 
     readonly RectTransform layer, notice;
     readonly Text[] tasks;
+    readonly Text news;
+    readonly WorkshopHudV2 overlay;
+    public float HintDepth { get; private set; }
     readonly List<Entry> entries = new();
     readonly List<Rect> occupied = new(24);
 
@@ -34,6 +38,8 @@ internal sealed class VillageNameplates
 
         Text Hint(string name) => hud.Find(name)?.GetComponent<Text>();
         tasks = new[] { Hint("任务提示"), Hint("茶摊支线提示"), Hint("富商情报提示") };
+        news = Hint("北街快报");
+        overlay = hud.GetComponent<WorkshopHudV2>();
         notice = hud.Find("夜间小贩提示") as RectTransform;
 
         // Bind once, after scene actors and the day's visitors have been created.
@@ -49,6 +55,7 @@ internal sealed class VillageNameplates
             {
                 entry.group = VillageGuideGraphic.Plaque(layer, actor.DisplayName);
                 var sign = actor.transform.parent;
+                entry.grove = actor.GetComponentInParent<VillageSpottedGrove>();
                 var board = sign.Find("木牌");
                 if (board && board.TryGetComponent(out Renderer renderer)) renderer.enabled = false;
                 // The old wooden strips were attached to one side of each stall.
@@ -112,7 +119,7 @@ internal sealed class VillageNameplates
 
     internal void Hide() => Show(layer, false);
 
-    internal void Draw(Camera camera, Vector3 player, RectTransform home, RectTransform shop)
+    internal void Draw(Camera camera, Vector3 player, RectTransform home, RectTransform shop, RectTransform arrow)
     {
         Show(layer, true);
         Vector2 size = layer.rect.size;
@@ -128,12 +135,26 @@ internal sealed class VillageNameplates
         if (notice && notice.gameObject.activeInHierarchy)
             occupied.Add(new Rect(notice.anchoredPosition.x, size.y + notice.anchoredPosition.y - notice.rect.height,
                 notice.rect.width, notice.rect.height));
+        HintDepth = 250;
+        if (notice && notice.gameObject.activeInHierarchy)
+            HintDepth = Mathf.Max(HintDepth, -notice.anchoredPosition.y + notice.rect.height);
+        if (overlay)
+        {
+            overlay.ReserveGains(occupied, size.y);
+            HintDepth = Mathf.Max(HintDepth, overlay.GainsBottom);
+        }
+        if (news && news.isActiveAndEnabled)
+        {
+            Vector2 extent = news.rectTransform.sizeDelta;
+            occupied.Add(new Rect(Vector2.Scale(news.rectTransform.anchorMin, size) - extent * .5f, extent));
+        }
         occupied.Add(new Rect(size.x - 1145, 0, 1145, 144));
         Reserve(home, size);
         Reserve(shop, size);
+        Reserve(arrow, size);
         foreach (var e in entries)
         {
-            if (!e.pivot || !e.pivot.gameObject.activeInHierarchy)
+            if (!e.pivot || !e.pivot.gameObject.activeInHierarchy || (e.grove && e.grove.ShowingEntranceHint))
             {
                 Show(e.group, false);
                 continue;

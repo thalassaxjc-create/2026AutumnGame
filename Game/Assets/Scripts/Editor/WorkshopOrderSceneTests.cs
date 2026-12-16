@@ -195,7 +195,7 @@ public sealed class WorkshopOrderSceneTests
         IEnumerator Leave()
         {
             yield return Press(keyboard, Key.Escape);
-            yield return CloseJournal();
+            yield return CloseJournal(keyboard);
             yield return Frames(3);
         }
     }
@@ -1079,11 +1079,11 @@ public sealed class WorkshopOrderSceneTests
                     Assert.That(Find(reportComputer.Screen, "结算明细").GetComponent<TMP_Text>().text, Does.Contain("纹样 D"));
                 Click(reportComputer.Screen, "确认");
                 if (day == 1 && sheet == 1)
-                    yield return CloseJournal(checkPeople: true);
+                    yield return CloseJournal(keyboard, checkPeople: true);
                 else
                 {
                     yield return Frames(2);
-                    Assert.That(GameObject.Find("关闭手册"), Is.Null, "重复交付静默入册");
+                    Assert.That(GameObject.Find("宣纸帘手册"), Is.Null, "重复交付静默入册");
                 }
             }
             if (order.IsTeachingDay)
@@ -1114,7 +1114,7 @@ public sealed class WorkshopOrderSceneTests
                 yield return ClickAfterLayout(GameObject.Find("给艾琳带走"));
                 Assert.That(order.LessonSucceeded, Is.True);
                 yield return Press(keyboard, Key.Escape);
-                yield return CloseJournal();
+                yield return CloseJournal(keyboard);
                 yield return LoadSceneAndWait(SceneTransitionState.WorldSceneName);
             }
             Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.OrderComplete));
@@ -1142,7 +1142,7 @@ public sealed class WorkshopOrderSceneTests
                 yield return Frames(2);
                 Assert.That(results.text, Does.Contain("行李箱"));
                 Click(GameObject.Find("收工"));
-                yield return CloseJournal();
+                yield return CloseJournal(keyboard);
             }
         }
         Assert.That((order.Funds, order.XiaoPiFunds, order.XiaoBaiFunds), Is.EqualTo((1302, 1574, 1362)));
@@ -1203,7 +1203,19 @@ public sealed class WorkshopOrderSceneTests
         Assert.That((GreenBambooBag.Count, order.ElapsedGameMinutes - initialMinutes), Is.EqualTo((2, 20)));
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.NewOrder));
 
+        var smithBody = MarketNpc(VillageMarketDialogue.Role.Blacksmith).GetComponentInChildren<CapsuleCollider>();
+        Assert.That(smithBody && smithBody.enabled && !smithBody.isTrigger, Is.True);
+        var nightBody = MarketNpc(VillageMarketDialogue.Role.NightTrader).GetComponentInChildren<CapsuleCollider>(true);
+        Assert.That(nightBody.gameObject.activeInHierarchy, Is.False);
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.Blacksmith, keyboard);
+        var comb = GameObject.Find($"双排丝梳  ¥{WorkshopOrder.DrawingCombPrice}");
+        Assert.That(comb.GetComponent<Button>().interactable, Is.False);
+        var toolHint = GameObject.Find("工具说明").GetComponent<Text>();
+        var pointer = new PointerEventData(EventSystem.current);
+        ExecuteEvents.Execute(comb, pointer, ExecuteEvents.pointerEnterHandler);
+        Assert.That(toolHint.text, Does.Contain("100 根"));
+        ExecuteEvents.Execute(comb, pointer, ExecuteEvents.pointerExitHandler);
+        Assert.That(toolHint.text, Does.Not.Contain("100 根"));
         Click(GameObject.Find("卖 1 根青竹"));
         Click(GameObject.Find("卖 1 根青竹"));
         Assert.That((GreenBambooBag.Count, order.Funds), Is.EqualTo((0, 30)));
@@ -1241,7 +1253,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         yield return Press(keyboard, Key.Escape);
         yield return Frames(2);
-        Assert.That(GameObject.Find("关闭手册"), Is.Null);
+        Assert.That(GameObject.Find("宣纸帘手册"), Is.Null);
         Assert.That(teaHint.enabled, Is.False, "完成茶摊支线后清除指路文字");
         var collectorHint = GameObject.Find("富商情报提示").GetComponent<Text>();
         Assert.That(collectorHint.enabled, Is.True);
@@ -1269,7 +1281,13 @@ public sealed class WorkshopOrderSceneTests
         order.AdvanceTime(1);
         yield return Frames(2);
         var arrivalHint = GameObject.Find("夜间小贩提示").GetComponent<Image>();
+        Assert.That(arrivalHint.rectTransform.anchoredPosition.y,
+            Is.LessThan(collectorHint.rectTransform.anchoredPosition.y - collectorHint.rectTransform.rect.height));
+        var firstGain = (RectTransform)GameObject.Find("材料获得提示 0").transform;
+        Assert.That(firstGain.anchoredPosition.y,
+            Is.LessThan(arrivalHint.rectTransform.anchoredPosition.y - arrivalHint.rectTransform.rect.height));
         Assert.That(arrivalHint.GetComponentInChildren<Text>().text, Does.Contain("18:00").And.Contain("村口牌楼旁"));
+        Assert.That(nightBody.gameObject.activeInHierarchy, Is.True);
         Color arrivalColor = arrivalHint.color;
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.NightTrader, keyboard);
         Assert.That(arrivalHint.gameObject.activeSelf, Is.False, "提示在交易中隐藏");
@@ -1373,6 +1391,8 @@ public sealed class WorkshopOrderSceneTests
             { grade = LacquerMinigameController.LacquerGrade.S, gameMinutes = 20 });
         Assert.That(order.BeginDrying(), Is.True);
         order.AdvanceTime(order.RemainingDryingMinutes);
+        Assert.That(order.CanUsePatternStation, Is.False);
+        Assert.That(order.TryCollectDried(), Is.True);
         Assert.That(order.IsDrying, Is.False);
         Assert.That(order.CanUsePatternStation, Is.True);
         yield return FinishPattern(order, keyboard, mouse, verifyPreview: false);
@@ -1382,7 +1402,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.XiaoPiSabotaged, Is.False);
         Assert.That(order.CurrentSettlement, Is.Null);
         Click(Object.FindFirstObjectByType<WorkshopComputer>().Screen, "确认");
-        yield return CloseJournal();
+        yield return CloseJournal(keyboard);
         Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
         order.AdvanceTime(18 * 60 - order.Hour * 60 - order.Minute);
         yield return Frames(2);
@@ -1687,7 +1707,13 @@ public sealed class WorkshopOrderSceneTests
         order.Tick(30f, true);
         order.SetClockSpeed(WorkshopOrder.ClockSpeed.Normal);
         Assert.That(order.IsDrying, Is.False);
+        Assert.That(order.RackReadyCount, Is.EqualTo(1));
+        Assert.That(order.Submit(), Is.False);
+        yield return Frames(2);
+        Assert.That(InteractionPromptUI.CurrentMessage, Does.Contain("收取"));
+        yield return Press(keyboard, Key.E);
         Assert.That(order.CanUsePatternStation, Is.EqualTo(!order.ZhouOrder));
+        Assert.That(order.RackReadyCount, Is.Zero);
         Assert.That(order.CanUseTrimStation, Is.EqualTo(!order.ZhouOrder));
     }
 
@@ -1832,7 +1858,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.PlainCurtains, Is.EqualTo(3));
         yield return ClickAfterLayout(GameObject.Find("分开验收 · 390 元"));
         yield return Press(keyboard, Key.Escape);
-        yield return CloseJournal();
+        yield return CloseJournal(keyboard);
     }
 
     static void AssertCustomerBlocksWalking(string name)
@@ -2091,10 +2117,10 @@ public sealed class WorkshopOrderSceneTests
         }
     }
 
-    static IEnumerator CloseJournal(bool checkPeople = false)
+    static IEnumerator CloseJournal(Keyboard keyboard, bool checkPeople = false)
     {
         double deadline = EditorApplication.timeSinceStartup + 10d;
-        while (GameObject.Find("关闭手册") == null)
+        while (GameObject.Find("宣纸帘手册") == null)
         {
             // Batch mode may not finish the journal's end-of-frame screenshot.
             // Its button still lets us verify the recorded entry and resume gameplay.
@@ -2102,7 +2128,6 @@ public sealed class WorkshopOrderSceneTests
             {
                 Click(openBook);
                 yield return Frames(2);
-                break;
             }
             Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待手册弹出");
             yield return null;
@@ -2110,20 +2135,25 @@ public sealed class WorkshopOrderSceneTests
         if (checkPeople)
         {
             string firstEntry = WorkshopOrder.Current.DayName + " · " + WorkshopOrder.Current.OrderName;
-            Assert.That(GameObject.Find("条目标题").GetComponent<Text>().text, Is.EqualTo(firstEntry));
+            Assert.That(GameObject.Find("条目标题").GetComponent<TMP_Text>().text, Is.EqualTo(firstEntry));
             if (!Application.isBatchMode)
                 Assert.That(GameObject.Find("事件截图").GetComponent<RawImage>().texture, Is.Not.Null);
             Click(GameObject.Find("人物书签"));
-            Assert.That(GameObject.Find("条目标题").GetComponent<Text>().text, Is.EqualTo("村口大爷"));
-            Click(GameObject.Find("上一页"));
-            Assert.That(GameObject.Find("条目标题").GetComponent<Text>().text, Is.EqualTo("舅舅"));
+            // This route deliberately talks to the uncle before the elder.
+            // The paper journal opens the first encounter, not the latest one.
+            Assert.That(GameObject.Find("条目标题").GetComponent<TMP_Text>().text, Is.EqualTo("舅舅"));
+            yield return ClickAfterLayout(GameObject.Find("下一页"));
+            Assert.That(GameObject.Find("条目标题").GetComponent<TMP_Text>().text, Is.EqualTo("村口大爷"));
+            yield return ClickAfterLayout(GameObject.Find("上一页"));
+            Assert.That(GameObject.Find("条目标题").GetComponent<TMP_Text>().text, Is.EqualTo("舅舅"));
             Click(GameObject.Find("事件书签"));
-            Assert.That(GameObject.Find("条目标题").GetComponent<Text>().text, Is.EqualTo(firstEntry));
+            Assert.That(GameObject.Find("条目标题").GetComponent<TMP_Text>().text, Is.EqualTo(firstEntry));
             if (!Application.isBatchMode)
                 Assert.That(GameObject.Find("事件截图").GetComponent<RawImage>().texture, Is.Not.Null);
         }
-        Click(GameObject.Find("关闭手册"));
+        yield return Press(keyboard, Key.Escape);
         yield return Frames(2);
+        Assert.That(GameObject.Find("宣纸帘手册"), Is.Null, "Esc 退出手册");
         yield return DismissGuide();
     }
 

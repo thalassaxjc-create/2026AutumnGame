@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>晾晒架交互与世界空间倒计时。阴干期间玩家可自由离开工坊。</summary>
@@ -12,7 +12,8 @@ public sealed class DryingStationTrigger : MonoBehaviour
     Transform countdownPivot;
     Text countdownLabel;
     int displayedRevision = -1;
-    bool wasInRange;
+    const string CollectPrompt = "按 E 收取阴干帘，放入背包";
+    string shownPrompt;
 
     void Awake() => EnsureCountdownView();
 
@@ -29,19 +30,23 @@ public sealed class DryingStationTrigger : MonoBehaviour
         bool inRange = player != null && !GameFlowModalState.IsInteractionBlocked &&
             !SceneTransitionState.IsLoading && HorizontalDistanceSquared(player.transform.position, transform.position)
             <= InteractionDistance * InteractionDistance;
-        bool canStart = inRange && order.CanStartDrying;
-        if (canStart)
-            InteractionPromptUI.ShowAt(Prompt, transform);
-        else if (wasInRange && InteractionPromptUI.CurrentMessage == Prompt)
+        bool collect = inRange && order.CanCollectDried;
+        string prompt = collect ? CollectPrompt : inRange && order.CanStartDrying ? Prompt : null;
+        if (prompt != null)
+            InteractionPromptUI.ShowAt(prompt, transform);
+        else if (shownPrompt != null && InteractionPromptUI.CurrentMessage == shownPrompt)
             InteractionPromptUI.Hide();
-        wasInRange = canStart;
+        shownPrompt = prompt;
+        // Keep the rack status clear of the station interaction line.
+        if (countdownPivot.gameObject.activeSelf)
+            countdownPivot.localPosition = new Vector3(0, prompt == null ? 2.6f : 3.85f, 0);
 
-        if (canStart && SceneTransitionManager.TryConsumeInteractPress())
-        {
-            order.BeginDrying();
-            InteractionPromptUI.HideImmediate();
-            UpdateCountdown(order);
-        }
+        if (prompt == null || !SceneTransitionManager.TryConsumeInteractPress()) return;
+        if (collect) order.TryCollectDried();
+        else order.BeginDrying();
+        InteractionPromptUI.HideImmediate();
+        shownPrompt = null;
+        UpdateCountdown(order);
     }
 
     void LateUpdate()
@@ -57,20 +62,22 @@ public sealed class DryingStationTrigger : MonoBehaviour
         if (displayedRevision == order.Revision)
             return;
         displayedRevision = order.Revision;
-        bool visible = order.IsDrying || order.PlainCurtains > 0;
+        bool visible = order.IsDrying || order.RackReadyCount > 0;
         countdownPivot.gameObject.SetActive(visible);
         if (!visible)
             return;
 
         if (!order.IsDrying)
         {
-            countdownLabel.text = $"阴干素帘 ×{order.PlainCurtains}";
+            countdownLabel.text = $"阴干完成 ×{order.RackReadyCount} · 待取";
             countdownLabel.color = new Color32(174, 232, 154, 255);
             return;
         }
 
         int remaining = order.RemainingDryingMinutes;
-        countdownLabel.text = $"阴干中 ×{order.DryingCurtains}    最快 {remaining / 60:00}:{remaining % 60:00}";
+        countdownLabel.text = order.RackReadyCount > 0
+            ? $"待取 ×{order.RackReadyCount}  ·  阴干中 {remaining / 60:00}:{remaining % 60:00}"
+            : $"阴干中 ×{order.DryingCurtains}    最快 {remaining / 60:00}:{remaining % 60:00}";
         countdownLabel.color = new Color32(255, 238, 190, 255);
     }
 
@@ -107,6 +114,9 @@ public sealed class DryingStationTrigger : MonoBehaviour
         countdownLabel.rectTransform.offsetMax = new Vector2(-15f, -8f);
         countdownLabel.alignment = TextAnchor.MiddleCenter;
         countdownLabel.fontSize = 36;
+        countdownLabel.resizeTextForBestFit = true;
+        countdownLabel.resizeTextMinSize = 18;
+        countdownLabel.resizeTextMaxSize = 34;
         countdownLabel.fontStyle = FontStyle.Bold;
         countdownLabel.raycastTarget = false;
         InteractionPromptUI.EnsureChineseFont(countdownLabel);
@@ -122,8 +132,8 @@ public sealed class DryingStationTrigger : MonoBehaviour
 
     void OnDisable()
     {
-        if (InteractionPromptUI.CurrentMessage == Prompt)
+        if (shownPrompt != null && InteractionPromptUI.CurrentMessage == shownPrompt)
             InteractionPromptUI.Hide();
-        wasInRange = false;
+        shownPrompt = null;
     }
 }

@@ -31,6 +31,34 @@ public class NpcCharacter : MonoBehaviour
         EnsureLabel();
     }
 
+    // Start runs after the market and courtyard have assembled their visual parts.
+    // Put the solid on the visible model so a visitor who leaves never blocks the road.
+    void Start()
+    {
+        if (!TryGetComponent<NpcDialogueInteraction>(out _) || TryGetComponent<VillageSignpostDialogue>(out _))
+            return;
+        var model = TryGetComponent<VillageMarketDialogue>(out var merchant) ? merchant.BodyRoot : gameObject;
+        if (!model || HasBody(gameObject) || (model != gameObject && HasBody(model))) return;
+
+        // Use only the torso. Props, dialogue canvases and roof markers are not solid.
+        var torso = model.transform.Find("衣袍") ?? model.transform.Find("短褂") ?? model.transform.Find("Body");
+        if (!torso) return;
+        var size = torso.localScale;
+        bool horizontal = Mathf.Abs(torso.localRotation.eulerAngles.x - 90f) < 1f;
+        var capsule = model.AddComponent<CapsuleCollider>();
+        capsule.direction = horizontal ? 2 : 1;
+        capsule.center = torso.localPosition;
+        capsule.radius = Mathf.Max(size.x, size.z) * .5f;
+        capsule.height = Mathf.Max(capsule.radius * 2, size.y * 2);
+    }
+
+    static bool HasBody(GameObject root)
+    {
+        foreach (var body in root.GetComponents<Collider>())
+            if (body.enabled && !body.isTrigger) return true;
+        return false;
+    }
+
     void LateUpdate()
     {
         if (labelPivot == null)

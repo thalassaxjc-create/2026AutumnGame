@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -47,6 +47,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
     int[] previousStock;
     int previousSpotted;
     int previousBrightener;
+    int previousDried;
     WorkshopOrder displayedOrder;
     int orderRevision = -1;
     int curtainRevision = -1;
@@ -77,12 +78,17 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         for (int i = 0; i < gainLabels.Length; i++)
         {
             gainLabels[i] = Label(root, "材料获得提示 " + i,
-                new Rect(.024f, .70f - i * .038f, .38f, .035f), 25, TextAlignmentOptions.MidlineLeft);
+                new Rect(0, 1, 0, 0), 25, TextAlignmentOptions.MidlineLeft);
+            var rect = gainLabels[i].rectTransform;
+            rect.pivot = new Vector2(0, 1);
+            rect.sizeDelta = new Vector2(650, 36);
         }
 
+        LayoutGains(204);
         previousStock = ReadStock();
         previousSpotted = WorkshopOrder.Current?.SpottedBamboo ?? 0;
         previousBrightener = WorkshopOrder.Current?.Brightener ?? 0;
+        previousDried = WorkshopOrder.Current?.DriedCurtains ?? 0;
         WorkshopInventory.Changed += OnStockChanged;
         BuildModal();
     }
@@ -322,6 +328,9 @@ public sealed class WorkshopHudV2 : MonoBehaviour
 
         if (displayedOrder != order || orderRevision != order.Revision || curtainRevision != order.CurtainRevision)
         {
+            if (displayedOrder == null || displayedOrder == order)
+                AddGain("阴干素帘", order.DriedCurtains - previousDried);
+            previousDried = order.DriedCurtains;
             displayedOrder = order;
             orderRevision = order.Revision;
             curtainRevision = order.CurtainRevision;
@@ -364,7 +373,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
                     $"\n竹丝 ×{WorkshopInventory.BambooThreads}\n残次竹丝 ×{WorkshopInventory.DefectiveThreads}" +
                     $"\n其中斑竹丝 ×{WorkshopInventory.SpottedThreads}";
                 secondColumn.text = $"斑竹 ×{order.SpottedBamboo}\n增白剂 ×{order.Brightener}\n\n成品" +
-                    $"\n编好帘 ×{order.WovenCurtains}\n漆帘 ×{order.LacqueredCurtains}\n阴干中 ×{order.DryingCurtains}" +
+                    $"\n编好帘 ×{order.WovenCurtains}\n漆帘 ×{order.LacqueredCurtains}" +
                     $"\n阴干素帘 ×{order.PlainCurtains}\n花纹／包边帘 ×{order.FinishedCurtains}";
                 break;
             case "小皮":
@@ -394,6 +403,25 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         previousStock = next;
         if (activePage == "背包")
             RefreshPage(WorkshopOrder.Current);
+    }
+
+    internal void LayoutGains(float top)
+    {
+        for (int i = 0; i < gainLabels.Length; i++)
+            gainLabels[i].rectTransform.anchoredPosition = new Vector2(46, -top - 40 * i);
+    }
+
+    internal float GainsBottom => gains.Count == 0 ? 0 :
+        -gainLabels[0].rectTransform.anchoredPosition.y + gains.Count * 40;
+
+    internal void ReserveGains(List<Rect> occupied, float canvasHeight)
+    {
+        foreach (var line in gainLabels)
+        {
+            if (!line.isActiveAndEnabled || string.IsNullOrEmpty(line.text)) continue;
+            Vector2 origin = line.rectTransform.anchoredPosition;
+            occupied.Add(new Rect(origin.x, canvasHeight + origin.y - 36, Mathf.Min(650, line.preferredWidth + 12), 36));
+        }
     }
 
     void AddGain(string material, int quantity)

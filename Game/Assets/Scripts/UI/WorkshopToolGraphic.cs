@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>The two upgraded tools as small workshop illustrations.</summary>
+/// <summary>The upgraded tools as small workshop illustrations.</summary>
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class WorkshopToolGraphic : MaskableGraphic
 {
@@ -11,11 +11,12 @@ public sealed class WorkshopToolGraphic : MaskableGraphic
     static readonly Color32 Steel = new(153, 187, 187, 255);
     static readonly Color32 Bevel = new(225, 239, 225, 255);
     static readonly Color32 Thread = new(50, 102, 103, 255);
-    bool shuttle;
+    bool shuttle, comb;
 
-    internal void Show(bool showShuttle)
+    internal void Show(bool showShuttle, bool isComb = false)
     {
         shuttle = showShuttle;
+        comb = isComb;
         raycastTarget = false;
         SetVerticesDirty();
     }
@@ -26,7 +27,21 @@ public sealed class WorkshopToolGraphic : MaskableGraphic
         Rect rect = rectTransform.rect;
         float scale = Mathf.Min(rect.width / 2.75f, rect.height);
         rect = new Rect(rect.center - new Vector2(scale * 1.375f, scale * .5f), new Vector2(scale * 2.75f, scale));
-        if (shuttle)
+        if (comb)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                float x = .19f + .055f * i;
+                Band(mesh, rect, x + .018f, x + .039f, .23f, .60f, Brass);
+                Band(mesh, rect, x, x + .018f, .14f, .57f, Bevel);
+            }
+            Band(mesh, rect, .12f, .88f, .50f, .80f, Walnut);
+            Band(mesh, rect, .13f, .87f, .63f, .78f, WoodGrain);
+            Band(mesh, rect, .15f, .85f, .53f, .59f, Brass);
+            Band(mesh, rect, .40f, .60f, .47f, .83f, Thread);
+            Band(mesh, rect, .47f, .53f, .47f, .83f, Brass);
+        }
+        else if (shuttle)
         {
             Quad(mesh, rect, new(.04f, .49f), new(.22f, .76f), new(.79f, .76f), new(.96f, .49f), WoodGrain);
             Quad(mesh, rect, new(.04f, .49f), new(.96f, .49f), new(.79f, .23f), new(.22f, .23f), Walnut);

@@ -31,6 +31,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     int displayedInventoryRevision = -1;
 
     public Role MerchantRole => role;
+    internal GameObject BodyRoot => role == Role.XiaoPiBucket ? null : appearance;
     public bool UsesOrdinaryInteractionMarker => role is Role.Blacksmith or Role.GoodsMerchant;
     public bool IsDialogueAvailable => WorkshopOrder.Current is { } order
         ? role switch
@@ -203,19 +204,22 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
 
     void ShowBlacksmith(WorkshopOrder order)
     {
-        view.SetContent("铁匠铺", Message("铁匠：看看新打的黄铜篾刀，还有缠了青线的木梭。装好就能在工位用。\n" +
-            $"篾刀一次剐青四片，一次过剑门出 100 根竹条。木梭可织出 S+，成品综合 S+ 加价 {order.SPlusPremiumPercent}%。\n\n" +
-            $"青竹 {WorkshopInventory.GreenBamboo} 根 · 每根收 {WorkshopOrder.GreenBambooSalePrice} 元    资金 ¥{order.Funds}"));
+        string receipt = string.IsNullOrEmpty(feedback) ? $"青竹 {WorkshopInventory.GreenBamboo} 根，每根回收 {WorkshopOrder.GreenBambooSalePrice} 元" : feedback;
+        view.SetContent("铁匠铺", $"资金 ¥{order.Funds}\n{receipt}");
         view.SetOption(0, "卖 1 根青竹", () => Trade(order.TrySellGreenBamboo, $"卖出青竹，收入 {WorkshopOrder.GreenBambooSalePrice} 元。"),
             order.CanExplore && WorkshopInventory.GreenBamboo > 0);
+        view.SetOption(1, order.HasDrawingComb ? "双排丝梳 · 已装备" : $"双排丝梳  ¥{WorkshopOrder.DrawingCombPrice}",
+            () => Trade(order.TryBuyDrawingComb, "双排丝梳已装到篾竹台。"),
+            !order.HasDrawingComb && order.Funds >= WorkshopOrder.DrawingCombPrice);
         view.SetOption(2, order.HasUpgradedKnife ? "篾刀 · 已装备" : $"好一点的篾刀  ¥{WorkshopOrder.KnifeUpgradePrice}",
             () => Trade(order.TryBuyKnifeUpgrade, "黄铜嵌边篾刀已装到篾竹台。"),
             !order.HasUpgradedKnife && order.Funds >= WorkshopOrder.KnifeUpgradePrice);
         view.SetOption(3, order.HasAutomaticShuttle ? "木梭 · 已装备" : $"自动绑线木梭  ¥{WorkshopOrder.ShuttleUpgradePrice}",
             () => Trade(order.TryBuyShuttleUpgrade, "自动绑线木梭已装到编帘台。"),
             !order.HasAutomaticShuttle && order.Funds >= WorkshopOrder.ShuttleUpgradePrice);
-        view.ShowTool(2, false);
-        view.ShowTool(3, true);
+        view.ShowTool(1, false, "双排并抽，下一批只需抽丝一次，一轮处理 100 根。", comb: true);
+        view.ShowTool(2, false, "一次剐青四片，过剑门一次出 100 根竹条。");
+        view.ShowTool(3, true, $"编帘可获 S+，成品综合 S+ 加价 {order.SPlusPremiumPercent}%。");
     }
 
     void ShowOfficialTip(WorkshopOrder order)
@@ -236,7 +240,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (order.OfficialJobCompleted)
         {
-            view.SetContent("高官府上 · 验纸", $"管事：这批纸已经分好了，工钱 {order.OfficialJobPay} 元已结。");
+            view.SetContent("高官府上 · 验纸", $"管事：这批纸已经分好了，本次到账 {order.OfficialJobPay} 元。\n余额 ¥{order.Funds}");
             return;
         }
         string description = $"管事：府里刚收了一批宣纸。我给你支一盏灯，你帮我把这 {PaperInspectionRound.SheetCount} 张纸分一分。\n\n" +
@@ -335,11 +339,17 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         WorkshopOrder.QualityGrade? grade = order.CollectorCurtainGrade;
         bool eligible = grade.HasValue && grade.Value <= WorkshopOrder.QualityGrade.A;
-        view.SetContent("富商收购罗纹帘", Message(order.CollectorBoughtToday ? "富商：多谢，这一张罗纹就够了。" :
-            $"富商：我收一张罗纹帘，综合品相至少 A 级。底价 {WorkshopOrder.CollectorBasePrice} 元，按品相加价。\n" +
-            $"手上罗纹帘 {(grade.HasValue ? WorkshopOrder.GradeText(grade.Value) : "无")}    货款计入今日收入。"));
-        if (!order.CollectorBoughtToday)
-            view.SetPrimary("出售罗纹帘", () => Trade(order.TrySellToCollector, "已售出罗纹帘。"), order.CollectorAvailable && eligible);
+        if (order.CollectorBoughtToday)
+        {
+            string receipt = order.CollectorSaleAmount > 0 ? $"本次到账 {order.CollectorSaleAmount} 元" : "货款已结清";
+            view.SetContent("富商收购罗纹帘", $"富商：多谢，今天这一张就够了。\n\n{receipt}    余额 ¥{order.Funds}");
+            return;
+        }
+        string offer = eligible ? $"报价 {order.CollectorOffer} 元" : "暂无符合要求的帘子";
+        view.SetContent("富商收购罗纹帘", Message(
+            $"富商：收一张综合至少 A 级的罗纹帘，底价 {WorkshopOrder.CollectorBasePrice} 元，按品相和用料加价。\n" +
+            $"手上罗纹帘 {(grade.HasValue ? WorkshopOrder.GradeText(grade.Value) : "无")}    {offer}"));
+        view.SetPrimary("出售罗纹帘", () => Trade(order.TrySellToCollector, null), order.CollectorAvailable && eligible);
     }
 
     void Trade(Func<bool> transact, string success, string failure = "当前无法交易。")

@@ -155,6 +155,29 @@ public class BambooFinishingTests
         Assert.That(model.DefectiveThreadCount, Is.Zero);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CombFinishesOnePullAndPreservesDamagedRodsOnReload(bool damaged)
+    {
+        var model = Ready();
+        model.BeginGates();
+        PassGates(model, damaged);
+        var data = model.CaptureSnapshot();
+        data.HasDrawingComb = true;
+        model = BambooCraftProgress.RestoreSnapshot(data);
+        Assert.That(model.BeginDrawingGroup(), Is.True);
+        Assert.That(model.RodCount + model.DefectiveRodCount, Is.Zero);
+        for (int i = 0; i < 20; i++) model.TickFinishing(.05f, 0, true);
+        Assert.That(model.DrawProgress, Is.EqualTo(.2f).Within(.001f));
+        model = BambooCraftProgress.RestoreSnapshot(model.CaptureSnapshot());
+        PullSafely(model);
+        Assert.That(model.Stage, Is.EqualTo(BambooCraftProgress.Step.CraftFinished));
+        Assert.That(model.DrawingPassCount, Is.EqualTo(1));
+        Assert.That(model.ThreadCount + model.DefectiveThreadCount, Is.EqualTo(100));
+        Assert.That(model.DefectiveThreadCount, Is.EqualTo(damaged ? 50 : 0));
+        Assert.That(model.BeginDrawingGroup(), Is.False);
+    }
+
     [Test]
     public void ContinuousPullLocksUntilReleaseAndTensionRecovery()
     {
@@ -175,7 +198,7 @@ public class BambooFinishingTests
     }
 
     [Test]
-    public void RandomDangerHasWarningAndDoesNotPunishReleasedMouse()
+    public void RandomDangerHasWarningAndDoesNotPunishReleasedKey()
     {
         var model = Ready(); model.BeginGates(); PassGates(model); model.BeginDrawingGroup();
         bool warning = false, danger = false;
@@ -193,7 +216,7 @@ public class BambooFinishingTests
     }
 
     [UnityTest]
-    public IEnumerator RealWSAndRightMouseCompleteTwoGatesAndTwoGroupsWithStableResources()
+    public IEnumerator RealWSAndSpaceCompleteTwoGatesAndTwoGroupsWithStableResources()
     {
         EditorSceneManager.OpenScene(SceneTransitionState.WorkshopScenePath);
         yield return new EnterPlayMode();
@@ -248,6 +271,10 @@ public class BambooFinishingTests
         Assert.That(station.Progress.DefectiveRodCount, Is.EqualTo(50));
         Assert.That(capturedDamage, Is.True);
         yield return WaitForWork(station, BambooCraftProgress.Step.Drawing);
+        yield return RightButtonFrame(mouse, true);
+        yield return Frames(2);
+        Assert.That(station.Progress.DrawProgress, Is.Zero);
+        yield return RightButtonFrame(mouse, false);
         bool pulling = true, testedPause = false, sawWarning = false, sawDanger = false;
         deadline = EditorApplication.timeSinceStartup + 180;
         while (station.Progress.Stage != BambooCraftProgress.Step.CraftFinished)
@@ -256,13 +283,13 @@ public class BambooFinishingTests
             var model = station.Progress;
             if (model.Stage == BambooCraftProgress.Step.DrawingReady)
             {
-                yield return PullMouse(mouse, false);
+                yield return PullSpace(keyboard, false);
                 yield return WaitForWork(station, BambooCraftProgress.Step.Drawing);
                 pulling = true;
             }
             if (model.Tension >= 0.44f) pulling = false;
             if (model.Tension <= 0.08f) pulling = true;
-            yield return PullMouse(mouse, pulling);
+            yield return PullSpace(keyboard, pulling);
             sawWarning |= model.DangerWarning;
             if (model.DangerActive && !sawDanger)
             {
@@ -272,7 +299,7 @@ public class BambooFinishingTests
             if (!testedPause && model.DrawProgress >= 0.15f)
             {
                 testedPause = true;
-                yield return PullMouse(mouse, false);
+                yield return PullSpace(keyboard, false);
                 yield return Press(keyboard, Key.Escape);
                 float pausedProgress = model.DrawProgress, pausedTension = model.Tension;
                 yield return Frames(15);
@@ -298,7 +325,7 @@ public class BambooFinishingTests
                 Assert.That(Resources.FindObjectsOfTypeAll<AudioClip>().Length, Is.EqualTo(clips));
             }
         }
-        yield return PullMouse(mouse, false);
+        yield return PullSpace(keyboard, false);
         Assert.That(sawWarning && sawDanger && testedPause, Is.True);
         Assert.That(station.Progress.DrawingGroupsCompleted, Is.EqualTo(2));
         Assert.That(station.Progress.ThreadCount, Is.EqualTo(50));
@@ -416,8 +443,10 @@ public class BambooFinishingTests
     // the domain and does not restore compiler-generated display-class objects.
     static IEnumerator SteerKeyboard(Keyboard keyboard, float direction) => InputFrame(() => InputSystem.QueueStateEvent(keyboard,
         direction > 0 ? new KeyboardState(Key.W) : direction < 0 ? new KeyboardState(Key.S) : new KeyboardState()));
-    static IEnumerator PullMouse(Mouse mouse, bool held) => InputFrame(() => InputSystem.QueueStateEvent(mouse,
-        new MouseState().WithButton(MouseButton.Right, held)));
+    static IEnumerator RightButtonFrame(Mouse mouse, bool held) => InputFrame(() =>
+        InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right, held)));
+    static IEnumerator PullSpace(Keyboard keyboard, bool held) => InputFrame(() =>
+        InputSystem.QueueStateEvent(keyboard, held ? new KeyboardState(Key.Space) : new KeyboardState()));
     static IEnumerator Frames(int count)
     {
         int until = Time.frameCount + count;

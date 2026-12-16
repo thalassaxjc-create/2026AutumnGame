@@ -26,6 +26,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     ChopableBamboo forestTarget;
     Camera sceneCamera;
     Text task;
+    WorkshopHudV2 hudView;
     Text news;
     float newsUntil;
     Text teaHint;
@@ -124,7 +125,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         dayOverlay.Build(order);
         var journal = gameObject.AddComponent<WorkshopJournalView>();
         journal.Build(order.Journal);
-        gameObject.AddComponent<WorkshopHudV2>().Build(dayOverlay, journal.OpenBook);
+        hudView = gameObject.AddComponent<WorkshopHudV2>();
+        hudView.Build(dayOverlay, journal.OpenBook);
 
         if (scene.name == SceneTransitionState.WorldSceneName)
         {
@@ -205,7 +207,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         3 => new[]
         {
             "舅舅：镇上体验馆要一张朱边青、一张深褐。朱边青配红边，深褐用浅竹黄帘面和靛蓝边。",
-            "舅舅：阴干后拿到大漆台旁的上漆边台选样。推滚轮沿边走一圈，过角沿着弧线收边。",
+            "舅舅：从晾晒架收帘后拿到大漆台旁的上漆边台选样。推滚轮沿边走一圈，过角沿着弧线收边。",
             "小皮：我去把晾干的帘子拿来！"
         },
         4 => new[]
@@ -327,12 +329,14 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         unobstructed = (!GameFlowModalState.IsModalOpen || FeatureTutorialOverlay.IsShowing) && !SceneTransitionState.IsLoading;
         task.enabled = unobstructed;
         RefreshVillageHints(order, unobstructed);
-        if (unobstructed && !FeatureTutorialOverlay.IsShowing && order.ReadStreetNews(out string bulletin))
+        bool canRead = unobstructed && !FeatureTutorialOverlay.IsShowing;
+        if (!canRead && Time.unscaledTime < newsUntil) newsUntil += Time.unscaledDeltaTime;
+        if (canRead && Time.unscaledTime >= newsUntil && order.ReadStreetNews(out string bulletin))
         {
             news.text = bulletin;
             newsUntil = Time.unscaledTime + 5.5f;
         }
-        news.enabled = unobstructed && Time.unscaledTime < newsUntil;
+        news.enabled = canRead && Time.unscaledTime < newsUntil;
 
         Transform target = FindTarget(order);
         // Only the presentation adapter follows this target; the original availability/interaction logic stays below.
@@ -358,19 +362,32 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         teaHint.enabled = worldVisible && order.CanVisitTeaStall && order.TeaNoticeAccepted && !order.TeaNoticeCompleted;
         collectorHint.enabled = worldVisible && order.CanVisitTeaStall && (order.CollectorComingTomorrow || order.CollectorVisiting);
         string collectorText = order.CollectorComingTomorrow ? "情报已解锁 · 明天集市东头富商收至少 A 级的罗纹帘"
-            : order.CollectorBoughtToday ? "罗纹帘已卖给富商 · 货款计入今日收入"
+            : order.CollectorBoughtToday ? (order.CollectorSaleAmount > 0
+                ? $"罗纹帘已卖给富商 · 到账 {order.CollectorSaleAmount} 元" : "罗纹帘已卖给富商 · 货款已结清")
             : "集市东头富商收至少 A 级的罗纹帘";
         if (collectorHint.text != collectorText) collectorHint.text = collectorText;
         bool showNightTrader = worldVisible && order.BlackMarketOpen;
         if (nightTraderHint.gameObject.activeSelf != showNightTrader)
             nightTraderHint.gameObject.SetActive(showNightTrader);
+        float top = 204;
+        if (teaHint.enabled) top += 54;
+        if (collectorHint.enabled)
+        {
+            collectorHint.rectTransform.anchoredPosition = new Vector2(46, -top);
+            top += 54;
+        }
+        if (showNightTrader)
+        {
+            nightTraderHint.rectTransform.anchoredPosition = new Vector2(46, -top);
+            top += 63;
+        }
+        hudView.LayoutGains(top);
         if (!showNightTrader)
             return;
 
         if (order.TakeNightTraderArrivalNotice())
             nightTraderHighlightUntil = Time.unscaledTime + NightTraderHighlightSeconds;
         nightTraderHint.color = Time.unscaledTime < nightTraderHighlightUntil ? NightTraderArrivalColor : NightTraderHintColor;
-        nightTraderHint.rectTransform.anchoredPosition = new Vector2(46, -204 - (teaHint.enabled ? 54 : 0) - (collectorHint.enabled ? 54 : 0));
     }
 
     void RefreshHud(WorkshopOrder order)
@@ -407,6 +424,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             return computer != null ? computer.transform : null;
         if (order.CurrentPhase != WorkshopOrder.Phase.Production || order.DayEnded)
             return null;
+        if (order.CanCollectDried)
+            return drying != null ? drying.transform : null;
         if (order.NeedsBamboo)
         {
             if (forestTarget != null && !forestTarget.IsInteractable)
@@ -510,6 +529,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             return "去院子找老周，压平翘边";
         if (order.HasWarpRepairBlank)
             return "到上漆边台，给这张帘收朱边青";
+        if (order.CanCollectDried)
+            return $"晾晒架上有 {order.RackReadyCount} 张阴干帘，按 E 收进背包";
         if (order.NeedsBamboo)
             return order.HarvestedStalks.Count >= BambooHarvest.HarvestCount
                 ? "今天的青竹已采完，明早竹林会长出新竹"
@@ -682,6 +703,12 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         label.rectTransform.sizeDelta = dimensions;
         label.alignment = TextAnchor.MiddleCenter;
         label.fontSize = size;
+        if (dimensions.x >= 600)
+        {
+            label.resizeTextForBestFit = true;
+            label.resizeTextMaxSize = size;
+            label.resizeTextMinSize = 20;
+        }
         label.fontStyle = FontStyle.Bold;
         label.color = Color.white;
         label.raycastTarget = false;

@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 public sealed partial class WorkshopOrder
 {
-    enum CurtainState { Woven, Lacquered, Drying, Dried }
+    // Saved value 3 is an inventory item in existing games.
+    enum CurtainState { Woven, Lacquered, Drying, Dried, OnRack }
 
     sealed class Curtain
     {
@@ -40,6 +41,8 @@ public sealed partial class WorkshopOrder
     public int LacqueredCurtains => CountCurtains(CurtainState.Lacquered);
     public int DryingCurtains => CountCurtains(CurtainState.Drying);
     public int PlainCurtains => CountCurtains(CurtainState.Dried, plainOnly: true);
+    public int RackReadyCount => CountCurtains(CurtainState.OnRack);
+    public bool CanCollectDried => !DayEnded && !running.HasValue && RackReadyCount > 0;
     public int DriedCurtains => CountCurtains(CurtainState.Dried);
     public int FinishedCurtains => DriedCurtains - PlainCurtains;
     public int AvailableOrderCurtains => CountOrderCurtains();
@@ -190,6 +193,8 @@ public sealed partial class WorkshopOrder
             return;
         int inventoryRevision = WorkshopInventory.Revision;
         WorkshopInventory.CaptureCraft(craft);
+        if (Days == 1 && craft.Stage == BambooCraftProgress.Step.CraftFinished && !festival.SmithTipSeen)
+            festival.SmithTipPending = true;
         if (WorkshopInventory.Revision != inventoryRevision)
             Revision++;
         AdvanceTime(craft.TakeCompletedWorkMinutes(settings.preparationMinutes, settings.bambooFinishingMinutes));
@@ -243,10 +248,23 @@ public sealed partial class WorkshopOrder
         {
             if (curtain.State != CurtainState.Drying || curtain.DryAt > CalendarMinute)
                 continue;
-            curtain.State = CurtainState.Dried;
+            curtain.State = CurtainState.OnRack;
             CurtainRevision++;
         }
         UpdateOrderPhase();
+    }
+
+    public bool TryCollectDried()
+    {
+        if (!CanCollectDried) return false;
+        foreach (var curtain in curtainStock)
+        {
+            if (curtain.State != CurtainState.OnRack) continue;
+            curtain.State = CurtainState.Dried;
+            curtain.DryAt = 0;
+        }
+        StockChanged();
+        return true;
     }
 
     public bool TrySelectPattern(CurtainPatternKind selection)

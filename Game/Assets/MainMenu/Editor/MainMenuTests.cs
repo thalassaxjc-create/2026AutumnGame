@@ -153,6 +153,12 @@ public sealed class MainMenuTests
         Assert.That(Cursor.lockState, Is.EqualTo(CursorLockMode.None));
         var controller = Object.FindFirstObjectByType<MainMenuController>();
         var load = controller.GetComponentsInChildren<Button>().Single(button => button.name == "读取游戏");
+        Vector3 initialScale = load.transform.localScale;
+        var hover = new PointerEventData(EventSystem.current);
+        ExecuteEvents.Execute(load.gameObject, hover, ExecuteEvents.pointerEnterHandler);
+        yield return Frames(2);
+        Assert.That(load.transform.localScale.x, Is.GreaterThan(initialScale.x));
+        ExecuteEvents.Execute(load.gameObject, hover, ExecuteEvents.pointerExitHandler);
         Click(load);
         Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("MainMenu"));
         Assert.That(GamePersistence.SaveMenuUI.Instance.IsOpen, Is.True);

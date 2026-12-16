@@ -20,7 +20,7 @@ public sealed partial class BambooCraftProgress
     public sealed class Snapshot
     {
         public Step Stage;
-        public bool UpgradedKnife;
+        public bool UpgradedKnife, HasDrawingComb, PairedDraw;
         public int Splits;
         public int RoughCount;
         public int FineCount;
@@ -77,6 +77,8 @@ public sealed partial class BambooCraftProgress
     {
         Stage = Stage,
         UpgradedKnife = UpgradedKnife,
+            HasDrawingComb = HasDrawingComb,
+            PairedDraw = pairedDraw,
         Splits = Splits,
         RoughCount = RoughCount,
         FineCount = FineCount,
@@ -142,7 +144,10 @@ public sealed partial class BambooCraftProgress
         SnapshotGuard.Range(data.PerfectGates, 0, data.GatesCompleted, "perfect gates");
         SnapshotGuard.Range(data.DrawingGroupsCompleted, 0, FinishingGroups, "drawing groups");
         SnapshotGuard.Range(data.InheritedDefectivePieces, 0, PiecesPerBatch, "inherited defects");
-        SnapshotGuard.Range(data.drawingDefectiveInput, 0, RodsPerGroup, "drawing input");
+        SnapshotGuard.Range(data.drawingDefectiveInput, 0, data.PairedDraw ? ThreadsPerBatch : RodsPerGroup, "drawing input");
+        if (data.PairedDraw)
+            SnapshotGuard.Require(data.HasDrawingComb && (data.DrawingGroupsCompleted == 0 ||
+                data.DrawingGroupsCompleted == FinishingGroups), "double draw");
         SnapshotGuard.Range(data.dangerPhase, 0, 2, "danger phase");
         SnapshotGuard.Range(data.FinishedInBatch, 0, PiecesPerBatch, "batch pieces");
         SnapshotGuard.Require(data.DrawProgress >= 0 && data.DrawProgress <= 1 && data.Tension >= 0 && data.Tension <= 1, "drawing progress/tension");
@@ -192,6 +197,8 @@ public sealed partial class BambooCraftProgress
         var craft = new BambooCraftProgress();
         craft.Stage = data.Stage;
         craft.UpgradedKnife = data.UpgradedKnife;
+        craft.HasDrawingComb = data.HasDrawingComb;
+        craft.pairedDraw = data.PairedDraw;
         craft.Splits = data.Splits;
         craft.RoughCount = data.RoughCount;
         craft.FineCount = data.FineCount;

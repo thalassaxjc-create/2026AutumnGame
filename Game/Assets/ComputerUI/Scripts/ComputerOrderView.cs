@@ -148,13 +148,15 @@ public sealed class ComputerOrderView : MonoBehaviour
     {
         if (order.IsTeachingDay)
             return order.PaperLesson ? "教刮青和编帘，捞纸后当面交接。" : "带艾琳到篾竹台、编帘台和纹样台。完成后当面交接，由舅舅结算。";
+        if (order.RackReadyCount > 0)
+            return $"还有 {order.RackReadyCount} 张帘已阴干。到晾晒架旁按 E 收入背包，再加工或交付。";
         if (order.Days == 4)
             return order.ZhouOrder ? order.CustomerNotes : "找老周领退修帘。补断线后做扎花，压翘边后做朱边青。";
         if (order.IsPatternOrder)
             return "备好两张阴干素帘，到纹样台分别选龟纹与单丝路。";
         if (order.RequiresVermilionTrim)
             return "备好两张阴干素帘，到上漆边台分别选朱边青与深褐。";
-        return "交付两张已阴干的素帘。逐张提交，货款当场入账。";
+        return "阴干后到晾晒架按 E 收帘，再回电脑逐张交付两张素帘。";
     }
 
     int DrawSteps(WorkshopOrder order)

@@ -15,6 +15,7 @@ public sealed partial class WorkshopOrder
     public const int CollectorBasePrice = 200;
     public const int KnifeUpgradePrice = 20;
     public const int ShuttleUpgradePrice = 30;
+    public const int DrawingCombPrice = 25;
     public const int OfficialTipPrice = 50;
     public const int OfficialPaperPay = 30;
     public const int OfficialJobReward = OfficialPaperPay * PaperInspectionRound.SheetCount;
@@ -36,6 +37,8 @@ public sealed partial class WorkshopOrder
     public bool TeaNoticeCompleted { get; private set; }
     public bool HasUpgradedKnife { get; private set; }
     public bool HasAutomaticShuttle { get; private set; }
+    public bool HasDrawingComb { get; private set; }
+    public int CollectorSaleAmount { get; private set; }
     public bool HasOfficialTip { get; private set; }
     internal bool OfficialTipUnlocked => Days >= 2;
     internal bool CanBuyOfficialTip => OfficialTipUnlocked && CanVisitTeaStall && !HasOfficialTip &&
@@ -115,6 +118,14 @@ public sealed partial class WorkshopOrder
         return true;
     }
 
+    public bool TryBuyDrawingComb()
+    {
+        if (!CanExplore || HasDrawingComb || Funds < DrawingCombPrice) return false;
+        HasDrawingComb = true;
+        ChangeFunds(-DrawingCombPrice);
+        return true;
+    }
+
     public bool TryBuyOfficialTip()
     {
         if (!CanBuyOfficialTip)
@@ -187,6 +198,12 @@ public sealed partial class WorkshopOrder
         return true;
     }
 
+    int CollectorPrice(Curtain curtain) =>
+        ValueCurtain(CollectorBasePrice, Coefficient(curtain.Grade), MaterialCoefficient(curtain));
+
+    public int CollectorOffer => BestRibbedCurtain() is { } item && item.Grade <= QualityGrade.A
+        ? CollectorPrice(item) : 0;
+
     public bool TrySellToCollector()
     {
         if (!CollectorAvailable || running.HasValue)
@@ -194,9 +211,10 @@ public sealed partial class WorkshopOrder
         Curtain curtain = BestRibbedCurtain();
         if (curtain == null || curtain.Grade > QualityGrade.A)
             return false;
-        int reward = ValueCurtain(CollectorBasePrice, Coefficient(curtain.Grade), MaterialCoefficient(curtain));
+        int reward = CollectorPrice(curtain);
         curtainStock.Remove(curtain);
         collectorSaleDay = Days;
+        CollectorSaleAmount = reward;
         ChangeFunds(reward);
         StockChanged();
         return true;

@@ -56,7 +56,7 @@ public sealed class PaperInspectionView : MonoBehaviour
         feedback.text = result;
         feedback.color = inspection.LastCorrect ? WorkshopStoryUI.Green : WorkshopStoryUI.Ink;
         if (inspection.Complete)
-            reportText.text = $"分对 {inspection.Correct} / {PaperInspectionRound.SheetCount} 张\n\n收入  {order.OfficialJobPay} 元\n用时  {WorkshopOrder.OfficialJobMinutes} 分钟";
+            reportText.text = $"分对 {inspection.Correct} / {PaperInspectionRound.SheetCount} 张\n\n本次到账 {order.OfficialJobPay} 元    余额 ¥{order.Funds}\n用时  {WorkshopOrder.OfficialJobMinutes} 分钟";
         else
             board.LayPaper(inspection.Current);
     }

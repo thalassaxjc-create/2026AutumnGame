@@ -86,6 +86,11 @@ public sealed class WorkshopOrderTests
             order.AdvanceTime(1);
 
             Assert.That(order.IsDrying, Is.False);
+            Assert.That(order.RackReadyCount, Is.EqualTo(1));
+            Assert.That(order.DriedCurtains, Is.Zero);
+            Assert.That(order.Submit(), Is.False);
+            Assert.That(order.TryCollectDried(), Is.True);
+            Assert.That(order.TryCollectDried(), Is.False);
             Assert.That(order.Progress, Is.EqualTo(5f / 12f));
             Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.ReadyToSubmit));
             Assert.That((order.Days, order.Hour, order.Minute), Is.EqualTo((1, 10, 15)));
@@ -132,6 +137,7 @@ public sealed class WorkshopOrderTests
         Assert.That(order.CanUsePatternStation, Is.False);
         Assert.That(order.Submit(), Is.False);
         order.AdvanceTime(order.RemainingDryingMinutes);
+        Assert.That(order.TryCollectDried(), Is.True);
     }
 
     static void WeaveCurtain(WorkshopOrder order, WeavingMinigameController.WeavingGrade grade)
@@ -179,7 +185,10 @@ public sealed class WorkshopOrderTests
             Assert.That(order.Submit(), Is.False);
 
             Assert.That(order.CloseDay() && order.TryStartNextDay(), Is.True);
-            Assert.That(order.PlainCurtains, Is.EqualTo(2));
+            Assert.That(order.RackReadyCount, Is.EqualTo(2));
+        Assert.That(order.CanUseTrimStation, Is.False);
+        Assert.That(order.TryCollectDried(), Is.True);
+        Assert.That(order.PlainCurtains, Is.EqualTo(2));
             Assert.That(order.DryingCurtains, Is.Zero);
             Assert.That(order.CanUseTrimStation, Is.True);
             Assert.That(order.TrySelectPattern(CurtainPatternKind.Turtle), Is.True);
@@ -230,6 +239,7 @@ public sealed class WorkshopOrderTests
             });
             Assert.That(order.BeginDrying(), Is.True);
             order.AdvanceTime(120);
+            Assert.That(order.TryCollectDried(), Is.True);
             Assert.That(order.Submit(), Is.True);
 
             Assert.That(order.FinalGrade, Is.EqualTo(WorkshopOrder.QualityGrade.B), "S 与 C 折中为 B");

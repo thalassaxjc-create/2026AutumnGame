@@ -146,7 +146,7 @@ public sealed partial class WorkshopOrder
     public int BatchBonus { get; private set; }
     public string CustomerNotes => Days switch
     {
-        4 when ZhouOrder => "先新做一张素帘，阴干后回院试捞。老周验过再补断线、压翘边。三张在院里当面结算。",
+        4 when ZhouOrder => "先新做一张素帘，阴干后从架上收帘，回院试捞。老周验过再补断线、压翘边。三张在院里当面结算。",
         5 when PaperLesson => "选样示范，让艾琳亲手捞纸。提醒放平，再揭纸、盖村印。",
         4 => "不用做新帘。先把断线的旧帘补上，改成扎花；再把翘边压平，收一圈朱边青。",
         5 => "艾琳从海外来学非遗宣纸帘。教她刮青、编素帘、扎花。做完告诉她哪里要改。",
@@ -294,7 +294,7 @@ public sealed partial class WorkshopOrder
             if (((IsPatternOrder || RequiresVermilionTrim) && FirstPlainCurtain() != null) ||
                 HasThreadRepairBlank || HasWarpRepairBlank)
                 return (int)Stage.Pattern;
-            if (FirstCurtain(CurtainState.Lacquered) != null || IsDrying)
+            if (FirstCurtain(CurtainState.Lacquered) != null || IsDrying || FirstCurtain(CurtainState.OnRack) != null)
                 return (int)Stage.Drying;
             if (FirstCurtain(CurtainState.Woven) != null)
                 return (int)Stage.Lacquer;
@@ -430,7 +430,7 @@ public sealed partial class WorkshopOrder
         int step = StepIndex(stage);
         if (step < steps)
             return StageStatus.Complete;
-        if (running == stage || (stage == Stage.Drying && IsDrying && !CanStartDrying) ||
+        if (running == stage || (stage == Stage.Drying && IsDrying && !CanStartDrying && !CanCollectDried) ||
             (CurrentPhase == Phase.Production && stage == Stage.Preparation && HasBamboo && steps == 0))
             return StageStatus.InProgress;
         return !DayEnded && CurrentPhase == Phase.Production && step == steps
@@ -503,6 +503,13 @@ public sealed partial class WorkshopOrder
     {
         message = null;
         if (!CanExplore || CurrentPhase == Phase.Home) return false;
+        if (Days == 1 && festival.SmithTipPending)
+        {
+            festival.SmithTipPending = false;
+            festival.SmithTipSeen = true;
+            message = "篾竹完成！北街铁匠铺有提速工具，双排丝梳能少抽一轮。";
+            return true;
+        }
         int stage = Hour >= 16 ? 2 : Hour >= 11 ? 1 : 0;
         if (stage <= festival.Bulletins) return false;
         festival.Bulletins = stage;

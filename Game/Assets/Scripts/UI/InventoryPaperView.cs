@@ -65,7 +65,7 @@ public sealed class InventoryPaperView:MonoBehaviour
  new("竹条",WorkshopInventory.BambooRods,"竹条"),new("残次竹条",WorkshopInventory.DefectiveRods,"残次竹条"),
  new("竹丝",WorkshopInventory.BambooThreads,"竹丝"),new("残次竹丝",WorkshopInventory.DefectiveThreads,"残次竹丝"),
  new("斑竹丝",WorkshopInventory.SpottedThreads,"班竹丝"),new("斑竹",o?.SpottedBamboo??0,"斑竹素材"),new("增白剂",o?.Brightener??0,"增白剂")}.Where(x=>x.count>0).ToList(); }
- public static List<Item> Products() {var o=WorkshopOrder.Current;return o==null?new List<Item>():new List<Item>{new("编好帘",o.WovenCurtains),new("漆帘",o.LacqueredCurtains),new("阴干中",o.DryingCurtains),new("阴干素帘",o.PlainCurtains),new("花纹／包边帘",o.FinishedCurtains)}.Where(x=>x.count>0).ToList();}
+ public static List<Item> Products() {var o=WorkshopOrder.Current;return o==null?new List<Item>():new List<Item>{new("编好帘",o.WovenCurtains),new("漆帘",o.LacqueredCurtains),new("阴干素帘",o.PlainCurtains),new("花纹／包边帘",o.FinishedCurtains)}.Where(x=>x.count>0).ToList();}
  public void Build() {
  if(built)return;built=true;
  var board=PaperUI.Art(transform,"背包底图素材",new Rect(0,0,1,1)).rectTransform;

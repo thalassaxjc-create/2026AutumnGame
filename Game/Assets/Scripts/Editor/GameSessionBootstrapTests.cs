@@ -320,6 +320,7 @@ public sealed class GameSessionBootstrapSceneTests
         Assert.That(WorkshopOrder.Current.Begin(WorkshopOrder.Stage.Lacquer), Is.True);
         WorkshopOrder.Current.ConfirmLacquer(new LacquerMinigameController.LacquerResult { grade = LacquerMinigameController.LacquerGrade.D, gameMinutes = 20 });
         Assert.That(WorkshopOrder.Current.BeginDrying(), Is.True); WorkshopOrder.Current.AdvanceTime(Rules.dryingMinutes);
+        Assert.That(WorkshopOrder.Current.TryCollectDried(), Is.True);
         var ready = Record(GameStateSnapshots.Capture(Player));
         operation = GameSessionBootstrap.Load(ready); yield return operation;
         Assert.That(operation.Result.Success, Is.True, operation.Result.Message);

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -29,6 +29,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
     bool timing;
     bool nearEntrance;
     string entrancePrompt;
+    internal bool ShowingEntranceHint => nearEntrance && InteractionPromptUI.CurrentMessage == entrancePrompt;
     GameObject qteMeters;
     Image timeFill;
     Image pressFill;
@@ -143,7 +144,11 @@ public sealed class VillageSpottedGrove : MonoBehaviour
             HideEntrancePrompt();
             return;
         }
-        if (gate != null && gate.IsOpen) return;
+        if (gate != null && gate.IsOpen)
+        {
+            HideEntrancePrompt();
+            return;
+        }
         entrancePrompt = order.SpottedGroveHarvested ? "黄狗变警觉了，无法偷取" :
             "按E撬开锁，进入斑竹地";
         nearEntrance = true;
