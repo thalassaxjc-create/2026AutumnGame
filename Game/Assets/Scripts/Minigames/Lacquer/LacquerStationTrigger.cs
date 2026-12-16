@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// 刷大漆工作台的世界交互入口。负责玩家检测、交互提示与移动锁定；
@@ -86,13 +86,13 @@ public sealed class LacquerStationTrigger : MonoBehaviour
             OpenFor(playerInRange, false);
     }
 
-    public void OpenForPractice(int day = 1)
+    public void OpenForPractice(int day = 1, bool challenge = false)
     {
         if (WorkshopPracticeMode.Enabled)
-            OpenFor(FindFirstObjectByType<PlayerController>(), true, day);
+            OpenFor(FindFirstObjectByType<PlayerController>(), true, day, challenge);
     }
 
-    void OpenFor(PlayerController player, bool practiceFromMenu, int practiceDay = 1)
+    void OpenFor(PlayerController player, bool practiceFromMenu, int practiceDay = 1, bool practiceShort = false)
     {
         if (minigameOpen || player == null || SceneTransitionState.IsLoading || GameFlowModalState.IsInteractionBlocked)
             return;
@@ -123,7 +123,7 @@ public sealed class LacquerStationTrigger : MonoBehaviour
         player.enabled = false;
 
         if (minigameController != null)
-            minigameController.Open(CloseMinigame, order?.Days ?? practiceDay);
+            minigameController.Open(CloseMinigame, order?.Days ?? practiceDay, order?.ShortCoat ?? practiceShort);
         else
             minigameCanvas.SetActive(true);
     }

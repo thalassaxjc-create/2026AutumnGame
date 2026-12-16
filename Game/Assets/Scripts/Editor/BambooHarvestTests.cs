@@ -172,6 +172,8 @@ public class BambooHarvestTests
         yield return null;
         Assert.That(InteractionPromptUI.CurrentMessage, Is.EqualTo("按空格键拾取完整青竹"));
         Capture("04-drop.png");
+        // Test the unobscured pickup toast here. FeatureTutorialTests covers the first-time overlay.
+        TutorialProgress.MarkCompleted(FeatureTutorialOverlay.Backpack);
         yield return PressSpace(keyboard);
         Assert.That(GreenBambooBag.Count, Is.EqualTo(1));
         Assert.That(first.CurrentStage, Is.EqualTo(ChopableBamboo.Stage.Collected));

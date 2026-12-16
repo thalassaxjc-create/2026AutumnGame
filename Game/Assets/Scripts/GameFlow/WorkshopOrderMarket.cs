@@ -85,6 +85,7 @@ public sealed partial class WorkshopOrder
         GamePersistence.SaveSafety.StateChanging();
         Funds += amount;
         TodayIncome += amount;
+        if (Funds >= 500) GrantTitle(2);
         Revision++;
     }
 
@@ -223,6 +224,7 @@ public sealed partial class WorkshopOrder
         if (!CanStealSpottedBamboo || theftAttemptResolved)
             return false;
         theftAttemptResolved = true;
+        GrantTitle(3);
         if (caught)
             ChangeFunds(-SpottedBambooPenalty);
         else

@@ -176,6 +176,32 @@ internal sealed class WeavingMinigameView
         feedback.text = "";
     }
 
+    static readonly string[][] PhraseHints =
+    {
+        new[] { "看准白线，单按 F 或 J", "同手连按，每拍松开", "左右交替，宽结双按", "留意相邻的两个宽结", "单双键交替，收金结" },
+        new[] { "左右换手，宽结双按", "按住一侧，另一手点按", "点完松开，再合手打结", "左右轮换按住的手", "长按换手，连续打结" },
+        new[] { "快速换手，宽结双按", "回梭时换回前一只手", "按住、点按、松手回梭", "回梭后留意连续双键", "换手回梭，双键收尾" }
+    };
+
+    internal void DescribeRound(int day, bool challenge, bool staged)
+    {
+        introTitle.text = challenge ? "短挑战 · 收梭" : "准备开织";
+        introBody.text = "落到白线时按 F / J，宽结双按。\n" + (day switch {
+            2 => "按住一侧，另一手点完再松。",
+            3 when staged => "长按换手，回梭时折返。",
+            3 => "回梭要折返，最后双键收金结。",
+            _ => "留意连续宽结，每拍都要松手。"
+        });
+        if (staged) DescribePhrase(day, challenge ? 3 : 0, challenge);
+        else knotHint.text = "起梭 · 回梭交替，双键打结";
+    }
+
+    internal void DescribePhrase(int day, int stage, bool challenge)
+    {
+        string part = challenge ? (stage == 3 ? "短挑战" : "冲刺") : $"{stage + 1} / 5";
+        knotHint.text = part + " · " + PhraseHints[day - 1][stage];
+    }
+
     internal void SetDay(int day) => dayLabel.text = $"第 {Mathf.Max(1, day)} 天";
 
     internal void ShowCountdown()
@@ -228,7 +254,7 @@ internal sealed class WeavingMinigameView
     }
 
     internal (RectTransform rect, WeavingSurfaceGraphic surface, CanvasGroup group) AddNote(
-        int index, Vector2 position, bool isKnot, bool isLeft)
+        int index, Vector2 position, bool isKnot, bool isLeft, string cue = null)
     {
         Vector2 size = isKnot ? new Vector2(426f, 49f) : new Vector2(182f, 42f);
         Color high = isKnot ? Ivory : isLeft ? new Color32(249, 219, 159, 255) : new Color32(200, 224, 198, 255);
@@ -236,7 +262,7 @@ internal sealed class WeavingMinigameView
         WeavingSurfaceGraphic surface = Panel(noteLayer, "Thread_" + (index + 1), position.x, position.y,
             size.x, size.y, low, high, Ivory, isKnot ? 13f : 9f, true);
         RectTransform rect = surface.rectTransform;
-        Label(rect, "Key", isKnot ? "F + J  打结" : isLeft ? "F" : "J", isKnot ? 26 : 30,
+        Label(rect, "Key", cue ?? (isKnot ? "F + J  打结" : isLeft ? "F" : "J"), isKnot ? 26 : 30,
             Ink, 0f, 0f, size.x - 20f, size.y, TextAnchor.MiddleCenter, true);
         if (isKnot)
         {

@@ -16,6 +16,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
     int textPage=1;
     RectTransform peopleTab,eventTab;
     RawImage photo;
+    GameObject pressedSheet;
     AspectRatioFitter aspect;
     Button previous;
     Button next;
@@ -165,6 +166,18 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         var photoArea=PaperUI.Region(sheet,"截图区域",new Rect(.29f,.53f,.48f,.29f));
         photo=PaperUI.Region(photoArea,"事件截图",new Rect(0,0,1,1)).gameObject.AddComponent<RawImage>();photo.raycastTarget=false;
         aspect=photo.gameObject.AddComponent<AspectRatioFitter>();aspect.aspectMode=AspectRatioFitter.AspectMode.FitInParent;
+        var inset = WorkshopStoryUI.Panel(photoArea, "夹入的宣纸", new Rect(.15f,.04f,.70f,.92f),
+            new Color32(255,249,225,255)).rectTransform;
+        pressedSheet = inset.gameObject;
+        WorkshopStoryUI.Label(inset, "题字", "河 湾 初 纸", new Rect(.08f,.42f,.84f,.32f),
+            52, WorkshopStoryUI.Ink);
+        WorkshopStoryUI.Label(inset, "落款", "艾琳  ·  手捞", new Rect(.12f,.26f,.76f,.16f),
+            25, WorkshopStoryUI.Wood);
+        var stamp = WorkshopStoryUI.Panel(inset, "印章", new Rect(.75f,.075f,.17f,.23f),
+            new Color32(173,53,32,255));
+        WorkshopStoryUI.Label(stamp.transform, "印文", "河湾\n村印", new Rect(0,0,1,1),
+            32, WorkshopStoryUI.Paper, bold:true);
+        inset.localRotation = Quaternion.Euler(0,0,-3);
         title=PaperUI.Text(sheet,"条目标题","",new Rect(.2f,.44f,.62f,.08f),30);
         notes=PaperUI.Text(sheet,"记录","",new Rect(.23f,.16f,.50f,.27f),24);notes.alignment=TextAlignmentOptions.TopLeft;
         notes.overflowMode=TextOverflowModes.Page;notes.lineSpacing=5;
@@ -203,23 +216,27 @@ internal sealed class WorkshopJournalView : MonoBehaviour
     {
         int count = Entries.Count;
         var entry = count == 0 ? null : Entries[index];
-        if (!object.ReferenceEquals(loadedPhoto,entry?.Photo)) ReleasePhoto();
+        bool inserted = entry?.Title == "第五天 · 艾琳的第一张纸" &&
+            WorkshopOrder.Current?.FirstPaperDestination == WorkshopOrder.PaperDestination.Journal;
+        pressedSheet.SetActive(inserted);
+        var image = inserted ? null : entry?.Photo;
+        if (!object.ReferenceEquals(loadedPhoto, image)) ReleasePhoto();
         title.text = entry?.Title ?? (people ? "人物" : "事件");
         notes.text = entry?.Notes ?? (people ? "和村镇的人交谈后，名字会记在这里。" : "完成订单或重要事件后，会在这里留下一页。");
         position.text = $"{(people ? "人物" : "事件")} · {(count == 0 ? 0 : index + 1)}/{count}";
 
-        if (entry?.Photo != null && display == null)
+        if (image != null && display == null)
         {
-            loadedPhoto = entry.Photo;
+            loadedPhoto = image;
             display = new Texture2D(2, 2, TextureFormat.RGB24, false);
-            if (ImageConversion.LoadImage(display, entry.Photo, true))
+            if (ImageConversion.LoadImage(display, image, true))
             {
                 aspect.aspectRatio = display.width / (float)display.height;
                 photo.texture = display;
             }
         }
-        bool hasPhoto = photo.texture != null;
-        photo.gameObject.SetActive(hasPhoto);
+        bool hasPhoto = inserted || photo.texture != null;
+        photo.gameObject.SetActive(photo.texture != null);
         notes.rectTransform.anchorMin = new Vector2(.23f,.16f);
         notes.rectTransform.anchorMax = new Vector2(.73f,hasPhoto?.43f:.75f);
         if(!hasPhoto) {title.rectTransform.anchorMin=new Vector2(.2f,.75f);title.rectTransform.anchorMax=new Vector2(.82f,.83f);}

@@ -74,6 +74,7 @@ public sealed partial class WorkshopOrder
         public bool HasAutomaticShuttle;
         public bool HasOfficialTip;
         public bool OfficialJobCompleted;
+        public FestivalState Festival;
         public bool TrialTurned;
         public bool TrialResolved;
         public bool ThreadRepaired;
@@ -139,6 +140,7 @@ public sealed partial class WorkshopOrder
             HasAutomaticShuttle = HasAutomaticShuttle,
             HasOfficialTip = HasOfficialTip,
             OfficialJobCompleted = OfficialJobCompleted,
+            Festival = festival.Copy(),
             TrialTurned = TrialTurned,
             TrialResolved = TrialResolved,
             ThreadRepaired = ThreadRepaired,
@@ -276,6 +278,11 @@ public sealed partial class WorkshopOrder
         order.HasAutomaticShuttle = data.HasAutomaticShuttle;
         order.HasOfficialTip = data.HasOfficialTip;
         order.OfficialJobCompleted = data.OfficialJobCompleted;
+        order.festival = data.Festival?.Copy() ?? new FestivalState();
+        SnapshotGuard.Range(order.festival.PaperStep, 0, 3, "paper phase");
+        SnapshotGuard.Range(order.festival.SampleIndex, 0, 4, "sample index");
+        SnapshotGuard.Range(order.festival.RegistrationRound, 0, 3, "registration");
+        for (int n = 0; n < 3; n++) SnapshotGuard.Range(order.ReviewChoice(n), 0, 3, "review");
         order.TrialTurned = data.TrialTurned;
         order.TrialResolved = data.TrialResolved;
         order.ThreadRepaired = data.ThreadRepaired;

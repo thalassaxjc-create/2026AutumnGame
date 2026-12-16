@@ -15,6 +15,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     Transform elder;
     Transform uncle;
     WorkshopComputer computer;
+    Transform firstPaper;
     BambooWorkbench bamboo;
     WeavingStationTrigger weaving;
     LacquerStationTrigger lacquer;
@@ -25,6 +26,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     ChopableBamboo forestTarget;
     Camera sceneCamera;
     Text task;
+    Text news;
+    float newsUntil;
     Text teaHint;
     Text collectorHint;
     Image nightTraderHint;
@@ -125,6 +128,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
         if (scene.name == SceneTransitionState.WorldSceneName)
         {
+            NorthStreetDialogue.Populate(order);
             elder = ConfigureDialogue("村口大爷", WorkshopOrder.Phase.Village,
                 new[] { "村口大爷：哟，大学生回来啦？你舅舅最近可是接到了政府的支持款，非遗传承人有指望咯！\n" +
                     "村口大爷：过桥下了集市的长阶，沿宽石路往南。到南街往西拐，进了院门就能见到你舅舅。" },
@@ -206,13 +210,13 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         },
         4 => new[]
         {
-            "舅舅：纸坊退回两张旧帘，不要新的。一张龟纹断了线，一张边翘了。",
-            "舅舅：断线那张补上以后，拿到纹样台改成扎花。翘边压平以后，拿到上漆边台收朱边青。",
-            "舅舅：前三天会的纹样和包边，今天用在别人退回来的帘上。"
+            "舅舅：今天一新两旧。先看电脑订单，重新编一张素帘，刷漆阴干，拿回院子。",
+            "舅舅：老周要试捞。薄角跟着帘转就拉平松边，留在原处就调夹架。",
+            "舅舅：试好再领两张旧帘，只修断线、翘边。分开算还是三张一起按样验，听你的。"
         },
         5 => new[]
         {
-            "舅舅：艾琳是外国友人，来学咱们的非遗宣纸帘。她在院子里。"
+            "舅舅：艾琳从外乡来，想要一张按咱们的做法、自己捞起来的纸。去院里挑张样帘给她看吧。"
         },
         _ =>
                 new[]
@@ -226,8 +230,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     static string UncleCasualLine(int day) => day switch
     {
         1 => "舅舅：别急，阴干最忌心浮气躁。",
-        4 => "舅舅：老周就在院里。先补断线，再去压翘边。",
-        5 => "舅舅：艾琳在院里，是来学非遗宣纸帘的外国友人。",
+        4 => "舅舅：老周在院里等着你呢。",
+        5 => "舅舅：艾琳从外乡来，想学咱们怎么捞纸。",
         _ => "舅舅：做完先对一对样稿，再去电脑上交单。"
     };
 
@@ -250,6 +254,10 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         task.color = MainQuestColor;
         AnchorTopLeft(task.rectTransform, new Vector2(46, -145));
 
+        news = CreateLabel("北街快报", 28, new Vector2(900,50));
+        news.color = new Color32(255,229,165,255);
+        news.rectTransform.anchorMin = news.rectTransform.anchorMax = new Vector2(.5f,.925f);
+        news.enabled = false;
         teaHint = CreateLabel("茶摊支线提示", QuestTextSize, new Vector2(720, 44));
         teaHint.alignment = TextAnchor.MiddleLeft;
         teaHint.color = SideQuestColor;
@@ -286,18 +294,45 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         order.Tick(Time.unscaledDeltaTime, unobstructed);
     }
 
+    void MountFirstPaper()
+    {
+        firstPaper = new GameObject("艾琳 · 第一张纸").transform;
+        firstPaper.SetParent(computer.transform.root, true);
+        firstPaper.position = new Vector3(-.5f, 2.1f, 9.33f);
+        CreatePrimitivePart(firstPaper, PrimitiveType.Cube, "手抄宣纸", Vector3.zero,
+            new Vector3(1.45f, 1.74f, .022f), WorkshopStoryUI.Paper);
+        for (int i = -1; i <= 1; i += 2)
+            CreatePrimitivePart(firstPaper, PrimitiveType.Cylinder, "卷轴", Vector3.up * (.87f * i),
+                new Vector3(.085f, .86f, .085f), WorkshopStoryUI.Wood, new Vector3(0,0,90));
+        CreatePrimitivePart(firstPaper, PrimitiveType.Cube, "村印", new Vector3(.45f,-.57f,-.02f),
+            new Vector3(.29f,.29f,.022f), new Color32(177,55,32,255));
+        for (int i = 0; i < 4; i++)
+            CreatePrimitivePart(firstPaper, PrimitiveType.Cube, "印文",
+                new Vector3(.39f + .12f * (i%2), -.51f - .12f * (i/2), -.035f),
+                new Vector3(.078f, .085f, .012f), WorkshopStoryUI.Paper);
+    }
+
     void LateUpdate()
     {
         WorkshopOrder order = WorkshopOrder.Current;
         if (order == null)
             return;
 
+        if (computer && !firstPaper && order.PaperLesson &&
+            order.FirstPaperDestination == WorkshopOrder.PaperDestination.Workshop)
+            MountFirstPaper();
         RefreshHud(order);
         bool unobstructed = !GameFlowModalState.IsModalOpen && !SceneTransitionState.IsLoading;
         dayOverlay.Refresh(unobstructed);
         unobstructed = (!GameFlowModalState.IsModalOpen || FeatureTutorialOverlay.IsShowing) && !SceneTransitionState.IsLoading;
         task.enabled = unobstructed;
         RefreshVillageHints(order, unobstructed);
+        if (unobstructed && !FeatureTutorialOverlay.IsShowing && order.ReadStreetNews(out string bulletin))
+        {
+            news.text = bulletin;
+            newsUntil = Time.unscaledTime + 5.5f;
+        }
+        news.enabled = unobstructed && Time.unscaledTime < newsUntil;
 
         Transform target = FindTarget(order);
         // Only the presentation adapter follows this target; the original availability/interaction logic stays below.
@@ -341,7 +376,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     void RefreshHud(WorkshopOrder order)
     {
         string next = TaskText(order);
-        string shown = !order.IsTeachingDay && (order.CurrentPhase == WorkshopOrder.Phase.Production ||
+        string shown = !order.ZhouOrder && !order.IsTeachingDay && (order.CurrentPhase == WorkshopOrder.Phase.Production ||
             order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
             ? $"第 {order.CurrentSheetNumber}/{order.RequiredSheets} 张 · {next}"
             : next;
@@ -366,7 +401,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                 _ => null
             };
         }
-        if (order.NeedsThreadRepair || order.NeedsWarpRepair)
+        if (order.ReturnToZhou || order.NeedsThreadRepair || order.NeedsWarpRepair)
             return null;
         if (order.CurrentPhase == WorkshopOrder.Phase.NewOrder || order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
             return computer != null ? computer.transform : null;
@@ -395,6 +430,14 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     {
         if (!order.CanTeachLesson)
             return "艾琳已经启程，可以收工结算";
+        if (order.PaperLesson && order.LessonAdviceGiven)
+            return order.PaperStep switch
+            {
+                0 => "和艾琳交谈，提醒放平帘面、试捞",
+                1 => "找艾琳，揭下第一张纸",
+                2 => "找艾琳盖上村印",
+                _ => "与艾琳决定纸的去处"
+            };
         if (order.LessonAdviceGiven)
             return "把扎花帘交给艾琳";
         if (!order.LessonPrepared)
@@ -432,6 +475,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     string TaskText(WorkshopOrder order)
     {
+        if (order.ReturnToZhou && order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
+            return "找院里的老周，选择三张帘的验收方式";
         if (order.PendingTrial)
             return "第一张已阴干，拿到院子让老周捞一张试纸";
         if (order.IsTeachingDay && order.CurrentPhase == WorkshopOrder.Phase.Production)
@@ -448,6 +493,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                 ? "可去电脑交单，或带罗纹帘找集市东头的富商"
                 : order.Days >= 4 ? "成品可以交付，回工坊电脑提交"
                 : $"{order.NextSheetStyle.Name} 可交付，回工坊电脑",
+            WorkshopOrder.Phase.OrderComplete when order.ZhouOrder => "老周已签收，可逛集市或收工",
             WorkshopOrder.Phase.OrderComplete => "今日订单已交齐，可继续做帘或去集市",
             WorkshopOrder.Phase.Complete => order.CanAdvanceDay ? "今日已结算" : "五天比试已结束",
             _ => ProductionTarget(order)
@@ -477,10 +523,10 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         if (order.GetStatus(WorkshopOrder.Stage.BambooFinishing) != WorkshopOrder.StageStatus.Complete)
             return "在篾竹区完成过剑门与抽丝";
         if (order.GetStatus(WorkshopOrder.Stage.Weaving) != WorkshopOrder.StageStatus.Complete)
-            return "到编帘区完成编帘";
+            return order.ShortWeave ? "编帘台 · 第二张短挑战" : "到编帘区完成编帘";
         if (order.GetStatus(WorkshopOrder.Stage.Lacquer) != WorkshopOrder.StageStatus.Complete)
-            return "到刷漆区完成上漆";
-        return order.IsDrying && !order.CanStartDrying ? $"等待阴干（最快 {order.RemainingDryingMinutes / 60:00}:{order.RemainingDryingMinutes % 60:00}）"
+            return order.ShortCoat ? "大漆台 · 第二张短挑战" : "到刷漆区完成上漆";
+        return order.IsDrying && !order.CanStartDrying ? $"等待阴干（最快 {order.RemainingDryingMinutes / 60:00}:{order.RemainingDryingMinutes % 60:00}）· {order.StreetHint}"
             : "把漆帘放到晾晒架阴干";
     }
 
@@ -608,7 +654,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         return interaction;
     }
 
-    static void CreatePrimitivePart(Transform parent, PrimitiveType type, string partName, Vector3 localPosition,
+    internal static void CreatePrimitivePart(Transform parent, PrimitiveType type, string partName, Vector3 localPosition,
         Vector3 localScale, Color color, Vector3 localEuler = default)
     {
         GameObject part = GameObject.CreatePrimitive(type);

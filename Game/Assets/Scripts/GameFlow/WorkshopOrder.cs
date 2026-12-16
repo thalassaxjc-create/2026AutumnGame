@@ -140,12 +140,14 @@ public sealed partial class WorkshopOrder
     {
         1 => "第一天", 2 => "第二天", 3 => "第三天", 4 => "第四天", _ => "第五天"
     };
-    public int RequiredSheets => Days switch { 5 => 1, _ => SheetsPerDay };
+    public int RequiredSheets => Days switch { 5 => 1, 4 when ZhouOrder => 3, _ => SheetsPerDay };
     public const int SampleBatchBonus = 120;
     public bool SampleBatch { get; private set; }
     public int BatchBonus { get; private set; }
     public string CustomerNotes => Days switch
     {
+        4 when ZhouOrder => "先新做一张素帘，阴干后回院试捞。老周验过再补断线、压翘边。三张在院里当面结算。",
+        5 when PaperLesson => "选样示范，让艾琳亲手捞纸。提醒放平，再揭纸、盖村印。",
         4 => "不用做新帘。先把断线的旧帘补上，改成扎花；再把翘边压平，收一圈朱边青。",
         5 => "艾琳从海外来学非遗宣纸帘。教她刮青、编素帘、扎花。做完告诉她哪里要改。",
         _ => ""
@@ -158,10 +160,10 @@ public sealed partial class WorkshopOrder
         {
             if (CurrentPhase == Phase.ReadyToSubmit && FindDeliverable() is { } ready)
                 return ready.Style;
-            for (int index = 0; index < SheetsPerDay; index++)
+            for (int index = 0; index < RequiredSheets; index++)
                 if (!IsSheetDelivered(index))
                     return RequestedSheet(index);
-            return RequestedSheet(SheetsPerDay - 1);
+            return RequestedSheet(RequiredSheets - 1);
         }
     }
     public CurtainPatternKind PatternKind => NextSheetStyle.Pattern;
@@ -169,6 +171,8 @@ public sealed partial class WorkshopOrder
     {
         2 => "龟纹帘与单丝路帘",
         3 => "朱边青与深褐",
+        4 when ZhouOrder => "纸坊 · 一新两旧",
+        5 when PaperLesson => "艾琳的第一张纸",
         4 => "两张退修帘",
         5 => "艾琳的第一张帘",
         _ => "普通宣纸帘"
@@ -179,6 +183,7 @@ public sealed partial class WorkshopOrder
         2 => new SheetStyle(index == 0 ? CurtainPatternKind.Turtle : CurtainPatternKind.SingleThread),
         3 => new SheetStyle(CurtainPatternKind.None,
             index == 0 ? CurtainEdgeStyle.VermilionJade : CurtainEdgeStyle.DarkBrown),
+        4 when ZhouOrder => default,
         4 => index == 0
             ? new SheetStyle(CurtainPatternKind.TiedFlower)
             : new SheetStyle(CurtainPatternKind.None, CurtainEdgeStyle.VermilionJade),
@@ -209,7 +214,7 @@ public sealed partial class WorkshopOrder
         return DeliveredFor(style) >= RequiredThrough(index, style);
     }
 
-    internal bool NeedsStyle(SheetStyle style) => DeliveredFor(style) < RequiredThrough(SheetsPerDay - 1, style);
+    internal bool NeedsStyle(SheetStyle style) => DeliveredFor(style) < RequiredThrough(RequiredSheets - 1, style);
     public ClockSpeed Speed { get; private set; } = ClockSpeed.Normal;
     public int MinutesUntilClose => FirstDayEndMinute - minuteOfDay;
     public int Hour => minuteOfDay / 60;
@@ -219,10 +224,27 @@ public sealed partial class WorkshopOrder
     public int DeliveredCount => IsTeachingDay && TaughtLesson.HasValue ? 1 : deliveries.Count;
     public int CurrentSheetNumber => Mathf.Min(DeliveredCount + 1, RequiredSheets);
     public int TodayIncome { get; private set; }
-    public float Progress => CurrentPhase is Phase.Complete or Phase.OrderComplete
-        ? DeliveredCount / (float)RequiredSheets
-        : (DeliveredCount + CompletedSteps / (float)SheetSteps) / RequiredSheets;
-    public bool ComputerNotice => !IsTeachingDay && (CurrentPhase == Phase.NewOrder || CurrentPhase == Phase.ReadyToSubmit);
+    public float Progress
+    {
+        get
+        {
+            if (CurrentPhase is Phase.Complete or Phase.OrderComplete)
+                return DeliveredCount / (float)RequiredSheets;
+            if (ZhouOrder)
+            {
+                float newSheet = TrialResolved ? 0f : PendingTrial ? .92f : CompletedSteps / 7f;
+                return (TrialProgress + newSheet) / 3f;
+            }
+            if (PaperLesson)
+            {
+                if (!LessonPrepared) return 0;
+                if (LessonAdviceGiven) return (3 + PaperStep) / 7f;
+                return (int)CurrentLesson / 7f;
+            }
+            return (DeliveredCount + CompletedSteps / (float)SheetSteps) / RequiredSheets;
+        }
+    }
+    public bool ComputerNotice => !IsTeachingDay && (CurrentPhase == Phase.NewOrder || (!ZhouOrder && CurrentPhase == Phase.ReadyToSubmit));
     public int PatternMinutes => Math.Max(1, settings.turtleMinutes);
     public int TrimMinutes => Math.Max(1, settings.vermilionTrimMinutes);
     public DaySettlement? CurrentSettlement => CurrentPhase == Phase.Complete && settlements.Count > 0
@@ -258,7 +280,7 @@ public sealed partial class WorkshopOrder
         Phase.Home => "先到院子与舅舅交谈，再回工坊电脑查看订单",
         _ => null
     };
-    public bool NeedsBamboo => Days != 4 && !IsTeachingDay && !AwaitingReturnedCurtain &&
+    public bool NeedsBamboo => (Days != 4 || (ZhouOrder && festival.TrialId == null)) && !IsTeachingDay && !AwaitingReturnedCurtain &&
         CurrentPhase == Phase.Production && CompletedSteps == 0 && !HasBamboo;
 
     int CompletedSteps
@@ -398,8 +420,8 @@ public sealed partial class WorkshopOrder
 
     public StageStatus GetStatus(Stage stage)
     {
-        bool patternWork = IsPatternOrder || (Days == 4 && ThreadRepaired && DeliveredCount == 0);
-        bool trimWork = RequiresVermilionTrim || (Days == 4 && WarpRepaired && DeliveredCount >= 1);
+        bool patternWork = IsPatternOrder || (Days == 4 && !ZhouOrder && ThreadRepaired && DeliveredCount == 0);
+        bool trimWork = RequiresVermilionTrim || (Days == 4 && !ZhouOrder && WarpRepaired && DeliveredCount >= 1);
         if (IsTeachingDay || AwaitingReturnedCurtain ||
             (stage == Stage.Pattern && !patternWork) ||
             (stage == Stage.VermilionTrim && !trimWork))
@@ -420,7 +442,7 @@ public sealed partial class WorkshopOrder
 
     public bool Submit()
     {
-        if (DayEnded || PendingTrial || CurrentPhase != Phase.ReadyToSubmit || running.HasValue)
+        if (DayEnded || ZhouOrder || PendingTrial || CurrentPhase != Phase.ReadyToSubmit || running.HasValue)
             return false;
         Curtain curtain = FindDeliverable();
         if (curtain == null)
@@ -434,6 +456,7 @@ public sealed partial class WorkshopOrder
         CurtainRevision++;
         deliveries.Add(new SheetDelivery(curtain.Style, curtain.Weaving, curtain.Lacquer, curtain.PatternGrade, grade,
             quality, material, curtain.UsedSpotted, reward, curtain.Id));
+        if (Days <= 3) KeepSample(curtain.Style);
         ChangeFunds(reward);
         if (DeliveredCount == RequiredSheets)
         {
@@ -461,10 +484,8 @@ public sealed partial class WorkshopOrder
         return true;
     }
 
-    void SettleDay()
+    (int piIncome, int baiIncome) RivalIncome()
     {
-        if (CurrentPhase == Phase.Complete)
-            return;
         var (piIncome, baiIncome) = Days switch
         {
             2 => (settings.xiaoPiDayTwoIncome, settings.xiaoBaiDayTwoIncome),
@@ -475,6 +496,28 @@ public sealed partial class WorkshopOrder
         };
         if (XiaoPiSabotaged)
             piIncome -= SabotagePenalty;
+        return (piIncome, baiIncome);
+    }
+
+    internal bool ReadStreetNews(out string message)
+    {
+        message = null;
+        if (!CanExplore || CurrentPhase == Phase.Home) return false;
+        int stage = Hour >= 16 ? 2 : Hour >= 11 ? 1 : 0;
+        if (stage <= festival.Bulletins) return false;
+        festival.Bulletins = stage;
+        var (pi, dog) = RivalIncome();
+        message = stage == 1
+            ? $"北街快报　小皮首批订单 {pi/2} 元，七坨跑腿 {dog/2} 元"
+            : $"收工预报　小皮今日 {pi} 元，七坨 {dog} 元　·　你净赚 {TodayIncome} 元";
+        return true;
+    }
+
+    void SettleDay()
+    {
+        if (CurrentPhase == Phase.Complete)
+            return;
+        var (piIncome, baiIncome) = RivalIncome();
         XiaoPiFunds += piIncome;
         XiaoBaiFunds += baiIncome;
         settlements.Add(new DaySettlement(this, piIncome + partnerIncome, baiIncome));
@@ -489,6 +532,7 @@ public sealed partial class WorkshopOrder
         if (!CanAdvanceDay)
             return false;
         Days++;
+        festival.WovenToday = festival.CoatedToday = festival.Bulletins = 0;
         morningPending = true;
         minuteOfDay = FirstDayStartMinute;
         realSecondAccumulator = 0f;

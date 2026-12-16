@@ -9,6 +9,55 @@ using static WeavingUiMesh;
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class LacquerCurtainGraphic : MaskableGraphic
 {
+    struct Print
+    {
+        public Vector2 start, end;
+        public Color color;
+        public float bend;
+        public bool corner;
+        public int points;
+    }
+    readonly System.Collections.Generic.List<Print> prints = new(48);
+
+    internal void LeaveMark(Vector2 start, Vector2 end, float bend, bool turn, Color ink, int points)
+    {
+        prints.Add(new Print { start = start, end = end, bend = bend, corner = turn, color = ink, points = points });
+        SetVerticesDirty();
+    }
+
+    internal bool OnWetPaint(Vector2 position)
+    {
+        foreach (var p in prints)
+        {
+            if (p.points == 0) continue;
+            Vector2 d = p.end - p.start;
+            float t = Mathf.Clamp01(Vector2.Dot(position-p.start,d) / Mathf.Max(.01f,d.sqrMagnitude));
+            if ((LacquerNoteGraphic.Point(p.start,p.end,t,p.bend,p.corner)-position).sqrMagnitude < 39f*39f) return true;
+        }
+        return false;
+    }
+
+    void DrawPrints(VertexHelper mesh)
+    {
+        foreach (var p in prints)
+        {
+            var baseColor = p.points == 0 ? new Color(.99f,.91f,.68f,.60f) : p.color;
+            if (p.points > 0) baseColor.a = p.points * .0037f;
+            float width = p.points < 70 ? 18 : 30;
+            int sections = p.start == p.end ? 1 : 12;
+            Vector2 a = p.start;
+            for (int i = 1; i <= sections; i++)
+            {
+                var b = LacquerNoteGraphic.Point(p.start,p.end,i/(float)sections,p.bend,p.corner);
+                if (sections == 1) { a.x -= 24; b.x += 24; }
+                Line(mesh,a,b,width,baseColor);
+                if (p.points >= 85)
+                    Line(mesh,a+Vector2.up*7,b+Vector2.up*7,2.5f,new Color(1,.91f,.7f,.52f));
+                a = b;
+            }
+        }
+    }
+
     float progress;
     float brushFlash;
     Color brushColor = Color.white;
@@ -32,6 +81,7 @@ public sealed class LacquerCurtainGraphic : MaskableGraphic
 
     public void ResetVisual()
     {
+        prints.Clear();
         progress = 0f;
         brushFlash = 0f;
         SetVerticesDirty();
@@ -84,6 +134,7 @@ public sealed class LacquerCurtainGraphic : MaskableGraphic
         }
 
         DrawBamboo(mesh, curtain);
+        DrawPrints(mesh);
 
         if (coated > .5f && progress < 1f)
         {

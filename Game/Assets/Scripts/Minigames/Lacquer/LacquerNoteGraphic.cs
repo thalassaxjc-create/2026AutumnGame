@@ -25,6 +25,22 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
     bool strokeActive;
     bool following;
 
+    float bend;
+    bool corner, gap;
+    internal void SetPath(float amount, bool turn, bool patch)
+    {
+        bend = amount;
+        corner = turn;
+        gap = patch;
+        SetVerticesDirty();
+    }
+
+    internal static Vector2 Point(Vector2 a, Vector2 b, float t, float height, bool turn)
+    {
+        float arc = turn ? 1 - Mathf.Abs(t * 2 - 1) : 4 * t * (1 - t);
+        return Vector2.Lerp(a, b, t) + Vector2.Perpendicular((b-a).normalized) * (height * arc);
+    }
+
     public void Configure(NoteShape noteShape, Color color)
     {
         shape = noteShape;
@@ -79,6 +95,12 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
         Vector2 center = rect.center;
         float radius = Mathf.Min(rect.width, rect.height) * .25f;
         float ring = Mathf.Lerp(radius * 1.95f, radius * 1.13f, approach);
+        if (gap)
+        {
+            Color wet = Color.Lerp(lacquerColor, new Color(.25f,.13f,.08f), .35f);
+            Line(mesh, center + Vector2.left*74f, center + Vector2.left*43f, 35f, wet);
+            Line(mesh, center + Vector2.right*74f, center + Vector2.right*43f, 35f, wet);
+        }
         DrawApproach(mesh, center, ring);
         DrawPigment(mesh, center, radius);
 
@@ -93,24 +115,27 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
         Vector2 padding = Vector2.right * ((rect.width - StrokePadding) * .5f);
         Vector2 start = rect.center - padding;
         Vector2 end = rect.center + padding;
-        Vector2 filledEnd = Vector2.Lerp(start, end, strokeProgress);
+        Vector2 filledEnd = Point(start, end, strokeProgress, bend, corner);
         Color ink = Color.Lerp(lacquerColor, new Color32(40, 26, 23, 255), .64f);
         Color pigment = Color.Lerp(lacquerColor, ink, .24f);
         Color cream = new Color32(247, 229, 195, 255);
 
         Vector2 shadow = new Vector2(3f, -5f);
-        Line(mesh, start + shadow, end + shadow, radius * 1.62f, new Color32(53, 34, 22, 76));
-        Line(mesh, start, end, radius * 1.57f, ink);
-        Line(mesh, start, end, radius * 1.18f, Color.Lerp(ink, pigment, .46f));
-        Line(mesh, start + Vector2.up * 12f, end + Vector2.up * 12f, 2f,
-            Color.Lerp(pigment, cream, .42f));
-
-        if (strokeProgress > .001f)
+        int sections = bend == 0 ? 1 : 12;
+        Color fill = following ? lacquerColor : Color.Lerp(ink, lacquerColor, .40f);
+        for (int i = 0; i < sections; i++)
         {
-            Color fill = following ? lacquerColor : Color.Lerp(ink, lacquerColor, .40f);
-            Line(mesh, start, filledEnd, radius * 1.12f, fill);
-            Disc(mesh, filledEnd, Vector2.one * (radius * .54f), fill, fill);
+            var a = Point(start, end, i/(float)sections, bend, corner);
+            var b = Point(start, end, (i+1f)/sections, bend, corner);
+            Line(mesh, a + shadow, b + shadow, radius * 1.62f, new Color32(53,34,22,76));
+            Line(mesh, a, b, radius * 1.57f, ink);
+            Line(mesh, a, b, radius * 1.18f, Color.Lerp(ink, pigment, .46f));
+            if (i > 0) Disc(mesh, a, Vector2.one * radius * .59f, pigment, ink);
+            Line(mesh, a + Vector2.up * 12f, b + Vector2.up * 12f, 2f, Color.Lerp(pigment, cream, .42f));
+            if (i < strokeProgress * sections)
+                Line(mesh, a, i+1 <= strokeProgress*sections ? b : filledEnd, radius*1.12f, fill);
         }
+        if (strokeProgress > .001f) Disc(mesh, filledEnd, Vector2.one * (radius * .54f), fill, fill);
 
         Disc(mesh, end, Vector2.one * (radius * .74f), ink, Color.Lerp(ink, pigment, .46f));
         Ring(mesh, end, radius * .54f, 2.3f, cream);
@@ -123,12 +148,16 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
 
         for (int i = 1; i <= 3; i++)
         {
-            Vector2 center = Vector2.Lerp(start, end, i / 4f);
-            Vector2 tip = center + Vector2.right * 6f;
-            Vector2 back = center + Vector2.left * 5f;
+            float t = i / 4f;
+            Vector2 center = Point(start, end, t, bend, corner);
+            Vector2 tangent = (Point(start, end, t + .01f, bend, corner)
+                - Point(start, end, t - .01f, bend, corner)).normalized;
+            Vector2 side = Vector2.Perpendicular(tangent) * 9f;
+            Vector2 tip = center + tangent * 6f;
+            Vector2 back = center - tangent * 5f;
             Color arrow = new Color(1f, .93f, .83f, .78f);
-            Line(mesh, back + Vector2.up * 9f, tip, 2.7f, arrow);
-            Line(mesh, tip, back + Vector2.down * 9f, 2.7f, arrow);
+            Line(mesh, back + side, tip, 2.7f, arrow);
+            Line(mesh, tip, back - side, 2.7f, arrow);
         }
 
         if (strokeActive)
