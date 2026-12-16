@@ -69,9 +69,9 @@ public sealed class VillageWayfinding : MonoBehaviour
         Label(workshopName, workshop.position, new Vector3(0, 7.35f, -2.75f));
         names.Draw(view, player.position, homeName, workshopName);
         var phase = order.CurrentPhase;
-        bool family = phase == WorkshopOrder.Phase.Home || order.PendingTrial ||
+        bool family = phase == WorkshopOrder.Phase.Home || order.ReturnToZhou ||
             (order.IsTeachingDay && phase == WorkshopOrder.Phase.OrderComplete);
-        bool shop = phase == WorkshopOrder.Phase.NewOrder || phase == WorkshopOrder.Phase.ReadyToSubmit;
+        bool shop = phase == WorkshopOrder.Phase.NewOrder || (!family && phase == WorkshopOrder.Phase.ReadyToSubmit);
         if (order.DayEnded || (!family && !shop) ||
             (family && (player.position - uncle.position).sqrMagnitude < 8f) ||
             !LookAhead(family ? toHome : toWorkshop, out Vector3 aim))

@@ -62,6 +62,8 @@ public sealed class WeavingMinigameController : MonoBehaviour
     sealed class NoteSpec
     {
         public NoteKind kind;
+        public bool anchor, sustain, returning, finale;
+        public CraftRhythm rhythm;
         public float targetTime;
         public int index;
     }
@@ -86,6 +88,14 @@ public sealed class WeavingMinigameController : MonoBehaviour
     [SerializeField, Min(0.2f)] float spawnInterval = 0.46f;
     [SerializeField, Min(0.5f)] float noteTravelTime = 2.2f;
     bool automaticShuttle;
+    bool shortRound;
+    bool staged;
+    int shownStage = -1;
+    int fullCost;
+    float excerptStart;
+    bool sustainArmed;
+    int sustainIndex;
+    NoteKind heldSide;
     bool lessonMode;
     bool lessonPupil;
     bool lessonChartStored;
@@ -109,6 +119,8 @@ public sealed class WeavingMinigameController : MonoBehaviour
     sealed class SongChart
     {
         public float[] beats;
+        public float excerptStart;
+        public float[] sprint;
     }
 
     // 依据缩短版《11月15日(1).wav》的明显起音制作：100 个目标覆盖 66.55 秒音乐。
@@ -131,6 +143,21 @@ public sealed class WeavingMinigameController : MonoBehaviour
     static readonly string[] MusicLanePatterns =
     {
         "FJFJ", "JFJF", "FFJF", "JJFJ", "FJFF", "JFJJ", "FJJF", "JFFJ"
+    };
+
+    // Lower case f/j: tap. Upper case: hold until the opposite tap.
+    // r: return to the hand used two beats earlier. +: tie with both hands.
+    static readonly string[][] Phrases =
+    {
+        new[] { "fjfj", "ffjjjffj", "fjfj+jfjf+", "fj+jj+ff++jf", "ffj+fj++jfj+f+" },
+        new[] { "fjfjf+jfjf+", "fFjjjJff", "Fjjf+Jffj+", "FjJf+JfFj+fj", "Jf+Fjj+FjJf++fj" },
+        new[] { "fjfj+jfjf+fj", "fjrj+jfrf+", "Fjrj+Jfrf+fjr", "fjr++Jfr+Fjr++", "Fjr+Jfr++fjrj+Jfr+Fj++" }
+    };
+    static readonly string[][] SprintPhrases =
+    {
+        new[] { "j+fj++ffj+jj+f", "fj++j+ff+jf++jf+" },
+        new[] { "JfFj+j+FjJf++", "Fj+Jf++JfFj+jf+Fj+" },
+        new[] { "Jfr+Fjr++fjr+Jf+", "Fjr++Jfr+fjr++FjJf+Jfr+" }
     };
 
     readonly List<NoteSpec> schedule = new List<NoteSpec>(128);
@@ -236,12 +263,15 @@ public sealed class WeavingMinigameController : MonoBehaviour
         canvasRoot = root;
     }
 
-    public void Open(Action onExitRequested, int day = 1, bool useAutomaticShuttle = false)
+    public void Open(Action onExitRequested, int day = 1, bool useAutomaticShuttle = false, bool challenge = false)
     {
         EnsureInitialized();
         if (!initialized || canvasRoot == null)
             return;
 
+        if (shortRound) requiredThreads = fullCost;
+        shortRound = challenge && !lessonMode;
+        fullCost = requiredThreads;
         automaticShuttle = useAutomaticShuttle;
         view.SetDay(day);
         SelectMusic(day);
@@ -264,6 +294,8 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
         phase = Phase.Closed;
         exitRequested = null;
+        if (shortRound) requiredThreads = fullCost;
+        shortRound = false;
         lessonMode = false;
         lessonPupil = false;
         if (lessonChartStored)
@@ -344,6 +376,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
         ResetScore();
         phase = Phase.Ready;
         view.Prepare(knotEvery, automaticShuttle, lessonMode, SPlusAccuracy);
+        if (!lessonMode) view.DescribeRound(musicDay, shortRound, staged);
         feedbackRemaining = 0f;
         view.Loom.ResetVisual();
         UpdateHud();
@@ -425,33 +458,10 @@ public sealed class WeavingMinigameController : MonoBehaviour
     {
         schedule.Clear();
         roundNumber++;
-
         if (CanUseMusicChart())
         {
-            int groupSize = Mathf.Max(2, knotEvery);
-            for (int i = 0; i < requiredThreads; i++)
-            {
-                NoteKind kind;
-                if ((i + 1) % groupSize == 0)
-                {
-                    kind = NoteKind.Knot;
-                }
-                else
-                {
-                    int group = i / groupSize;
-                    int slot = i % groupSize;
-                    string pattern = MusicLanePatterns[(group + (musicDay - 1) * 3) % MusicLanePatterns.Length];
-                    kind = pattern[slot % pattern.Length] == 'F' ? NoteKind.Left : NoteKind.Right;
-                }
-
-                schedule.Add(new NoteSpec
-                {
-                    kind = kind,
-                    index = i,
-                    targetTime = beatTimes[i]
-                });
-            }
-
+            if (staged) BuildPhrases();
+            else BuildLessonOrRepair();
             return;
         }
 
@@ -493,6 +503,65 @@ public sealed class WeavingMinigameController : MonoBehaviour
         }
     }
 
+    void BuildPhrases()
+    {
+        int previousStage = -1, slot = 0;
+        string keys = null;
+        float end = beatTimes[requiredThreads - 1];
+        for (int i = 0; i < requiredThreads; i++)
+        {
+            var rhythm = new CraftRhythm(musicDay, shortRound, beatTimes[i], end);
+            if (rhythm.stage != previousStage)
+            {
+                previousStage = rhythm.stage;
+                slot = 0;
+                keys = shortRound ? SprintPhrases[musicDay - 1][rhythm.stage - 3] :
+                    Phrases[musicDay - 1][rhythm.stage];
+            }
+
+            // Never carry half a hold into a different phrase or the final knot.
+            char key = keys[slot++ % keys.Length];
+            bool last = i == requiredThreads - 1;
+            bool hold = (key == 'F' || key == 'J') && i + 2 < requiredThreads &&
+                new CraftRhythm(musicDay, shortRound, beatTimes[i + 1], end).stage == rhythm.stage;
+            bool back = !last && key == 'r';
+            var kind = last || key == '+' ? NoteKind.Knot : back ? schedule[i - 2].kind :
+                key == 'f' || key == 'F' ? NoteKind.Left : NoteKind.Right;
+            schedule.Add(new NoteSpec
+            {
+                index = i, targetTime = beatTimes[i], kind = kind, rhythm = rhythm,
+                anchor = hold, sustain = i > 0 && schedule[i - 1].anchor, returning = back, finale = last
+            });
+        }
+    }
+
+    // Preserve the fourth-day repair chart and the twelve-beat Ailin demonstration.
+    void BuildLessonOrRepair()
+    {
+        int groupSize = Mathf.Max(2, knotEvery);
+        for (int i = 0; i < requiredThreads; i++)
+        {
+            int group = i / groupSize, slot = i % groupSize;
+            string pattern = MusicLanePatterns[(group + (musicDay - 1) * 3) % MusicLanePatterns.Length];
+            var kind = (i + 1) % groupSize == 0 ? NoteKind.Knot :
+                pattern[slot % pattern.Length] == 'F' ? NoteKind.Left : NoteKind.Right;
+            bool back = false, last = !lessonMode && i + 1 == requiredThreads;
+            if (!lessonMode)
+            {
+                int phaseSlot = i % 5;
+                bool first = (i / 5) % 2 == 0;
+                var side = first ? NoteKind.Left : NoteKind.Right;
+                var other = first ? NoteKind.Right : NoteKind.Left;
+                float phrase = (i - phaseSlot) / (float)requiredThreads;
+                back = phrase >= .30f && phaseSlot == 2;
+                kind = phrase < .30f ? (phaseSlot < 2 ? side : phaseSlot == 4 && !first ? NoteKind.Knot : other)
+                    : phaseSlot switch { 0 or 2 => side, 4 => NoteKind.Knot, 3 when phrase > .72f => side, _ => other };
+            }
+            schedule.Add(new NoteSpec { index = i, targetTime = beatTimes[i], returning = back,
+                finale = last, kind = last ? NoteKind.Knot : kind });
+        }
+    }
+
     void UpdatePlaying(Keyboard keyboard)
     {
         songTime = musicClockActive
@@ -500,6 +569,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             : songTime + Time.unscaledDeltaTime;
         SpawnDueNotes();
         UpdateNotePositions();
+        ResolvePendingChordTimeout();
 
         if (lessonMode && lessonPupil)
             DrivePupil();
@@ -507,22 +577,28 @@ public sealed class WeavingMinigameController : MonoBehaviour
         {
             bool leftDown = keyboard.fKey.wasPressedThisFrame;
             bool rightDown = keyboard.jKey.wasPressedThisFrame;
+            // A release and the opposite tap can land in the same input update.
+            if (sustainArmed)
+            {
+                var held = heldSide == NoteKind.Left ? keyboard.fKey : keyboard.jKey;
+                bool switching = heldSide == NoteKind.Left ? rightDown : leftDown;
+                sustainArmed = held.isPressed || (held.wasReleasedThisFrame && switching);
+            }
             if (leftDown || rightDown)
                 HandlePress(leftDown, rightDown);
         }
 
-        ResolvePendingChordTimeout();
         ResolveMissedNotes();
 
         if (judgedCount >= requiredThreads && activeNotes.Count == 0 &&
-            (musicDay == 1 || !musicClockActive || songTime >= musicClip.length))
+            (shortRound || lessonMode || !musicClockActive || songTime >= musicClip.length))
             FinishRound();
     }
 
     void SpawnDueNotes()
     {
         while (nextSpawnIndex < schedule.Count &&
-               songTime >= schedule[nextSpawnIndex].targetTime - noteTravelTime)
+               songTime >= schedule[nextSpawnIndex].targetTime - noteTravelTime * schedule[nextSpawnIndex].rhythm.Fall)
         {
             SpawnNote(schedule[nextSpawnIndex]);
             nextSpawnIndex++;
@@ -531,9 +607,17 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
     void SpawnNote(NoteSpec spec)
     {
+        if (staged && spec.rhythm.stage != shownStage)
+        {
+            shownStage = spec.rhythm.stage;
+            view.DescribePhrase(musicDay, shownStage, shortRound);
+        }
         float x = spec.kind == NoteKind.Left ? LeftLaneX : spec.kind == NoteKind.Right ? RightLaneX : 0f;
         var (rect, surface, group) = view.AddNote(spec.index, new Vector2(x, SpawnY),
-            spec.kind == NoteKind.Knot, spec.kind == NoteKind.Left);
+            spec.kind == NoteKind.Knot, spec.kind == NoteKind.Left,
+            spec.finale ? "F + J  金结收梭" : spec.anchor ? (spec.kind == NoteKind.Left ? "按住 F" : "按住 J") :
+            spec.sustain ? (spec.kind == NoteKind.Left ? "按 F 松 J" : "按 J 松 F") :
+            spec.returning ? (spec.kind == NoteKind.Left ? "回梭 F" : "回梭 J") : null);
         activeNotes.Add(new ActiveNote
         {
             spec = spec,
@@ -548,7 +632,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
         for (int i = 0; i < activeNotes.Count; i++)
         {
             ActiveNote note = activeNotes[i];
-            float spawnTime = note.spec.targetTime - noteTravelTime;
+            float spawnTime = note.spec.targetTime - noteTravelTime * note.spec.rhythm.Fall;
             float travel = Mathf.InverseLerp(spawnTime, note.spec.targetTime, songTime);
             float y = Mathf.Lerp(SpawnY, HitY, travel);
             if (songTime > note.spec.targetTime)
@@ -591,9 +675,8 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
         if (candidate.spec.kind == NoteKind.Knot)
         {
-            bool bothPressed = (leftDown && rightDown) ||
-                               (leftDown && Keyboard.current.jKey.isPressed) ||
-                               (rightDown && Keyboard.current.fKey.isPressed);
+            bool bothPressed = (leftDown && rightDown) || (!staged &&
+                ((leftDown && Keyboard.current.jKey.isPressed) || (rightDown && Keyboard.current.fKey.isPressed)));
             if (bothPressed)
             {
                 JudgeByTiming(candidate);
@@ -611,7 +694,12 @@ public sealed class WeavingMinigameController : MonoBehaviour
         }
 
         bool correct = candidate.spec.kind == NoteKind.Left ? leftDown : rightDown;
-        if (correct)
+        if (candidate.spec.sustain && (!sustainArmed || sustainIndex != candidate.spec.index))
+        {
+            Judge(candidate, Judgement.Miss);
+            ShowFeedback("上一梭要按住", new Color32(248,175,109,255));
+        }
+        else if (correct && (!staged || !(leftDown && rightDown)))
             JudgeByTiming(candidate);
         else
             Judge(candidate, Judgement.Miss);
@@ -626,7 +714,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
         {
             ActiveNote note = activeNotes[i];
             float distance = Mathf.Abs(songTime - note.spec.targetTime);
-            if (distance <= missWindow && distance < bestDistance)
+            if (distance <= missWindow * note.spec.rhythm.Timing && distance < bestDistance)
             {
                 best = note;
                 bestDistance = distance;
@@ -638,7 +726,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
     void ResolvePendingChordTimeout()
     {
-        if (pendingChord == null || songTime - pendingChordStartedAt <= chordGrace)
+        if (pendingChord == null || songTime - pendingChordStartedAt <= chordGrace * pendingChord.spec.rhythm.Timing)
             return;
 
         ActiveNote failed = pendingChord;
@@ -651,7 +739,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
         for (int i = activeNotes.Count - 1; i >= 0; i--)
         {
             ActiveNote note = activeNotes[i];
-            if (songTime - note.spec.targetTime <= missWindow)
+            if (songTime - note.spec.targetTime <= missWindow * note.spec.rhythm.Timing)
                 continue;
 
             if (pendingChord == note)
@@ -662,7 +750,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
     void JudgeByTiming(ActiveNote note)
     {
-        float distance = Mathf.Abs(songTime - note.spec.targetTime);
+        float distance = Mathf.Abs(songTime - note.spec.targetTime) / note.spec.rhythm.Timing;
         Judgement judgement = distance <= perfectWindow
             ? Judgement.Perfect
             : distance <= greatWindow
@@ -742,6 +830,19 @@ public sealed class WeavingMinigameController : MonoBehaviour
             PlayClip(missClip, 0.38f);
         }
 
+        if (note.spec.sustain) sustainArmed = false;
+        if (judgement != Judgement.Miss)
+        {
+            if (note.spec.anchor)
+            {
+                heldSide = note.spec.kind;
+                sustainIndex = note.spec.index + 1;
+                sustainArmed = true;
+            }
+            if (note.spec.finale || note.spec.anchor || note.spec.returning || note.spec.sustain)
+                ShowFeedback(note.spec.finale ? "金结 · 收帘" : note.spec.anchor ? "保持按住" :
+                    note.spec.returning ? "回梭" : "松开双手", new Color32(255,220,128,255));
+        }
         Destroy(note.rect.gameObject);
         UpdateHud();
     }
@@ -767,6 +868,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             return;
         }
         phase = Phase.Result;
+        if (shortRound) StopMusic();
         float accuracy = score / Mathf.Max(1f, requiredThreads * 100f);
         WeavingGrade grade = CalculateGrade(accuracy, missCount, automaticShuttle);
         string gradeLabel = WorkshopOrder.GradeText((WorkshopOrder.QualityGrade)grade);
@@ -781,7 +883,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             greatCount = greatCount,
             goodCount = goodCount,
             missCount = missCount,
-            consumedThreads = requiredThreads,
+            consumedThreads = shortRound ? fullCost : requiredThreads,
             gameMinutes = gameMinutesCost
         };
 
@@ -789,7 +891,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
         pendingResult = result;
         Completed?.Invoke(result);
         Debug.Log("编帘完成：评级 " + gradeLabel + "，准确率 " + (accuracy * 100f).ToString("0.0") +
-                  "%；消耗 " + requiredThreads + " 根竹丝；游戏内用时 " + gameMinutesCost + " 分钟。", this);
+                  "%；消耗 " + result.consumedThreads + " 根竹丝；游戏内用时 " + gameMinutesCost + " 分钟。", this);
     }
 
     static WeavingGrade CalculateGrade(float accuracy, int misses, bool automaticShuttle)
@@ -809,6 +911,8 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
     void ResetScore()
     {
+        sustainArmed = false;
+        shownStage = -1;
         schedule.Clear();
         nextSpawnIndex = 0;
         judgedCount = 0;
@@ -876,45 +980,79 @@ public sealed class WeavingMinigameController : MonoBehaviour
 
     void SelectMusic(int day)
     {
-        day = Mathf.Clamp(day, 1, MusicPaths.Length);
-        if (day != musicDay)
+        staged = !lessonMode && day >= 1 && day <= 3;
+        StopMusic();
+        musicDay = Mathf.Clamp(day, 1, MusicPaths.Length);
+        string path = MusicPaths[musicDay - 1];
+        musicClip = Resources.Load<AudioClip>(path);
+        excerptStart = 0;
+        var chart = staged ? ReadChart(path + "_Stages") : null;
+        beatTimes = chart != null && chart.beats.Length == requiredThreads ? chart.beats :
+            musicDay == 1 ? MusicBeatTimes : ReadChart(path + "_Chart")?.beats;
+        if (shortRound && musicClip && beatTimes?.Length >= 10)
         {
-            StopMusic();
-            musicDay = day;
-            string path = MusicPaths[day - 1];
-            musicClip = Resources.Load<AudioClip>(path);
-            beatTimes = day == 1 ? MusicBeatTimes : LoadBeats(path + "_Chart");
-            musicSource.clip = CanUseMusicChart() ? musicClip : null;
-            if (musicSource.clip == null)
-                Debug.LogWarning("编帘音乐或谱面无效 " + path, this);
-            else if (musicClip.loadState == AudioDataLoadState.Unloaded)
-                musicClip.LoadAudioData();
+            string key = "Audio/Challenge/Weaving" + musicDay;
+            var replacement = Resources.Load<AudioClip>(key);
+            float[] custom = replacement ? ReadChart(key + "_Chart")?.beats : null;
+            if (custom != null && custom.Length >= 5 && custom[^1] + missWindow < replacement.length)
+            {
+                musicClip = replacement;
+                beatTimes = custom;
+            }
+            else
+            {
+                if (chart != null && ValidBeats(chart.sprint) && chart.excerptStart >= 0f &&
+                    chart.excerptStart + chart.sprint[^1] + missWindow < musicClip.length)
+                {
+                    beatTimes = chart.sprint;
+                    excerptStart = chart.excerptStart;
+                }
+                else
+                {
+                    int first = beatTimes.Length - 1;
+                    while (first > 0 && beatTimes[^1] - beatTimes[first - 1] <= 32f) first--;
+                    excerptStart = Mathf.Max(0, beatTimes[first] - .68f);
+                    float[] cut = new float[beatTimes.Length - first];
+                    for (int i = 0; i < cut.Length; i++) cut[i] = beatTimes[first + i] - excerptStart;
+                    beatTimes = cut;
+                }
+                if (replacement && replacement.length > beatTimes[^1] + missWindow)
+                {
+                    musicClip = replacement;
+                    excerptStart = 0;
+                }
+            }
+            requiredThreads = beatTimes.Length;
         }
+        musicSource.clip = CanUseMusicChart() ? musicClip : null;
+        if (musicSource.clip == null)
+            Debug.LogWarning("编帘音乐或谱面无效 " + path, this);
+        else if (musicClip.loadState == AudioDataLoadState.Unloaded)
+            musicClip.LoadAudioData();
     }
 
-    static float[] LoadBeats(string path)
+    static SongChart ReadChart(string path)
     {
         TextAsset asset = Resources.Load<TextAsset>(path);
-        if (asset == null)
-            return null;
+        if (asset == null) return null;
         try
         {
-            float[] beats = JsonUtility.FromJson<SongChart>(asset.text)?.beats;
-            if (beats == null)
-                return null;
-            float previous = 0f;
-            foreach (float beat in beats)
-            {
-                if (!(beat > previous))
-                    return null;
-                previous = beat;
-            }
-            return beats;
+            var chart = JsonUtility.FromJson<SongChart>(asset.text);
+            return ValidBeats(chart?.beats) ? chart : null;
         }
-        catch (ArgumentException)
+        catch (ArgumentException) { return null; }
+    }
+
+    static bool ValidBeats(float[] beats)
+    {
+        if (beats == null || beats.Length == 0) return false;
+        float previous = 0f;
+        foreach (float beat in beats)
         {
-            return null;
+            if (!(beat > previous) || float.IsInfinity(beat)) return false;
+            previous = beat;
         }
+        return true;
     }
 
     bool CanUseMusicChart()
@@ -931,10 +1069,10 @@ public sealed class WeavingMinigameController : MonoBehaviour
             return false;
 
         musicSource.clip = musicClip;
-        musicSource.timeSamples = 0;
+        musicSource.timeSamples = Mathf.RoundToInt(excerptStart * musicClip.frequency);
 
         // 在音乐开始前让第一根竹丝从顶部完整下落，首个鼓点仍与谱面精确对齐。
-        float leadIn = Mathf.Max(0.1f, noteTravelTime - beatTimes[0]);
+        float leadIn = Mathf.Max(0.1f, noteTravelTime * schedule[0].rhythm.Fall - beatTimes[0]);
         musicDspStart = AudioSettings.dspTime + leadIn;
         songTime = -leadIn;
         musicSource.PlayScheduled(musicDspStart);

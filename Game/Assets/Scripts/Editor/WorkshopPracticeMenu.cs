@@ -45,6 +45,25 @@ static class WorkshopPracticeMenu
     [MenuItem(MenuPath + "上漆边", false, 31)]
     static void Trim() => Open(() => Object.FindFirstObjectByType<VermilionTrimStation>()?.OpenForPractice());
 
+    [MenuItem(MenuPath + "短挑战/编帘 · 第一天", false, 41)]
+    static void QuickWeaving1() => OpenWeaving(1, true);
+    [MenuItem(MenuPath + "短挑战/编帘 · 第二天", false, 42)]
+    static void QuickWeaving2() => OpenWeaving(2, true);
+    [MenuItem(MenuPath + "短挑战/编帘 · 第三天", false, 43)]
+    static void QuickWeaving3() => OpenWeaving(3, true);
+    [MenuItem(MenuPath + "短挑战/刷大漆 · 第一天", false, 44)]
+    static void QuickLacquer1() => OpenLacquer(1, true);
+    [MenuItem(MenuPath + "短挑战/刷大漆 · 第二天", false, 45)]
+    static void QuickLacquer2() => OpenLacquer(2, true);
+    [MenuItem(MenuPath + "短挑战/刷大漆 · 第三天", false, 46)]
+    static void QuickLacquer3() => OpenLacquer(3, true);
+
+    [MenuItem(MenuPath + "短挑战/编帘 · 第一天", true)]
+    [MenuItem(MenuPath + "短挑战/编帘 · 第二天", true)]
+    [MenuItem(MenuPath + "短挑战/编帘 · 第三天", true)]
+    [MenuItem(MenuPath + "短挑战/刷大漆 · 第一天", true)]
+    [MenuItem(MenuPath + "短挑战/刷大漆 · 第二天", true)]
+    [MenuItem(MenuPath + "短挑战/刷大漆 · 第三天", true)]
     [MenuItem(MenuPath + "劈竹", true)]
     [MenuItem(MenuPath + "剐竹青", true)]
     [MenuItem(MenuPath + "过剑门", true)]
@@ -64,11 +83,11 @@ static class WorkshopPracticeMenu
     static void OpenBamboo(BambooCraftProgress.Step step) =>
         Open(() => Object.FindFirstObjectByType<BambooWorkbench>()?.OpenForPractice(step));
 
-    static void OpenWeaving(int day) =>
-        Open(() => Object.FindFirstObjectByType<WeavingStationTrigger>()?.OpenForPractice(day));
+    static void OpenWeaving(int day, bool challenge = false) =>
+        Open(() => Object.FindFirstObjectByType<WeavingStationTrigger>()?.OpenForPractice(day, challenge));
 
-    static void OpenLacquer(int day) =>
-        Open(() => Object.FindFirstObjectByType<LacquerStationTrigger>()?.OpenForPractice(day));
+    static void OpenLacquer(int day, bool challenge = false) =>
+        Open(() => Object.FindFirstObjectByType<LacquerStationTrigger>()?.OpenForPractice(day, challenge));
 
     static void Open(Action launch)
     {

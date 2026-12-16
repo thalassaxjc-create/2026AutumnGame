@@ -1,0 +1,187 @@
+using System;
+using UnityEngine;
+
+public sealed partial class WorkshopOrder
+{
+    // Only scalar values here: save previews and autosaves must not share live state.
+    [Serializable]
+    public sealed class FestivalState
+    {
+        public int WovenToday, CoatedToday, QuestBits, Samples, SampleIndex;
+        public int ReviewFirst, ReviewSecond, ReviewLast, RegistrationRound;
+        public int Bulletins, Titles, PaperStep;
+        public bool ZhouOrder, AilinOrder, Follows, ExtraPattern;
+        public string TrialId;
+        internal FestivalState Copy() => (FestivalState)MemberwiseClone();
+    }
+
+    FestivalState festival = new();
+    public bool ShortWeave => Days <= 3 && festival.WovenToday > 0;
+    public bool ShortCoat => Days <= 3 && festival.CoatedToday > 0;
+    public bool ZhouOrder => Days == 4 && festival.ZhouOrder;
+    public bool PaperLesson => IsTeachingDay && festival.AilinOrder;
+    public bool ReturnToZhou => ZhouOrder && (PendingTrial || NeedsThreadRepair || NeedsWarpRepair ||
+        CurrentPhase == Phase.ReadyToSubmit);
+    public int PaperStep => festival.PaperStep;
+    public int SelectedSample => festival.SampleIndex;
+    public bool ExtraPattern => festival.ExtraPattern;
+    public int TrialProgress => WarpRepaired ? 3 : ThreadRepaired ? 2 : TrialResolved ? 1 : 0;
+    Curtain TrialCurtain => string.IsNullOrEmpty(festival.TrialId) ? null :
+        curtainStock.Find(item => item.Id == festival.TrialId);
+    bool BatchReady => TrialResolved && ThreadRepaired && WarpRepaired && TrialCurtain?.IsPlain == true &&
+        threadRepairCurtain != null && warpRepairCurtain != null && curtainStock.Contains(threadRepairCurtain) &&
+        curtainStock.Contains(warpRepairCurtain);
+    public bool MeetsSample => BatchReady && TrialCurtain.Grade <= QualityGrade.B &&
+        threadRepairCurtain.Grade <= QualityGrade.B && warpRepairCurtain.Grade <= QualityGrade.B;
+
+    // The commission is chosen once at the courtyard conversation. Already accepted
+    // legacy orders retain their two-curtain requirements after loading.
+    public void AcceptCourtyardOrder(int choice = 0)
+    {
+        if (CurrentPhase != Phase.Home || DayEnded) return;
+        if (Days == 4)
+        {
+            festival.ZhouOrder = true;
+            festival.Follows = UnityEngine.Random.value < .5f;
+        }
+        if (IsTeachingDay) festival.AilinOrder = true;
+        CloseIntroduction(Phase.Home, choice);
+    }
+
+    public bool TurnTrial()
+    {
+        if (!PendingTrial || TrialTurned) return false;
+        TrialTurned = true;
+        Revision++;
+        return true;
+    }
+
+    public bool DiagnoseTrial(bool looseEdge)
+    {
+        if (!PendingTrial || !TrialTurned || looseEdge != ThinCornerFollowsCurtain) return false;
+        TrialResolved = true;
+        Revision++;
+        Journal.AddEvent("转帘试捞", looseEdge ? "薄角跟着帘转。拉平松边，纸厚就匀了。" :
+            "薄角留在原位。把夹架调平，帘面不用拆。", false);
+        return true;
+    }
+
+    public bool AcceptPaperBatch(bool together)
+    {
+        if (!ZhouOrder || CurrentPhase != Phase.ReadyToSubmit || DayEnded || !BatchReady ||
+            deliveries.Count != 0 || running.HasValue) return false;
+        bool passed = MeetsSample;
+        SampleBatch = together;
+        BatchBonus = together && passed ? SampleBatchBonus : 0;
+        Deliver(TrialCurtain, 150);
+        Deliver(threadRepairCurtain, together ? 100 : 120);
+        Deliver(warpRepairCurtain, together ? 100 : 120);
+        threadRepairCurtain = warpRepairCurtain = null;
+        festival.TrialId = null;
+        CurrentPhase = Phase.OrderComplete;
+        CurtainRevision++;
+        int total = (together ? 350 : 390) + BatchBonus;
+        ChangeFunds(total);
+        Journal.AddEvent("一新两旧 · 老周签收", (together ? "三张一起按样验" : "分开验收") +
+            $"，共 {total} 元。\n老周：再捎包烟？\n舅舅：发票上可没长烟叶。", true);
+        return true;
+
+        void Deliver(Curtain item, int price)
+        {
+            curtainStock.Remove(item);
+            deliveries.Add(new SheetDelivery(item.Style, item.Weaving, item.Lacquer, item.PatternGrade,
+                item.Grade, 1m, 1m, item.UsedSpotted, price, item.Id));
+        }
+    }
+
+    static readonly SheetStyle[] SampleStyles = {
+        default, new(CurtainPatternKind.Turtle), new(CurtainPatternKind.SingleThread),
+        new(CurtainPatternKind.None, CurtainEdgeStyle.VermilionJade),
+        new(CurtainPatternKind.None, CurtainEdgeStyle.DarkBrown)
+    };
+    public static SheetStyle SampleAt(int index) => SampleStyles[index];
+    public bool HasSample(int i) => i >= 0 && i < SampleStyles.Length &&
+        (festival.Samples == 0 ? i == 0 : (festival.Samples & (1 << i)) != 0);
+    void KeepSample(SheetStyle style)
+    {
+        for (int i = 0; i < SampleStyles.Length; i++)
+            if (style.Matches(SampleStyles[i])) festival.Samples |= 1 << i;
+    }
+    public bool StartPaperLesson(int sample, bool pattern)
+    {
+        if (!PaperLesson || !HasSample(sample) || !PrepareAilinLesson()) return false;
+        festival.SampleIndex = sample;
+        festival.ExtraPattern = pattern;
+        return true;
+    }
+    public bool CompletePaperStep(int from)
+    {
+        if (!PaperLesson || !CanTeachLesson || !LessonAdviceGiven || !AilinCurtainWoven ||
+            from != PaperStep || from < 0 || from >= 3) return false;
+        festival.PaperStep++;
+        Revision++;
+        return true;
+    }
+
+    public enum StreetJob { Review, Scuffle, Scholarship }
+    public bool JobDone(StreetJob job) => (festival.QuestBits & (1 << (int)job)) != 0;
+    public bool JobOpen(StreetJob job) => CanDoSideQuests && !running.HasValue && !JobDone(job) &&
+        Days >= 2 + (int)job && (uint)job < 3;
+    public int ReviewChoice(int i) => i == 0 ? festival.ReviewFirst :
+        i == 1 ? festival.ReviewSecond : festival.ReviewLast;
+    public int RegistrationRound => festival.RegistrationRound;
+    public void DraftReview(int section, int answer)
+    {
+        if (!JobOpen(StreetJob.Review) || answer < 0 || answer > 3) return;
+        if (section == 0) festival.ReviewFirst = answer;
+        if (section == 1) festival.ReviewSecond = answer;
+        if (section == 2) festival.ReviewLast = answer;
+        Revision++;
+    }
+    public bool AnswerRegistrar(bool correct)
+    {
+        if (!JobOpen(StreetJob.Scholarship) || RegistrationRound >= 3) return false;
+        if (correct) festival.RegistrationRound++;
+        else GrantTitle(7);
+        Revision++;
+        return correct;
+    }
+    public bool PayStreetJob(StreetJob job, string note)
+    {
+        if (!JobOpen(job) || (job == StreetJob.Scholarship && RegistrationRound != 3) ||
+            (job == StreetJob.Review && (ReviewChoice(0) == 0 || ReviewChoice(1) == 0))) return false;
+        int pay = job == StreetJob.Review ? 15 : job == StreetJob.Scuffle ? 25 : 20;
+        festival.QuestBits |= 1 << (int)job;
+        ChangeFunds(pay);
+        GrantTitle(job == StreetJob.Review ? 5 : job == StreetJob.Scuffle ? 4 : 6);
+        Journal.AddEvent(job switch { StreetJob.Review => "小白的五星好评", StreetJob.Scuffle => "北街风波",
+            _ => "请证明你不是狗" }, note + $"\n入账 {pay} 元。", true);
+        return true;
+    }
+    public string StreetHint => JobOpen(StreetJob.Scholarship) ? "村口登记员正在发返乡补贴" :
+        JobOpen(StreetJob.Scuffle) ? "北街铁匠铺旁有人闹事" :
+        JobOpen(StreetJob.Review) ? "茶摊旁有顾客找人代笔" :
+        !TeaNoticeCompleted ? "可去茶摊帮王老板写告示" : "可逛集市或备下一批竹丝";
+    static readonly string[] Titles = { "一梭不漏", "漆艺大师", "返乡创业青年", "竹林可疑人员",
+        "北街第一高手", "高学历代笔员", "人类认证", "竞争不过狗", "非遗小师傅" };
+    void GrantTitle(int index)
+    {
+        if ((festival.Titles & (1 << index)) != 0) return;
+        festival.Titles |= 1 << index;
+        Journal.AddEvent("称号 · " + Titles[index], DayName + "，河湾村给你记了一笔。", false);
+    }
+    public string EarnedTitles
+    {
+        get
+        {
+            var result = new System.Text.StringBuilder();
+            for (int i = 0; i < Titles.Length; i++)
+                if ((festival.Titles & (1 << i)) != 0)
+                {
+                    if (result.Length != 0) result.Append(" · ");
+                    result.Append(Titles[i]);
+                }
+            return result.ToString();
+        }
+    }
+}

@@ -56,7 +56,7 @@ public sealed partial class WorkshopOrder
         {
             int soonest = int.MaxValue;
             foreach (Curtain curtain in curtainStock)
-                if (curtain.State == CurtainState.Drying)
+                if (curtain.State == CurtainState.Drying && (!ZhouOrder || curtain.Id == festival.TrialId))
                     soonest = Math.Min(soonest, curtain.DryAt - CalendarMinute);
             return soonest == int.MaxValue ? 0 : Math.Max(0, soonest);
         }
@@ -65,7 +65,7 @@ public sealed partial class WorkshopOrder
     Curtain FirstCurtain(CurtainState state)
     {
         foreach (Curtain curtain in curtainStock)
-            if (curtain.State == state)
+            if (curtain.State == state && (!ZhouOrder || state == CurtainState.Dried || curtain.Id == festival.TrialId))
                 return curtain;
         return null;
     }
@@ -93,10 +93,10 @@ public sealed partial class WorkshopOrder
         if (IsTeachingDay)
             return CanTeachLesson && CurrentLesson == LessonBeat.Pattern && ailinCurtain?.IsPlain == true
                 ? ailinCurtain : null;
-        return HasThreadRepairBlank ? threadRepairCurtain : FirstPlainCurtain();
+        return ZhouOrder ? null : HasThreadRepairBlank ? threadRepairCurtain : FirstPlainCurtain();
     }
 
-    Curtain TrimCurtain() => HasWarpRepairBlank ? warpRepairCurtain : FirstPlainCurtain();
+    Curtain TrimCurtain() => ZhouOrder ? null : HasWarpRepairBlank ? warpRepairCurtain : FirstPlainCurtain();
 
     bool IsOrderCurtain(Curtain curtain)
     {
@@ -111,7 +111,7 @@ public sealed partial class WorkshopOrder
     int CountOrderCurtains()
     {
         int count = 0;
-        for (int index = 0; index < SheetsPerDay; index++)
+        for (int index = 0; index < RequiredSheets; index++)
             if (IsSheetReady(index))
                 count++;
         return count;
@@ -120,6 +120,7 @@ public sealed partial class WorkshopOrder
     public bool IsSheetReady(int index)
     {
         SheetStyle style = RequestedSheet(index);
+        if (ZhouOrder) return DeliveredCount == 0 && index < TrialProgress;
         int needed = RequiredThrough(index, style) - DeliveredFor(style);
         if (needed <= 0)
             return false;
@@ -140,7 +141,7 @@ public sealed partial class WorkshopOrder
     void UpdateOrderPhase()
     {
         if (!IsTeachingDay && (CurrentPhase is Phase.Production or Phase.ReadyToSubmit))
-            CurrentPhase = FindDeliverable() == null ? Phase.Production : Phase.ReadyToSubmit;
+            CurrentPhase = (ZhouOrder ? BatchReady : FindDeliverable() != null) ? Phase.ReadyToSubmit : Phase.Production;
     }
 
     void StockChanged(int workMinutes = 0)
@@ -155,6 +156,8 @@ public sealed partial class WorkshopOrder
     public bool CanPlay(Stage stage)
     {
         if (DayEnded || running.HasValue || IsTeachingDay || AwaitingReturnedCurtain)
+            return false;
+        if (ZhouOrder && (CurrentPhase != Phase.Production || (stage == Stage.Weaving && festival.TrialId != null)))
             return false;
         return stage switch
         {
@@ -200,7 +203,11 @@ public sealed partial class WorkshopOrder
         QualityGrade grade = (QualityGrade)result.grade;
         if (grade == QualityGrade.SPlus && !HasAutomaticShuttle)
             grade = QualityGrade.S;
-        curtainStock.Add(new Curtain(grade, defective, spotted));
+        var woven = new Curtain(grade, defective, spotted);
+        curtainStock.Add(woven);
+        if (ZhouOrder) festival.TrialId = woven.Id;
+        festival.WovenToday++;
+        if (result.missCount == 0 && result.accuracy > 0) GrantTitle(0);
         running = null;
         StockChanged(result.gameMinutes);
     }
@@ -211,6 +218,8 @@ public sealed partial class WorkshopOrder
         if (running != Stage.Lacquer || curtain == null)
             return;
         curtain.Lacquer = (QualityGrade)result.grade;
+        festival.CoatedToday++;
+        if (curtain.Lacquer <= QualityGrade.S) GrantTitle(1);
         curtain.State = CurtainState.Lacquered;
         running = null;
         StockChanged(result.gameMinutes);

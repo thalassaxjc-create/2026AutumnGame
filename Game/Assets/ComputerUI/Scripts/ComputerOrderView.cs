@@ -98,7 +98,7 @@ public sealed class ComputerOrderView : MonoBehaviour
         screen.SetDay(order.Days);
         overview.text = order.DayName + " · 订单进度";
         target.text = PhaseLabel(order);
-        orderTitle.text = $"{order.OrderName} × {order.RequiredSheets}";
+        orderTitle.text = order.ZhouOrder || order.PaperLesson ? order.OrderName : $"{order.OrderName} × {order.RequiredSheets}";
         requirements.text = Requirements(order);
         details.text = Instructions(order);
 
@@ -110,10 +110,10 @@ public sealed class ComputerOrderView : MonoBehaviour
         progressFill.gameObject.SetActive(fraction > 0f);
         progressLabel.text = $"已交 {order.DeliveredCount}/{order.RequiredSheets} 张  ·  {Mathf.RoundToInt(fraction * 100f)}%";
         submit.gameObject.SetActive(order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit &&
-            !order.DayEnded && !order.PendingTrial && !order.IsTeachingDay);
+            !order.DayEnded && !order.ZhouOrder && !order.PendingTrial && !order.IsTeachingDay);
 
         EnsureSamples();
-        bool hasSample = order.Days is >= 2 and <= 4;
+        bool hasSample = !order.ZhouOrder && order.Days is >= 2 and <= 4;
         sampleArea.SetActive(!order.IsTeachingDay);
         noSample.gameObject.SetActive(!hasSample && !order.IsTeachingDay);
         for (int i = 0; i < samples.Length; i++)
@@ -138,6 +138,7 @@ public sealed class ComputerOrderView : MonoBehaviour
         if (order.IsTeachingDay)
             return order.CustomerNotes;
 
+        if (order.ZhouOrder) return "新素帘 ×1　旧帘 ×2\n分开 390 元　整批 350 元\n均达 B 级另奖 120 元";
         string items = order.Days == 1 ? "小尺寸 · 无纹样 · 原边"
             : $"{order.RequestedSheet(0).Name} ×1\n{order.RequestedSheet(1).Name} ×1";
         return $"{order.DayName}订单\n{items}\n基础报酬  {order.BasePrice} 元／张";
@@ -146,9 +147,9 @@ public sealed class ComputerOrderView : MonoBehaviour
     static string Instructions(WorkshopOrder order)
     {
         if (order.IsTeachingDay)
-            return "带艾琳到篾竹台、编帘台和纹样台。完成后当面交接，由舅舅结算。";
+            return order.PaperLesson ? "教刮青和编帘，捞纸后当面交接。" : "带艾琳到篾竹台、编帘台和纹样台。完成后当面交接，由舅舅结算。";
         if (order.Days == 4)
-            return "找老周领退修帘。补断线后做扎花，压翘边后做朱边青。";
+            return order.ZhouOrder ? order.CustomerNotes : "找老周领退修帘。补断线后做扎花，压翘边后做朱边青。";
         if (order.IsPatternOrder)
             return "备好两张阴干素帘，到纹样台分别选龟纹与单丝路。";
         if (order.RequiresVermilionTrim)
@@ -162,6 +163,24 @@ public sealed class ComputerOrderView : MonoBehaviour
         {
             SetStep(0, "刮青教学", LessonStatus(order, WorkshopOrder.LessonBeat.Scrape));
             SetStep(1, "编帘教学", LessonStatus(order, WorkshopOrder.LessonBeat.Weave));
+            if (order.PaperLesson)
+            {
+                int row = 2;
+                if (order.ExtraPattern)
+                    SetStep(row++, "扎花教学", LessonStatus(order, WorkshopOrder.LessonBeat.Pattern));
+                PaperTask(0, "放平试捞");
+                PaperTask(1, "揭纸");
+                PaperTask(2, "盖村印");
+                PaperTask(3, "交接留念");
+                return row;
+
+                void PaperTask(int step, string caption)
+                {
+                    SetStep(row++, caption, order.TaughtLesson.HasValue || order.PaperStep > step
+                        ? WorkshopOrder.StageStatus.Complete : order.LessonAdviceGiven && order.PaperStep == step
+                        ? WorkshopOrder.StageStatus.Available : WorkshopOrder.StageStatus.Locked);
+                }
+            }
             SetStep(2, "扎花教学", LessonStatus(order, WorkshopOrder.LessonBeat.Pattern));
             SetStep(3, "当面交帘", order.TaughtLesson.HasValue ? WorkshopOrder.StageStatus.Complete :
                 order.LessonAdviceGiven ? WorkshopOrder.StageStatus.Available : WorkshopOrder.StageStatus.Locked);
@@ -175,7 +194,11 @@ public sealed class ComputerOrderView : MonoBehaviour
             {
                 var status = order.IsSheetDelivered(i) ? WorkshopOrder.StageStatus.Complete :
                     order.IsSheetReady(i) ? WorkshopOrder.StageStatus.Available : WorkshopOrder.StageStatus.InProgress;
-                SetStep(count++, i == 0 ? "补断线与扎花" : "压翘边与包边", status);
+                if (order.ZhouOrder)
+                    status = i < order.TrialProgress ? WorkshopOrder.StageStatus.Complete :
+                        i == order.TrialProgress && order.CurrentPhase == WorkshopOrder.Phase.Production
+                            ? WorkshopOrder.StageStatus.InProgress : WorkshopOrder.StageStatus.Locked;
+                SetStep(count++, order.ZhouOrder ? (i == 0 ? "新帘试捞" : i == 1 ? "补断线" : "压翘边") : i == 0 ? "补断线与扎花" : "压翘边与包边", status);
             }
         }
         else
@@ -224,9 +247,13 @@ public sealed class ComputerOrderView : MonoBehaviour
     static string PhaseLabel(WorkshopOrder order) => order.CurrentPhase switch
     {
         WorkshopOrder.Phase.NewOrder => "查看后离开电脑，开始接单",
+        WorkshopOrder.Phase.ReadyToSubmit when order.ZhouOrder => "回院里请老周验收三张帘",
         WorkshopOrder.Phase.ReadyToSubmit => "已有符合要求的成品，可交付",
         WorkshopOrder.Phase.OrderComplete => "今日订单已全部交付",
         WorkshopOrder.Phase.Complete => "今日已收工",
+        WorkshopOrder.Phase.Production when order.PendingTrial => "送新帘回院里试捞",
+        WorkshopOrder.Phase.Production when order.ZhouOrder => $"一新两旧 · 已验修 {order.TrialProgress}/3 张",
+        WorkshopOrder.Phase.Production when order.PaperLesson => "跟艾琳当面完成教学",
         WorkshopOrder.Phase.Production => $"制作中 · 待交 {order.AvailableOrderCurtains} 张",
         _ => "等待接单"
     };

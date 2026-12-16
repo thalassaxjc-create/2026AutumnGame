@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -178,6 +178,9 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
             new Rect(.18f, .60f, .64f, .13f), 72, WorkshopStoryUI.Paper, bold: true);
         WorkshopStoryUI.Label(cover.transform, "清晨", "06:00   ·   院子",
             new Rect(.20f, .525f, .60f, .08f), 32, WorkshopStoryUI.Paper);
+        if (order.Days >= 2)
+            WorkshopStoryUI.Label(cover.transform, "今日街闻", "街闻 · " + order.StreetHint,
+                new Rect(.1f, .12f, .8f, .07f), 28, new Color32(240,207,135,255));
         if (order.PreviousSettlement is { } record)
         {
             WorkshopStoryUI.Label(cover.transform, "昨日账目", WorkshopStoryUI.DailyIncomeText(record, "昨日净收入"),
@@ -314,12 +317,35 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
             : order.DeliveredCount > 0
                 ? "你拖着来时的行李箱出了村。后来舅舅寄来一张扎花帘的样子，背面写着艾琳的第一张帘晾干了。"
                 : "你拖着来时的行李箱出了村。后来舅舅寄来一张试纸，背面问你今天走到了哪里。";
-        if (order.TaughtLesson.HasValue && !order.LessonSucceeded)
+        if (order.PaperLesson && order.TaughtLesson.HasValue)
+        {
+            if (!firstOption) epilogue = "你拖着行李箱出了村。车开过河桥，你摊开手，指缝里还夹着一缕竹丝。";
+            if (order.FirstPaperDestination == WorkshopOrder.PaperDestination.Visitor)
+                epilogue += "\n后来你收到一封信，纸角印着河湾村三个字。艾琳说，她在家乡也捞起了第一张纸。";
+        }
+        else if (order.TaughtLesson.HasValue && !order.LessonSucceeded)
             epilogue += "\n艾琳把花心松了的那张帘夹进信里，说下次想再扎紧一点。";
         if (order.TaughtLesson.HasValue)
             epilogue += "\n" + order.PaperDestinationText;
         epilogue += shareNotes ? "\n工坊木匣里多了一页新来访者的批注。" : "\n手册里还夹着一根竹丝，两边都留了空白。";
         reportTitle.text = title;
+        var opening = Resources.Load<IntroCGSettings>("IntroCG/Opening");
+        if (opening != null && opening.lines?.Length > 0)
+        {
+            var frame = opening.lines[firstOption ? opening.lines.Length - 1 : Mathf.Max(0, opening.lines.Length - 2)];
+            if (frame?.picture != null)
+            {
+                var art = WorkshopStoryUI.Region(report.transform, "五日回望", new Rect(0,0,1,1));
+                art.SetAsFirstSibling();
+                var image = art.gameObject.AddComponent<RawImage>();
+                image.raycastTarget = false;
+                image.texture = frame.picture;
+                image.color = new Color(1f,.96f,.88f,.74f);
+                var fit = art.gameObject.AddComponent<AspectRatioFitter>();
+                fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+                fit.aspectRatio = frame.picture.width / (float)frame.picture.height;
+            }
+        }
         reportRows.text = epilogue;
         reportAction.text = "合上五天的账";
         alternateAction.gameObject.SetActive(false);

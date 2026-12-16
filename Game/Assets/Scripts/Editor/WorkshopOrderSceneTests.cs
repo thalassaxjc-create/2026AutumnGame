@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -44,6 +44,159 @@ public sealed class WorkshopOrderSceneTests
         finally
         {
             RestoreTestPreferences();
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator ShortRoundsHaveMusicAndRestoreFullCharts()
+    {
+        OpenTestScene(SceneTransitionState.WorkshopScenePath, practice: true);
+        yield return new EnterPlayMode();
+        yield return Frames(3);
+        var weave = Object.FindFirstObjectByType<WeavingMinigameController>();
+        var paint = Object.FindFirstObjectByType<LacquerMinigameController>();
+        const string path = "宣纸帘/工位试玩/短挑战/";
+        string[] days = { "第一天", "第二天", "第三天" };
+        foreach (var day in days)
+        {
+            Assert.That(EditorApplication.ExecuteMenuItem(path + "编帘 · " + day), Is.True);
+            Assert.That(weave.RequiredThreads, Is.InRange(35, 75));
+            var beats = LacquerField<float[]>(weave,"beatTimes");
+            Assert.That(beats.Length, Is.EqualTo(weave.RequiredThreads));
+            Assert.That(beats[beats.Length-1], Is.InRange(30f,40f));
+            StartChart(weave);
+            Assert.That(LacquerField<bool>(weave,"musicClockActive"), Is.True);
+            var notes = LacquerField<IList>(weave,"schedule");
+            Assert.That(notes.Cast<object>().Select(RhythmStage).Distinct(), Is.EqualTo(new[] { 3, 4 }));
+            Assert.That(LacquerField<bool>(notes[notes.Count-1],"finale"), Is.True);
+            if (day != "第一天")
+                Assert.That(notes.Cast<object>().Any(n => LacquerField<bool>(n,"sustain")), Is.True);
+            if (day == "第三天")
+                Assert.That(notes.Cast<object>().Any(n => LacquerField<bool>(n,"returning")), Is.True);
+            Object.FindFirstObjectByType<WeavingStationTrigger>().CloseMinigame();
+            Assert.That(weave.RequiredThreads, Is.EqualTo(100));
+            yield return Frames(3);
+
+            string suffix = day == "第一天" ? "" : " · " + day;
+            Assert.That(EditorApplication.ExecuteMenuItem("宣纸帘/工位试玩/编帘" + suffix), Is.True);
+            StartChart(weave);
+            var full = LacquerField<IList>(weave, "schedule").Cast<object>().ToArray();
+            Assert.That(full.Length, Is.EqualTo(100));
+            Assert.That(full.Select(RhythmStage).Distinct(), Is.EqualTo(new[] { 0, 1, 2, 3, 4 }));
+            Assert.That(full.Count(n => RhythmStage(n) == 4), Is.GreaterThan(full.Count(n => RhythmStage(n) == 0)));
+            for (int i = 0; i < full.Length; i++)
+            {
+                bool follow = i > 0 && LacquerField<bool>(full[i - 1], "anchor");
+                Assert.That(LacquerField<bool>(full[i], "sustain"), Is.EqualTo(follow));
+                if (!follow) continue;
+                Assert.That(RhythmStage(full[i]), Is.EqualTo(RhythmStage(full[i - 1])));
+                Assert.That(LacquerField<object>(full[i], "kind"), Is.Not.EqualTo(LacquerField<object>(full[i - 1], "kind")));
+            }
+            Object.FindFirstObjectByType<WeavingStationTrigger>().CloseMinigame();
+            yield return Frames(3);
+
+            Assert.That(EditorApplication.ExecuteMenuItem(path + "刷大漆 · " + day), Is.True);
+            Assert.That(paint.TotalMarks, Is.InRange(12, 30));
+            StartChart(paint);
+            Assert.That(LacquerField<bool>(paint,"musicClockActive"), Is.True);
+            var marks = LacquerField<IList>(paint,"schedule");
+            Assert.That(marks.Cast<object>().Select(RhythmStage).Distinct(), Is.EqualTo(new[] { 3, 4 }));
+            if (day != "第一天")
+                Assert.That(marks.Cast<object>().Any(n => LacquerField<bool>(n, "gap")), Is.True);
+            Assert.That(LacquerField<float>(marks[marks.Count-1],"targetTime"), Is.InRange(25f,35f));
+            if (day == "第三天")
+                Assert.That(marks.Cast<object>().Any(n => LacquerField<bool>(n,"corner")), Is.True);
+            Object.FindFirstObjectByType<LacquerStationTrigger>().CloseMinigame();
+            yield return Frames(3);
+        }
+        Assert.That(EditorApplication.ExecuteMenuItem("宣纸帘/工位试玩/刷大漆"), Is.True);
+        Assert.That(paint.TotalMarks, Is.EqualTo(38));
+        Object.FindFirstObjectByType<LacquerStationTrigger>().CloseMinigame();
+        Assert.That(WorkshopInventory.TotalThreads, Is.Zero);
+
+        static void StartChart(MonoBehaviour controller)
+        {
+            controller.GetType().GetMethod("StartRound", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(controller, null);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator NorthStreetErrandsPlayWithoutConsumingStoryTime()
+    {
+        OpenTestScene(SceneTransitionState.WorldScenePath);
+        yield return new EnterPlayMode();
+        previousBackground = InputSystem.settings.backgroundBehavior;
+        previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
+        restoreInput = true;
+        InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        // EnterPlayMode reloads the domain. Create the captured input device after that reload.
+        yield return VisitNorthStreet();
+    }
+
+    static IEnumerator VisitNorthStreet()
+    {
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        var order = WorkshopOrder.Current;
+        Assert.That(order, Is.Not.Null);
+        Object.FindFirstObjectByType<OpeningSequence>()?.CompleteImmediately();
+        order.CloseIntroduction(WorkshopOrder.Phase.Village);
+        order.SetClockSpeed(WorkshopOrder.ClockSpeed.Paused);
+        Assert.That(GameObject.Find("茶客徐姐"), Is.Null);
+        while (order.Days < 4)
+        {
+            order.AdvanceTime(order.MinutesUntilClose);
+            Assert.That(order.TryStartNextDay(), Is.True);
+        }
+        yield return LoadSceneAndWait(SceneTransitionState.WorldSceneName);
+        yield return WaitForMorning(order,4);
+        int initial = order.Funds;
+        yield return Talk("茶客徐姐");
+        yield return CaptureFrame(GameObject.Find("北街记事").GetComponentInParent<Canvas>(), "street-review.png");
+        foreach (string text in new[] { "服务态度很好", "交货速度很快", "比旁边的大学生靠谱", "坚持改最后一句", "建议大学生向它学习", "删掉最后一句再发" })
+            yield return ClickAfterLayout(GameObject.Find(text));
+        Assert.That(order.Funds, Is.EqualTo(initial+15));
+        yield return Leave();
+        yield return Talk("补贴登记员");
+        foreach (string text in new[] { "接飞盘", "写论文", "暂时还没想好", "毕业设计_最终版_真的最终版_修改8.pdf" })
+            yield return ClickAfterLayout(GameObject.Find(text));
+        Assert.That(order.Funds, Is.EqualTo(initial+35));
+        yield return CaptureFrame(GameObject.Find("北街记事").GetComponentInParent<Canvas>(), "street-grant.png");
+        yield return Leave();
+        yield return Talk("北街阿旺");
+        yield return ClickAfterLayout(GameObject.Find("上前理论"));
+        yield return CaptureFrame(GameObject.Find("北街过招").GetComponentInParent<Canvas>(), "street-scuffle.png", AssertScuffleActorsVisible);
+        yield return Press(keyboard, Key.Escape);
+        Assert.That(order.Funds, Is.EqualTo(initial+35));
+        yield return Talk("北街阿旺");
+        yield return ClickAfterLayout(GameObject.Find("上前理论"));
+        var deadline = EditorApplication.timeSinceStartup + 48;
+        while (GameObject.Find("北街过招"))
+        {
+            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
+            if (GameObject.Find("落点")) yield return Press(keyboard, Key.K);
+            else yield return Press(keyboard, Key.J);
+        }
+        Assert.That(order.Funds, Is.EqualTo(initial+60));
+        yield return Leave();
+        Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Home));
+        Assert.That(order.ElapsedGameMinutes, Is.Zero);
+        Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
+        InputSystem.RemoveDevice(keyboard);
+
+        IEnumerator Talk(string npc)
+        {
+            MoveNear(GameObject.Find(npc).transform);
+            yield return Frames(3);
+            yield return Press(keyboard, Key.E);
+            Assert.That(GameObject.Find("北街记事"),Is.Not.Null,npc);
+        }
+        IEnumerator Leave()
+        {
+            yield return Press(keyboard, Key.Escape);
+            yield return CloseJournal();
+            yield return Frames(3);
         }
     }
 
@@ -151,6 +304,13 @@ public sealed class WorkshopOrderSceneTests
             }
             Assert.That(LacquerField<GameObject>(controller, "introPanel").activeSelf, Is.False);
             var strokes = schedule.Cast<object>().Where(cue => LacquerField<float>(cue, "endTime") > 0f).ToArray();
+            Assert.That(schedule.Cast<object>().Select(RhythmStage).Distinct(), Is.EqualTo(new[] { 0, 1, 2, 3, 4 }));
+            if (suffix.Length == 0)
+            {
+                Assert.That(RhythmStage(strokes[0]), Is.EqualTo(2));
+                Assert.That(schedule.Cast<object>().Where(cue => RhythmStage(cue) == 0)
+                    .All(cue => LacquerField<object>(cue, "color").ToString() == "Red"), Is.True);
+            }
             foreach (object cue in strokes)
             {
                 Vector2 delta = LacquerField<Vector2>(cue, "end") - LacquerField<Vector2>(cue, "start");
@@ -171,7 +331,7 @@ public sealed class WorkshopOrderSceneTests
             RectTransform area = LacquerField<RectTransform>(controller, "playArea");
             Vector2 ScreenPoint(Vector2 point) => RectTransformUtility.WorldToScreenPoint(null, area.TransformPoint(point));
 
-            double deadline = EditorApplication.timeSinceStartup + 12d;
+            double deadline = EditorApplication.timeSinceStartup + endBeat + 6d;
             while (LacquerField<float>(controller, "songTime") < startBeat - .07f)
             {
                 Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待实际音乐到起刷拍");
@@ -235,6 +395,8 @@ public sealed class WorkshopOrderSceneTests
         InputSystem.RemoveDevice(mouse);
         InputSystem.RemoveDevice(keyboard);
     }
+
+    static int RhythmStage(object cue) => LacquerField<int>(LacquerField<object>(cue, "rhythm"), "stage");
 
     static T LacquerField<T>(object instance, string name) =>
         (T)instance.GetType().GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
@@ -890,26 +1052,23 @@ public sealed class WorkshopOrderSceneTests
                 Assert.That(order.CurrentSheetNumber, Is.EqualTo(sheet));
                 Assert.That(order.PatternDraft, Is.Null);
                 Assert.That(order.CanHarvest, Is.True);
-                if (day == 4 && sheet == 1)
+                yield return ProduceAndDry(order, keyboard, dailyStalkNames);
+                if (order.ZhouOrder)
                 {
-                    yield return RepairThread(keyboard);
-                    yield return FinishPattern(order, keyboard, mouse, false);
+                    yield return PaperTrialAndRepairs(order, keyboard, mouse);
+                    Assert.That(order.TodayIncome, Is.EqualTo(390));
+                    Assert.That(order.DeliveredCount, Is.EqualTo(3));
+                    Assert.That(order.AcceptPaperBatch(true), Is.False);
+                    break;
                 }
-                else if (day == 4)
-                {
-                    yield return RepairWarp(keyboard);
-                    yield return BindVermilionTrim(order, keyboard, mouse, false);
-                }
-                else
-                    yield return ProduceAndDry(order, keyboard, dailyStalkNames);
                 if (order.IsPatternOrder)
                     yield return FinishPattern(order, keyboard, mouse, sheet == 1);
                 if (order.RequiresVermilionTrim)
                     yield return BindVermilionTrim(order, keyboard, mouse, sheet == 1);
-                int payout = day == 4 ? (sheet == 1 ? 135 : 150) : pricesAtTestGrade[day - 1];
+                int payout = pricesAtTestGrade[day - 1];
                 yield return SubmitSheet(keyboard, "+" + payout);
                 Assert.That(order.DeliveredCount, Is.EqualTo(sheet));
-                Assert.That(order.TodayIncome, Is.EqualTo(day == 4 ? (sheet == 1 ? 135 : 285) : payout * sheet));
+                Assert.That(order.TodayIncome, Is.EqualTo(payout * sheet));
                 Assert.That(order.Submit(), Is.False);
                 Assert.That(order.CanAdvanceDay, Is.False);
                 Assert.That(order.Settlements.Count, Is.EqualTo(day - 1));
@@ -932,7 +1091,8 @@ public sealed class WorkshopOrderSceneTests
                 AssertCustomerBlocksWalking("艾琳");
                 MoveNear(GameObject.Find("艾琳").transform);
                 yield return Press(keyboard, Key.E);
-                Click(GameObject.Find("跟我来"));
+                yield return ClickAfterLayout(GameObject.Find("龟纹帘"));
+                yield return ClickAfterLayout(GameObject.Find("加教扎花再捞纸"));
                 Assert.That(order.LessonPrepared, Is.True);
                 Assert.That(order.CanUsePatternStation, Is.False, "刮青和编素帘做完才有帘可教");
                 yield return LoadSceneAndWait(SceneTransitionState.WorkshopSceneName);
@@ -947,7 +1107,11 @@ public sealed class WorkshopOrderSceneTests
                 yield return Press(keyboard, Key.E);
                 Assert.That(order.TaughtLesson, Is.Null, "交帘之前不能算教学完毕");
                 Assert.That(order.LessonAdviceGiven, Is.True);
-                Click(GameObject.Find("给艾琳带走"));
+                yield return ClickAfterLayout(GameObject.Find("先放平，慢慢来"));
+                yield return HoldLevel(mouse, "揭纸");
+                yield return HoldGroveSpace(keyboard, 2.25f);
+                yield return ClickAfterLayout(GameObject.Find("盖上村印"));
+                yield return ClickAfterLayout(GameObject.Find("给艾琳带走"));
                 Assert.That(order.LessonSucceeded, Is.True);
                 yield return Press(keyboard, Key.Escape);
                 yield return CloseJournal();
@@ -981,7 +1145,7 @@ public sealed class WorkshopOrderSceneTests
                 yield return CloseJournal();
             }
         }
-        Assert.That((order.Funds, order.XiaoPiFunds, order.XiaoBaiFunds), Is.EqualTo((1197, 1574, 1362)));
+        Assert.That((order.Funds, order.XiaoPiFunds, order.XiaoBaiFunds), Is.EqualTo((1302, 1574, 1362)));
         Assert.That(order.Days, Is.EqualTo(5));
         Assert.That(order.Settlements.Count, Is.EqualTo(5));
         Assert.That(order.Settlements.All(record => record.Delivered), Is.True);
@@ -1428,6 +1592,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(harvest.CurrentTarget, Is.SameAs(stalk), "拾取目标 " + stalk.name);
         yield return Press(keyboard, Key.Space);
         Assert.That(stalk.CurrentStage, Is.EqualTo(ChopableBamboo.Stage.Collected), stalk.name);
+        yield return DismissGuide();
     }
 
     static void SetMorningClock(WorkshopOrder order)
@@ -1512,6 +1677,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         yield return Press(keyboard, Key.E);
         Assert.That(order.IsDrying, Is.True);
+        yield return DismissGuide();
         Assert.That(order.RemainingDryingMinutes, Is.InRange(119, 120));
         Assert.That(order.CanUsePatternStation, Is.False);
         Assert.That(order.Submit(), Is.False);
@@ -1521,8 +1687,8 @@ public sealed class WorkshopOrderSceneTests
         order.Tick(30f, true);
         order.SetClockSpeed(WorkshopOrder.ClockSpeed.Normal);
         Assert.That(order.IsDrying, Is.False);
-        Assert.That(order.CanUsePatternStation, Is.True);
-        Assert.That(order.CanUseTrimStation, Is.True);
+        Assert.That(order.CanUsePatternStation, Is.EqualTo(!order.ZhouOrder));
+        Assert.That(order.CanUseTrimStation, Is.EqualTo(!order.ZhouOrder));
     }
 
     static IEnumerator TeachAilinScrape(Keyboard keyboard, Mouse mouse)
@@ -1625,36 +1791,48 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.LessonAdviceGiven, Is.True);
     }
 
-    static IEnumerator RepairThread(Keyboard keyboard)
+    static IEnumerator HoldLevel(Mouse mouse, string until)
     {
-        yield return LoadSceneAndWait(SceneTransitionState.WorldSceneName);
-        MoveNear(GameObject.Find("老周").transform);
-        yield return Press(keyboard, Key.E);
-        foreach (string corner in new[] { "左上孔", "右上孔", "右下孔", "左下孔" })
-            Click(GameObject.Find(corner));
-        Click(GameObject.Find("收线并检查"));
-        Assert.That(WorkshopOrder.Current.ThreadRepaired, Is.True);
-        Assert.That(WorkshopOrder.Current.PlainCurtains, Is.EqualTo(1));
-        yield return Press(keyboard, Key.Escape);
-        yield return CloseJournal();
-        yield return LoadSceneAndWait(SceneTransitionState.WorkshopSceneName);
+        Canvas.ForceUpdateCanvases();
+        var track = GameObject.Find("平衡槽").GetComponent<RectTransform>();
+        var point = RectTransformUtility.WorldToScreenPoint(null, track.TransformPoint(track.rect.center));
+        yield return SetMouse(mouse, point, held: true);
+        var deadline = EditorApplication.timeSinceStartup + 15;
+        while (track && track.gameObject.activeInHierarchy)
+        {
+            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待纸浆铺匀");
+            yield return null;
+        }
+        yield return SetMouse(mouse, point, held: false);
+        Assert.That(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(label => label.text == until), Is.True, until);
     }
 
-    static IEnumerator RepairWarp(Keyboard keyboard)
+    static IEnumerator PaperTrialAndRepairs(WorkshopOrder order, Keyboard keyboard, Mouse mouse)
     {
+        Assert.That(order.PendingTrial, Is.True);
         yield return LoadSceneAndWait(SceneTransitionState.WorldSceneName);
         MoveNear(GameObject.Find("老周").transform);
         yield return Press(keyboard, Key.E);
-        Click(GameObject.Find("左上 · 翘 · 放夹子"));
-        Click(GameObject.Find("左下 · 翘 · 放夹子"));
-        Click(GameObject.Find("转半圈"));
-        yield return Frames(2);
-        Click(GameObject.Find("把松边拉平"));
-        Assert.That(WorkshopOrder.Current.WarpRepaired, Is.True);
-        Assert.That(WorkshopOrder.Current.PlainCurtains, Is.EqualTo(1));
+        yield return ClickAfterLayout(GameObject.Find("下帘试捞"));
+        yield return CaptureFrame(GameObject.Find("平衡槽").GetComponentInParent<Canvas>(), "zhou-paper.png");
+        yield return HoldLevel(mouse, "第一张试纸");
+        yield return ClickAfterLayout(GameObject.Find("转半圈再试"));
+        yield return ClickAfterLayout(GameObject.Find(order.ThinCornerFollowsCurtain ? "拉平松边" : "调夹架"));
+        yield return ClickAfterLayout(GameObject.Find("接回两张旧帘"));
+        foreach (string corner in new[] { "左上孔", "右上孔", "右下孔", "左下孔" })
+            yield return ClickAfterLayout(GameObject.Find(corner));
+        yield return ClickAfterLayout(GameObject.Find("收线并检查"));
+        Assert.That(order.ThreadRepaired, Is.True);
+        Assert.That(order.PlainCurtains, Is.EqualTo(2));
+        yield return ClickAfterLayout(GameObject.Find("左上 · 翘 · 放夹子"));
+        yield return ClickAfterLayout(GameObject.Find("左下 · 翘 · 放夹子"));
+        yield return ClickAfterLayout(GameObject.Find("转半圈"));
+        yield return ClickAfterLayout(GameObject.Find("把松边拉平"));
+        Assert.That(order.WarpRepaired, Is.True);
+        Assert.That(order.PlainCurtains, Is.EqualTo(3));
+        yield return ClickAfterLayout(GameObject.Find("分开验收 · 390 元"));
         yield return Press(keyboard, Key.Escape);
         yield return CloseJournal();
-        yield return LoadSceneAndWait(SceneTransitionState.WorkshopSceneName);
     }
 
     static void AssertCustomerBlocksWalking(string name)
@@ -1894,7 +2072,7 @@ public sealed class WorkshopOrderSceneTests
         MoveNear(computer.transform);
         yield return Press(keyboard, Key.E);
         Click(computer.Screen, "订单");
-        bool showsSamples = order.Days is >= 2 and <= 4;
+        bool showsSamples = order.Days is 2 or 3;
         Assert.That(Find(computer.Screen, "订单样稿").activeInHierarchy, Is.EqualTo(showsSamples));
         yield return Press(keyboard, Key.Escape);
         Assert.That(order.CanUsePatternStation, Is.False);
@@ -1946,6 +2124,15 @@ public sealed class WorkshopOrderSceneTests
         }
         Click(GameObject.Find("关闭手册"));
         yield return Frames(2);
+        yield return DismissGuide();
+    }
+
+    static IEnumerator DismissGuide()
+    {
+        if (!FeatureTutorialOverlay.IsShowing) yield break;
+        Click(GameObject.Find("退出引导"));
+        yield return Frames(2);
+        Assert.That(FeatureTutorialOverlay.IsShowing, Is.False);
     }
 
     static IEnumerator SubmitSheet(Keyboard keyboard, string expectedIncome)
@@ -2031,6 +2218,24 @@ public sealed class WorkshopOrderSceneTests
             RenderTexture.ReleaseTemporary(target);
             Object.DestroyImmediate(camera.gameObject);
             Canvas.ForceUpdateCanvases();
+        }
+    }
+
+    static void AssertScuffleActorsVisible(Texture2D image)
+    {
+        // Score and time alone cannot detect missing characters on the street.
+        foreach (string actor in new[] { "大学生", "阿旺" })
+        {
+            var figure = GameObject.Find("北街过招/北街茶市/北街/街面/" + actor).GetComponent<RectTransform>();
+            Vector2Int center = ImagePoint(image, RectTransformUtility.WorldToScreenPoint(null, figure.position));
+            int dark = 0;
+            for (int y = -38; y <= 38; y++)
+                for (int x = -38; x <= 38; x++)
+                {
+                    Color32 c = image.GetPixel(center.x + x, center.y + y);
+                    if (c.r < 120 && c.g < 120 && c.b < 128) dark++;
+                }
+            Assert.That(dark, Is.GreaterThan(50), actor + " should be visible at " + center + " in " + figure.rect);
         }
     }
 

@@ -102,11 +102,17 @@ internal static class WorkshopStoryUI
         if (record.ReachedMidnight)
             text.Append("24:00 截止  ·  ");
         if (order.IsTeachingDay)
-            text.AppendLine(order.TaughtLesson.HasValue ? order.LessonResult : "艾琳启程了，这次没能一起做帘。");
+            text.AppendLine(order.TaughtLesson.HasValue ? order.LessonResult : "艾琳启程了，这次没能一起完成教学。");
         else
             text.AppendLine($"已交付 {record.DeliveredCount}/{record.RequiredSheets} 张");
-        for (int i = 0; i < order.Deliveries.Count; i++)
-            text.AppendLine(SheetDetails(order.Deliveries[i], i + 1));
+        if (order.ZhouOrder && record.Delivered)
+        {
+            text.AppendLine(order.SampleBatch ? "一起按样验" : "分开验收");
+            text.AppendLine($"新帘试捞 +{order.Deliveries[0].Reward} 元　补断线 +{order.Deliveries[1].Reward} 元　压翘边 +{order.Deliveries[2].Reward} 元");
+        }
+        else
+            for (int i = 0; i < order.Deliveries.Count; i++)
+                text.AppendLine(SheetDetails(order.Deliveries[i], i + 1));
         if (record.BatchBonus > 0)
             text.AppendLine($"整批验收奖励 +{record.BatchBonus} 元");
         text.AppendLine(DailyIncomeText(record, "当日净收入"));
@@ -116,6 +122,8 @@ internal static class WorkshopStoryUI
         if (record.Day == WorkshopOrder.LastStoryDay)
             text.Append($"\n五日名次    主角 第{record.RankOf(record.PlayerTotal)}    " +
                 $"小皮 第{record.RankOf(record.XiaoPiTotal)}    {WorkshopHudV2.DogName} 第{record.RankOf(record.XiaoBaiTotal)}");
+        string titles = order.EarnedTitles;
+        if (titles.Length != 0) text.Append("\n称号  " + titles);
         return text.ToString();
     }
 

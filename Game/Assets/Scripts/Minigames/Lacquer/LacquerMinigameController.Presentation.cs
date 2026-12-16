@@ -24,6 +24,8 @@ public sealed partial class LacquerMinigameController
     Text countdownText;
     Text introInstructions;
     Text scanDirectionText;
+    Text tapGuide;
+    Text strokeGuide;
     Text resultGrade;
     Text resultAccuracy;
     Text resultCombo;
@@ -104,9 +106,9 @@ public sealed partial class LacquerMinigameController
         Label(guide, "RightButton", "鼠标右键", 22, MutedInk, 83f, 77f, 148f, 28f, TextAnchor.MiddleCenter);
         Rule(guide, "InstructionRule", 0f, 44f, 287f);
         Label(guide, "Tap", "漆点", 28, Ink, 0f, 3f, 282f, 38f, TextAnchor.MiddleLeft, true);
-        Label(guide, "TapGuide", "游标扫到时点按", 22, MutedInk, 0f, -32f, 282f, 33f, TextAnchor.MiddleLeft);
+        tapGuide = Label(guide, "TapGuide", "游标扫到时点按", 22, MutedInk, 0f, -32f, 282f, 33f, TextAnchor.MiddleLeft);
         Label(guide, "Stroke", "漆条", 28, Ink, 0f, -88f, 282f, 38f, TextAnchor.MiddleLeft, true);
-        Label(guide, "StrokeGuide", "从亮圈按住，跟着亮点拖\n到终点后按住等尾拍", 22, MutedInk,
+        strokeGuide = Label(guide, "StrokeGuide", "从亮圈按住，跟着亮点拖\n到终点后按住等尾拍", 22, MutedInk,
             0f, -142f, 282f, 66f, TextAnchor.MiddleLeft);
         Rule(guide, "DirectionRule", 0f, -195f, 287f);
         scanDirectionText = Label(guide, "Direction", "", 25, Ink, 0f, -232f, 282f, 46f, TextAnchor.MiddleCenter, true);
@@ -169,7 +171,37 @@ public sealed partial class LacquerMinigameController
     void PrepareIntro(int day)
     {
         dayLabel.text = $"第 {Mathf.Max(1, day)} 天";
-        introInstructions.text = "游标扫到漆点时，按对应的鼠标键。\n漆条从起刷圈按住，跟着亮点拖。\n提前到终点时，按住等尾拍。";
+        tapGuide.text = "游标扫到时点按";
+        strokeGuide.text = "从亮圈按住，跟着亮点拖\n到终点后按住等尾拍";
+        string feature = day switch
+        {
+            1 when shortRound => "快速换色，点按和长刷交替。",
+            1 => "先点朱漆，再换色，第三段加长刷。",
+            2 when !shortRound => "先练补白，第三段起重刷湿漆扣 15 分。",
+            2 => "瞄准两段湿漆中间，重刷扣 15 分。",
+            3 => "沿弧线折返，补白时别碰湿漆。",
+            _ => "循弧走刷，末段留意折角。"
+        };
+        introInstructions.text = (shortRound ? "短挑战 · " : "") + "游标扫到时，红左绿右。\n漆条按住起刷圈，跟亮点拖到尾拍。\n" + feature;
+    }
+
+    void DescribeBrushStage(int stage)
+    {
+        string part = shortRound ? (stage == 3 ? "短挑战" : "冲刺") : $"{stage + 1} / 5";
+        string tap = trackIndex switch
+        {
+            0 when stage == 0 => "只点朱漆",
+            1 when stage == 1 => "瞄准空白",
+            1 when stage >= 2 => "避开湿漆",
+            2 when stage == 4 || shortRound => "换色补白",
+            _ when stage == 4 => "快速换色",
+            _ => "红左绿右"
+        };
+        tapGuide.text = part + " · " + tap;
+        strokeGuide.text = trackIndex == 2 && stage >= 1
+            ? stage < 3 ? "沿弧线跟住亮点\n到终点等尾拍" : "看清起刷圈和折角\n换向后跟住亮点"
+            : trackIndex == 0 && stage < 2 ? "先练点按与换色\n第三段开始拖刷" :
+                "从亮圈按住，跟着亮点拖\n到终点后按住等尾拍";
     }
 
     void ShowResultDetails(LacquerResult result)

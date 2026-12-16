@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -137,7 +137,7 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
             order?.CanExplore == true && order.CurrentPhase != storyPhase;
         activeMessages = reminder ? reminderMessages
             : informational ? informationalMessages
-            : activeDebrief ? new[] { "舅舅：艾琳说，那张帘是她自己做的。来，把这五天的账算一算。" }
+            : activeDebrief ? new[] { order.PaperLesson ? "舅舅：艾琳说，那张纸是她自己捞的。来，把这五天的账算一算。" : "舅舅：艾琳说，那张帘是她自己做的。来，把这五天的账算一算。" }
             : casual ? casualMessages
             : storyMessages.Length > 0 ? storyMessages : new[] { placeholderMessage };
         activeCompletesStory = !reminder && !informational && !casual && !activeDebrief;
@@ -212,7 +212,12 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         if (confirmed && activeDebrief)
             WorkshopOrder.Current?.CloseDay();
         else if (confirmed && activeCompletesStory && storyPhase.HasValue)
-            WorkshopOrder.Current?.CloseIntroduction(storyPhase.Value, selectedChoice);
+            {
+            if (storyPhase.Value == WorkshopOrder.Phase.Home)
+                WorkshopOrder.Current?.AcceptCourtyardOrder(selectedChoice);
+            else
+                WorkshopOrder.Current?.CloseIntroduction(storyPhase.Value, selectedChoice);
+        }
     }
 
     void CacheInteractAction()

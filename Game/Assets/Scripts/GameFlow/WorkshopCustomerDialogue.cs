@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-internal sealed class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPoint, IDialogueAvailability
+internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPoint, IDialogueAvailability
 {
     static readonly int[] StitchRoute = { 0, 1, 3, 2 };
     static readonly string[] Corners = { "左上", "右上", "左下", "右下" };
@@ -39,6 +39,11 @@ internal sealed class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPo
 
     void ShowPaperwork(WorkshopOrder order, string feedback = "")
     {
+        if (order.ZhouOrder && !order.AwaitingReturnedCurtain)
+        {
+            Zhou(order, feedback);
+            return;
+        }
         if (order.NeedsThreadRepair)
         {
             ShowStitchRepair(order, feedback);
@@ -93,6 +98,7 @@ internal sealed class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPo
             return;
         }
         stitchCount = 0;
+        if (order.ZhouOrder) { ShowClampRepair(order, "\n断线接好了，这是第二张旧帘。"); return; }
         view.SetContent("断线补上了", "老周：线顺着原来的龟纹接回去了。拿到纹样台，把这张改成扎花，再交到电脑上。");
     }
 
@@ -142,12 +148,15 @@ internal sealed class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPo
         }
         clamps = 0;
         frameTurned = false;
+        if (order.ZhouOrder) { Zhou(order, "翘边压平了。"); return; }
         view.SetContent("翘边压平了", "老周：松边拉平了。拿到上漆边台，收一圈朱边青，再交到电脑上。");
     }
 
     void ShowLessonChoices()
     {
         WorkshopOrder order = WorkshopOrder.Current;
+        if (order.PaperLesson && !order.LessonPrepared) { ChooseSample(order); return; }
+        if (order.PaperLesson && order.LessonAdviceGiven) { Paper(order); return; }
         if (order.AilinCurtainWoven)
         {
             if (!order.LessonAdviceGiven)
@@ -156,11 +165,11 @@ internal sealed class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPo
                 view.SetPrimary("继续", () =>
                 {
                     if (order.TryGivePatternAdvice(order.PatternFault))
-                        ShowCurtainDestinations();
+                        ShowDest(order);
                 });
             }
             else
-                ShowCurtainDestinations();
+                ShowDest(order);
             return;
         }
         if (order.LessonPrepared)
@@ -199,6 +208,12 @@ internal sealed class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPo
             Close();
             return;
         }
+        if (order.PaperLesson)
+        {
+            view.SetContent("一纸留念", order.PaperDestinationText + "\n回院找舅舅结算五天的账吧。");
+            PresentPaper(order, true);
+            return;
+        }
         view.SetContent("这张帘有了去处", order.PaperDestinationText + "\n和舅舅结算五天的账吧。");
         view.ShowLessonProof(true, "扎花帘");
     }
@@ -207,6 +222,7 @@ internal sealed class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPo
     {
         if (closed == null)
             return;
+        UpdatePull();
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             Close();
     }
@@ -217,6 +233,9 @@ internal sealed class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPo
     {
         if (closed == null)
             return;
+        pulling = peeling = false;
+        if (sampleImage) sampleImage.gameObject.SetActive(false);
+        if (sheet) sheet.gameObject.SetActive(false);
         view.Root.SetActive(false);
         Cursor.lockState = previousLock;
         Cursor.visible = previousVisibility;

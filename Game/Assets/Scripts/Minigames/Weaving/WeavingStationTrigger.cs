@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// 编帘工作台的世界交互入口。负责玩家检测、交互提示与移动锁定；
@@ -123,13 +123,13 @@ public sealed class WeavingStationTrigger : MonoBehaviour
             OpenFor(playerInRange, false);
     }
 
-    public void OpenForPractice(int day = 1)
+    public void OpenForPractice(int day = 1, bool challenge = false)
     {
         if (WorkshopPracticeMode.Enabled)
-            OpenFor(FindFirstObjectByType<PlayerController>(), true, day);
+            OpenFor(FindFirstObjectByType<PlayerController>(), true, day, challenge);
     }
 
-    void OpenFor(PlayerController player, bool practiceFromMenu, int practiceDay = 1)
+    void OpenFor(PlayerController player, bool practiceFromMenu, int practiceDay = 1, bool practiceShort = false)
     {
         if (minigameOpen || player == null || SceneTransitionState.IsLoading || GameFlowModalState.IsInteractionBlocked)
             return;
@@ -160,7 +160,7 @@ public sealed class WeavingStationTrigger : MonoBehaviour
         player.enabled = false;
 
         if (minigameController != null)
-            minigameController.Open(CloseMinigame, order?.Days ?? practiceDay, order?.HasAutomaticShuttle == true);
+            minigameController.Open(CloseMinigame, order?.Days ?? practiceDay, order?.HasAutomaticShuttle == true, order?.ShortWeave ?? practiceShort);
         else
             minigameCanvas.SetActive(true);
     }

@@ -237,6 +237,7 @@ public sealed class GameSessionBootstrapSceneTests
         craft.BeginStroke(new Vector2(0, .5f)); craft.Drag(new Vector2(1, .5f), 1); craft.EndStroke();
         Assert.That(craft.StartNextStrip(), Is.True); craft.BeginStroke(new Vector2(0, .2f)); craft.Drag(new Vector2(.4f, .2f), 1); craft.EndStroke();
         WorkshopInventory.CaptureCraft(craft);
+        yield return CloseFeatureGuide();
         var workshop = Record(GameStateSnapshots.Capture(Player, SceneTransitionState.SpawnWorkshopEntrance));
         float coverage = craft.Coverage;
         restore = GameSessionBootstrap.Load(workshop); yield return restore;
@@ -285,6 +286,15 @@ public sealed class GameSessionBootstrapSceneTests
         yield return new ExitPlayMode();
     }
 
+    static IEnumerator CloseFeatureGuide()
+    {
+        if (!FeatureTutorialOverlay.IsShowing) yield break;
+        Object.FindFirstObjectByType<FeatureTutorialOverlay>().Close();
+        yield return null;
+        yield return null;
+        Assert.That(FeatureTutorialOverlay.IsShowing, Is.False);
+    }
+
     [UnityTest]
     public IEnumerator ConfirmedDeliveryDoesNotPayAgainAndUnconfirmedRhythmBlocksSessionChanges()
     {
@@ -317,6 +327,7 @@ public sealed class GameSessionBootstrapSceneTests
         Assert.That(WorkshopOrder.Current.Submit(), Is.True);
         int funds = WorkshopOrder.Current.Funds;
         Assert.That(WorkshopOrder.Current.FinalGrade, Is.EqualTo(WorkshopOrder.QualityGrade.D));
+        yield return CloseFeatureGuide();
         var paid = Record(GameStateSnapshots.Capture(Player));
         for (int i = 0; i < 2; i++)
         {
