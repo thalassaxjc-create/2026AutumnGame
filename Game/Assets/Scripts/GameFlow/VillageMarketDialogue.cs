@@ -218,7 +218,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
             () => Trade(order.TryBuyShuttleUpgrade, "自动绑线木梭已装到编帘台。"),
             !order.HasAutomaticShuttle && order.Funds >= WorkshopOrder.ShuttleUpgradePrice);
         view.ShowTool(1, false, "双排并抽，下一批只需抽丝一次，一轮处理 100 根。", comb: true);
-        view.ShowTool(2, false, "一次剐青四片，过剑门一次出 100 根竹条。");
+        view.ShowTool(2, false, "一次剐青四片。剑门减到五道，刀口更宽。");
         view.ShowTool(3, true, $"编帘可获 S+，成品综合 S+ 加价 {order.SPlusPremiumPercent}%。");
     }
 

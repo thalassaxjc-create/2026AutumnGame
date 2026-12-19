@@ -202,7 +202,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         2 => new[]
         {
             "舅舅：纸坊要一张龟纹帘、一张单丝路帘。两张样稿都放在工坊电脑的订单里了。",
-            "舅舅：拖着木梭到交叉口。样稿写「下」就提起线从下面穿，写「上」就放下线，从上面跨过去。",
+            "舅舅：用左右方向键走梭。到交叉口，样稿写「下」就按住空格，从底下穿。写「上」就松开空格，从上面跨。",
             "舅舅：有阴干素帘就去纹样台选样。先做哪张都行，交帘前看清订单。",
         },
         3 => new[]
@@ -486,8 +486,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                 if (draft.CanConfirm)
                     return atStation ? "对样，确认艾琳的扎花帘" : "回纹样台对样";
                 if (draft.CompletedRows == 0)
-                    return atStation ? "先拖一道给艾琳看" : "回纹样台，先拖一道给艾琳看";
-                return atStation ? "按住艾琳的梭，空格纠正她" : "回纹样台，按住艾琳的梭";
+                    return atStation ? "先织一道给艾琳看" : "回纹样台，先织一道给艾琳看";
+                return atStation ? "按方向键扶梭，空格换层" : "回纹样台，帮艾琳扶梭";
             default:
                 return "看完对艾琳的点评";
         }

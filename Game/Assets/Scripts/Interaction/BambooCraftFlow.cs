@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>Presentation pacing only: preserve a result, slide to the next job, require fresh input.</summary>
 public sealed class BambooCraftFlow
 {
-    const float ResultTime = .65f, OutTime = .22f, InTime = .28f;
+    const float ResultTime = .34f, OutTime = .14f, InTime = .18f;
     BambooCraftProgress.Step source;
     int phase;
     float elapsed;
@@ -21,8 +21,7 @@ public sealed class BambooCraftFlow
 
     public static bool CanContinue(BambooCraftProgress.Step step) =>
         step == BambooCraftProgress.Step.RoughReady || step == BambooCraftProgress.Step.StripFinished
-        || step == BambooCraftProgress.Step.BatchFinished || step == BambooCraftProgress.Step.DrawingReady
-        || step == BambooCraftProgress.Step.GateResult;
+        || step == BambooCraftProgress.Step.BatchFinished || step == BambooCraftProgress.Step.DrawingReady;
 
     public void Tick(BambooCraftProgress model, float dt, bool mouseReleased)
     {

@@ -40,9 +40,7 @@ public class BambooCraftFlowTests
             flow.Tick(craft, .016f, true);
             if (!flow.BlocksInput)
             {
-                float vertical = Mathf.Abs(craft.PieceY - craft.GateHeight) > .006f
-                    ? Mathf.Sign(craft.GateHeight - craft.PieceY) : 0;
-                craft.TickFinishing(.016f, vertical, craft.Tension < .42f);
+                craft.TickFinishing(.016f, BambooFinishingTests.TapForOpening(craft), craft.Tension < .42f);
             }
         }
         Assert.That(craft.Stage, Is.EqualTo(BambooCraftProgress.Step.CraftFinished));

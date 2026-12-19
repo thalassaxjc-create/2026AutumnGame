@@ -10,10 +10,11 @@ using Object = UnityEngine.Object;
 /// <summary>Installs only the player's visual child; movement, camera and collision stay on Player.</summary>
 public static class PlayerVisualSetup
 {
-    public const string ModelPath = "Assets/Art/Characters/Protagonist/character_unity_tpose.fbx";
+    public const string ModelPath = "Assets/Art/Characters/Protagonist/AquaSprout_v009.fbx";
     public const string PrefabPath = "Assets/Art/Characters/Protagonist/ProtagonistVisual.prefab";
     public const string ControllerPath = "Assets/Art/Characters/Protagonist/Animations/ProtagonistLocomotion.controller";
-    const string MaterialPath = "Assets/Art/Characters/Protagonist/ProtagonistFallback.mat";
+    const string MaterialPath = "Assets/Art/Characters/Protagonist/AquaSprout_v009.mat";
+    const string BaseMapPath = "Assets/Art/Characters/Protagonist/AquaSprout_v009_BaseColor.png";
     const string Evidence = "Logs/BambooHarvest/PlayerVisual";
     public static readonly string[] ScenePaths = { SceneTransitionState.WorkshopScenePath,
         SceneTransitionState.HomeScenePath, SceneTransitionState.WorldScenePath };
@@ -72,12 +73,17 @@ public static class PlayerVisualSetup
         var avatar = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().SingleOrDefault();
         if (avatar == null || !avatar.isValid || !avatar.isHuman)
             throw new InvalidOperationException("主角 Humanoid Avatar 无效，请先检查骨骼映射；尚未替换场景外观。");
+        Texture2D color = AssetDatabase.LoadAssetAtPath<Texture2D>(BaseMapPath);
+        if (!color) throw new InvalidOperationException("缺少主角底色贴图 " + BaseMapPath);
         Material material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
         if (material == null)
         {
-            material = new Material(AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/WhiteboxPlayer.mat"));
-            material.name = "ProtagonistFallback";
-            material.SetColor("_BaseColor", new Color(.72f, .68f, .59f));
+            material = new Material(AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Characters/Protagonist/ProtagonistFallback.mat"));
+            material.name = "AquaSprout_v009";
+            material.SetColor("_BaseColor", Color.white);
+            material.SetTexture("_BaseMap", color);
+            material.SetColor("_Color", Color.white);
+            material.SetTexture("_MainTex", color);
             AssetDatabase.CreateAsset(material, MaterialPath);
         }
         var root = new GameObject("ProtagonistVisual");
@@ -170,7 +176,8 @@ public sealed class ProtagonistModelImporter : AssetPostprocessor
 {
     void OnPreprocessModel()
     {
-        if (assetPath != PlayerVisualSetup.ModelPath) return;
+        if (assetPath != PlayerVisualSetup.ModelPath &&
+            assetPath != "Assets/Art/Characters/Protagonist/character_unity_tpose.fbx") return;
         var importer = (ModelImporter)assetImporter;
         importer.importAnimation = false;
         importer.importCameras = false;

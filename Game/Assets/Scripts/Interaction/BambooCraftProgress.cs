@@ -61,6 +61,17 @@ public sealed partial class BambooCraftProgress
     public bool LastDefective { get; private set; }
     public string Message { get; private set; } = "选一根竹子开始加工";
     public float GuideY => 0.5f;
+    public bool SplittingStroke => dragging && Stage == Step.Splitting;
+    public float SplitStart => Mathf.Clamp01(startX);
+    public float SplitTip => Mathf.Clamp01(last.x);
+    public bool SplitOnTrack => validStart && backtracking <= .35f &&
+        strokeError <= SplitGuideTolerance * Mathf.Max(strokeLength, .001f);
+    public bool CanFinishSplit => SplittingStroke && SplitOnTrack &&
+        (strokeDirection > 0 ? last.x >= .7f : last.x <= .3f) && Mathf.Abs(last.x - startX) >= .55f;
+    public float StrokeAccuracy => Mathf.Clamp01(1f -
+        strokeError / Mathf.Max(strokeLength, .001f) / (SplitGuideTolerance * 2));
+    public float SplitTravel => !SplittingStroke ? Splits :
+        Mathf.InverseLerp(startX, strokeDirection > 0 ? Mathf.Max(.7f, startX + .55f) : Mathf.Min(.3f, startX - .55f), last.x);
     public float Coverage => removedCount / (float)removed.Length;
     public float SplitAccuracy => splitAttempts == 0 ? 1f : splitScoreSum / splitAttempts;
     public float ScrapeAccuracy => Mathf.Clamp01(1f - unsafeLength / Mathf.Max(0.001f, scrapeLength) - Damage * 0.045f);
@@ -116,7 +127,7 @@ public sealed partial class BambooCraftProgress
         if (!finishingCharged && Stage == Step.CraftFinished && DrawingGroupsCompleted == FinishingGroups)
         {
             finishingCharged = true;
-            minutes += Mathf.Max(0, finishingMinutes - (FinishingGroups - GatePassCount) * GateMinutesPerPass
+            minutes += Mathf.Max(0, finishingMinutes - (WideBlade ? GateMinutesPerPass : 0)
                 - (FinishingGroups - DrawingPassCount) * DrawingMinutesPerPass);
         }
         return minutes;
@@ -158,6 +169,7 @@ public sealed partial class BambooCraftProgress
             startX = point.x;
             strokeDirection = startX < 0.5f ? 1f : -1f;
             validStart = (startX <= 0.3f || startX >= 0.7f) && Mathf.Abs(point.y - GuideY) <= 0.45f;
+            Revision++;
         }
     }
 
@@ -177,6 +189,7 @@ public sealed partial class BambooCraftProgress
             backtracking += Mathf.Max(0f, -delta.x * strokeDirection);
             if (!InsideSplitArea(point)) validStart = false;
             last = point;
+            Revision++;
             return 0;
         }
         if (Stage != Step.Scraping)
@@ -289,12 +302,8 @@ public sealed partial class BambooCraftProgress
         if (Stage == Step.Splitting)
         {
             splitAttempts++;
-            float averageDeviation = strokeError / Mathf.Max(0.001f, strokeLength);
-            float accuracy = Mathf.Clamp01(1f - averageDeviation / (SplitGuideTolerance * 2));
-            bool reachedEnd = strokeDirection > 0 ? last.x >= 0.7f : last.x <= 0.3f;
-            completed = validStart && reachedEnd && Mathf.Abs(last.x - startX) >= 0.55f
-                && averageDeviation <= SplitGuideTolerance && backtracking <= 0.35f;
-            splitScoreSum += completed ? accuracy : 0f;
+            completed = CanFinishSplit;
+            splitScoreSum += completed ? StrokeAccuracy : 0f;
             if (completed)
             {
                 Splits = 1;
@@ -318,6 +327,7 @@ public sealed partial class BambooCraftProgress
 
     public void CancelStroke()
     {
+        if (SplittingStroke) Revision++;
         dragging = validStart = false;
         strokeLength = strokeError = backtracking = 0;
         previousDirection = Vector2.zero;

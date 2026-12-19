@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>挂在 BambooAreaMat 上：区域内 E 进入、空格放料、鼠标加工、Esc 返回。</summary>
+/// <summary>挂在 BambooAreaMat 上：区域内 E 进入、鼠标劈竹剐青、空格点按过门和按住抽丝、Esc 返回。</summary>
 [DisallowMultipleComponent]
 public class BambooWorkbench : MonoBehaviour
 {
@@ -13,7 +13,7 @@ public class BambooWorkbench : MonoBehaviour
     BambooWorkbenchView view;
     BambooCraftProgress practiceProgress;
     bool playerEnabled, followEnabled, wasInArea, held;
-    bool wasOrthographic;
+    bool wasOrthographic, queuedLift;
     float oldFov, oldOrthographicSize;
     Vector3 cameraPosition, lastPoint;
     Quaternion cameraRotation;
@@ -135,7 +135,11 @@ public class BambooWorkbench : MonoBehaviour
             return;
         }
         bool released = Mouse.current?.leftButton.isPressed != true && keyboard?.spaceKey.isPressed != true;
-        flow.Tick(Progress, Time.deltaTime, released);
+        bool spaceDown = keyboard?.spaceKey.wasPressedThisFrame == true;
+        // Keep a fresh tap during the short slide-in, never a held placement/drawing key.
+        if (Progress.Stage == BambooCraftProgress.Step.GatePassing && !Progress.InFlight && spaceDown)
+            queuedLift = true;
+        flow.Tick(Progress, Time.deltaTime, released || queuedLift);
         view.SetFlowPresentation(flow.Offset, flow.Alpha, flow.AwaitingRelease);
         if (flow.BlocksInput)
         {
@@ -150,7 +154,7 @@ public class BambooWorkbench : MonoBehaviour
             activeOrder.ObserveBamboo(Progress);
             view.Refresh();
         }
-        else if (keyboard?.spaceKey.wasPressedThisFrame == true &&
+        else if (spaceDown &&
             (Progress.Stage == BambooCraftProgress.Step.PlaceBamboo || Progress.Stage == BambooCraftProgress.Step.CraftFinished))
         {
             bool changed = Progress.Advance();
@@ -160,11 +164,12 @@ public class BambooWorkbench : MonoBehaviour
         if (Progress.IsFinishingStage)
         {
             held = false;
-            float vertical = keyboard == null ? 0 : (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
+            bool tap = Progress.Stage == BambooCraftProgress.Step.GatePassing && (spaceDown || queuedLift);
+            queuedLift = false;
             bool pulling = Progress.Stage == BambooCraftProgress.Step.Drawing && keyboard?.spaceKey.isPressed == true;
-            Progress.TickFinishing(Time.deltaTime, vertical, pulling);
+            Progress.TickFinishing(Time.deltaTime, tap, pulling);
             WorkshopOrder.Current?.ObserveBamboo(Progress);
-            view.FinishingInput(pulling);
+            view.FinishingInput(pulling, tap);
             return;
         }
         StrokeFromPointer();
@@ -340,6 +345,8 @@ public class BambooWorkbench : MonoBehaviour
         oldCursorLock = Cursor.lockState; oldCursorVisible = Cursor.visible;
         Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
         IsOpen = true;
+        queuedLift = false;
+        Progress.PauseFlight();
         flow.Reset(true);
         view.SetFlowPresentation(0, 1, false);
         InteractionPromptUI.Hide();
@@ -379,5 +386,11 @@ public class BambooWorkbench : MonoBehaviour
         if (view != null && view.gameObject.activeSelf) view.Pointer(Vector2.zero, false, 0, 0);
     }
 
-    void OnApplicationFocus(bool focused) { if (!focused) CancelPointer(); }
+    void OnApplicationFocus(bool focused)
+    {
+        if (focused || !IsOpen) return;
+        queuedLift = false;
+        CancelPointer();
+        Progress.PauseFlight();
+    }
 }

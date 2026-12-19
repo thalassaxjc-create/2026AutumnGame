@@ -184,7 +184,10 @@ namespace GamePersistence
                 {
                     JsonProperty p = base.CreateProperty(f, MemberSerialization.Fields);
                     p.Readable = p.Writable = true;
-                    p.Required = Required.AllowNull; // Missing fields cannot silently become constructor defaults.
+                    // Older one/two-pass bamboo saves predate Flight. RestoreSnapshot
+                    // requires the full payload for every five/six-opening course.
+                    p.Required = type == typeof(BambooCraftProgress.Snapshot) && f.Name == nameof(BambooCraftProgress.Snapshot.Flight)
+                        ? Required.Default : Required.AllowNull;
                     return p;
                 }).ToList();
         }

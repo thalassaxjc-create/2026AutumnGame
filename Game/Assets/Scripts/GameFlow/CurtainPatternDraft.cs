@@ -139,6 +139,36 @@ public sealed partial class CurtainPatternDraft
         return true;
     }
 
+    // Direction is in screen space, while a saved pass always runs from 0 to 1.
+    // Backing up unpicks only the crossings actually traversed in this row.
+    public bool MoveShuttle(int direction, float seconds, bool under)
+    {
+        if (CanConfirm || direction == 0 || seconds <= 0f)
+        {
+            Release();
+            return false;
+        }
+        int row = CompletedRows;
+        var pass = passes[row];
+        int forward = CurtainPatternDesign.IsReverse(row) ? -1 : 1;
+        float step = Mathf.Min(.04f, seconds * .32f);
+        if (direction != forward)
+        {
+            Release();
+            if (pass.Shuttle.x <= 0f) return false;
+            float x = Mathf.Max(0, pass.Shuttle.x - step);
+            while (pass.CheckedCrossings > 0 && CrossingProgress(pass.CheckedCrossings - 1) > x)
+                pass.Crossings[--pass.CheckedCrossings] = CrossingResult.Pending;
+            while (pass.CheckedSamples > 0 && SampleProgress(pass.CheckedSamples - 1) > x)
+                pass.CheckedSamples--;
+            pass.AlignedSamples = Mathf.Min(pass.AlignedSamples, pass.CheckedSamples);
+            pass.Shuttle = GuidePosition(row, x);
+            return true;
+        }
+        if (!IsGripped) TryGrip(Shuttle);
+        return Drag(GuidePosition(row, Mathf.Min(1f, pass.Shuttle.x + step)), under);
+    }
+
     public void Release() => IsGripped = false;
 
     /// <summary>Keep hold of Ailin's shuttle while it moves. Wider than a normal grip.</summary>

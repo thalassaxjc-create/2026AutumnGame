@@ -4,14 +4,11 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
 
-/// <summary>
-/// 刷大漆小游戏：Cytus 风格上下扫描线、双色鼠标点按与方向拖拽漆条。
-/// 维护刷漆谱面、时钟、拖动判定与订单结果。
-/// </summary>
+/// <summary>刷大漆。谱面、变速游标和两色长按共用音乐时钟。</summary>
 [DisallowMultipleComponent]
 public sealed partial class LacquerMinigameController : MonoBehaviour
 {
-    const int CurrentDifficultyPresetVersion = 1;
+    const int CurrentDifficultyPresetVersion = 2;
     const float BalancedScanPassDuration = 5.6f;
     const float BalancedPreShowTime = 1.05f;
 
@@ -74,13 +71,10 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         public float targetTime;
         public float endTime;
         public int index;
-        public float bend;
-        public bool corner, gap;
+        public bool paired;
         public CraftRhythm rhythm;
         public Vector2 start;
-        public Vector2 end;
-
-        public Vector2 Center => (start + end) * 0.5f;
+        public Vector2[] path;
     }
 
     sealed class ActiveMark
@@ -89,12 +83,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         public RectTransform rect;
         public LacquerNoteGraphic graphic;
         public CanvasGroup canvasGroup;
-        public Mouse strokeMouse;
-        public bool dragging;
+        public bool holding;
         public Judgement startJudgement;
-        public float lastStrokeSample;
-        public float strokeSeconds;
-        public float outsideSeconds;
     }
 
     [Header("场景引用")]
@@ -109,28 +99,23 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
     [SerializeField, Min(2f)] float scanPassDuration = BalancedScanPassDuration;
     [SerializeField, Min(0.3f)] float preShowTime = BalancedPreShowTime;
     [SerializeField, HideInInspector] int difficultyPresetVersion;
-    [SerializeField, Min(0.03f)] float perfectWindow = 0.10f;
-    [SerializeField, Min(0.05f)] float greatWindow = 0.20f;
-    [SerializeField, Min(0.08f)] float goodWindow = 0.32f;
-    [SerializeField, Min(0.12f)] float missWindow = 0.48f;
+    [SerializeField, Min(0.03f)] float perfectWindow = .05f;
+    [SerializeField, Min(0.05f)] float greatWindow = .10f;
+    [SerializeField, Min(0.08f)] float goodWindow = .155f;
+    [SerializeField, Min(0.12f)] float missWindow = .20f;
     [FormerlySerializedAs("dragDeadline")]
     [SerializeField, Min(0.5f)] float fallbackStrokeSeconds = 1.7f;
-    [SerializeField, Min(20f)] float dragCorridor = 66f;
 
     const int MarksPerPass = 6;
-    const float StrokeSpeed = 128f;
-    const float StrokeEndRadius = 48f;
-    const float EarlyStrokeRelease = .14f;
-    const float LeftBound = -535f;
-    const float RightBound = 535f;
+    const float EarlyStrokeRelease = .07f;
     const float BottomBound = -255f;
     const float TopBound = 255f;
-    const float StrokeEndY = 270f;
 
     static readonly Color RedLacquer = new Color32(184, 55, 43, 255);
     static readonly Color GreenLacquer = new Color32(50, 132, 86, 255);
 
-    readonly List<MarkSpec> schedule = new List<MarkSpec>(48);
+    readonly List<MarkSpec> schedule = new List<MarkSpec>(112);
+    readonly Stack<ActiveMark> spares = new(8);
     readonly List<ActiveMark> activeMarks = new List<ActiveMark>(16);
 
     Phase phase = Phase.Closed;
@@ -156,20 +141,17 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
     int greatCount;
     int goodCount;
     int missCount;
-    int roundNumber;
-    int shownStage;
     float songTime;
     float countdownRemaining;
     float feedbackRemaining;
     bool initialized;
 
-    ActiveMark activeDrag;
     CursorLockMode previousCursorLock;
     bool previousCursorVisible;
     bool cursorStateStored;
 
     public bool IsOpen => phase != Phase.Closed;
-    public int TotalMarks => musicChart?.cues.Length ?? totalMarks;
+    public int TotalMarks => schedule.Count > 0 ? schedule.Count : totalMarks;
     public float ScanPassDuration => musicChart?.sweepSeconds ?? scanPassDuration;
     public float PreShowTime => preShowTime;
     public static int MarksPerScanPass => MarksPerPass;
@@ -192,7 +174,6 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
         UpdateFeedbackFade();
         Keyboard keyboard = Keyboard.current;
-        Mouse mouse = Mouse.current;
 
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
         {
@@ -203,8 +184,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         switch (phase)
         {
             case Phase.Ready:
-                if ((keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame)) ||
-                    (mouse != null && mouse.leftButton.wasPressedThisFrame))
+                if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
                     BeginCountdown();
                 break;
 
@@ -213,7 +193,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
                 break;
 
             case Phase.Playing:
-                UpdatePlaying(mouse);
+                UpdatePlaying(keyboard);
                 break;
 
             case Phase.Result:
@@ -244,7 +224,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         SelectMusic(day);
         PrepareIntro(day);
         exitRequested = onExitRequested;
-        StoreAndReleaseCursor();
+        HideCursor();
         canvasRoot.SetActive(true);
         ResetToReady();
     }
@@ -332,6 +312,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         StopMusic();
         ClearActiveMarks();
         ResetScore();
+        GenerateSchedule();
         phase = Phase.Ready;
         introPanel.SetActive(true);
         resultPanel.SetActive(false);
@@ -351,7 +332,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         resultPanel.SetActive(false);
         countdownPanel.SetActive(true);
         ClearFeedback();
-        countdownRemaining = 3.15f;
+        countdownRemaining = 3f;
         countdownText.text = "3";
         phase = Phase.Countdown;
         curtainGraphic.ResetVisual();
@@ -368,238 +349,159 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             return;
         }
 
-        countdownText.text = countdownRemaining <= 0.45f
-            ? "下刷"
-            : Mathf.CeilToInt(countdownRemaining).ToString();
+        countdownText.text = Mathf.CeilToInt(countdownRemaining).ToString();
     }
 
     void StartRound()
     {
+        introPanel.SetActive(false);
         countdownPanel.SetActive(false);
-        GenerateSchedule();
         nextSpawnIndex = 0;
         songTime = 0f;
         StartMusic();
         phase = Phase.Playing;
         UpdateScanLine(songTime);
-        ShowFeedback("跟住节拍，认准漆色", new Color32(255, 228, 180, 255));
     }
 
-    void GenerateSchedule()
-    {
-        schedule.Clear();
-        shownStage = -1;
-        if (musicChart != null)
-        {
-            var layout = new System.Random(20261113 + trackIndex * 47 + (shortRound ? 317 : 0));
-            if (staged)
-                BuildBrushPhrases(layout);
-            else
-                foreach (MusicCue cue in musicChart.cues)
-                    AddMark(layout, cue.start, cue.end);
-            return;
-        }
-
-        roundNumber++;
-        var random = new System.Random(20261113 + roundNumber * 47);
-        int passCount = Mathf.CeilToInt(totalMarks / (float)MarksPerPass);
-        int globalIndex = 0;
-        float strokeTime = 0f;
-
-        for (int pass = 0; pass < passCount; pass++)
-        {
-            int count = Mathf.Min(MarksPerPass, totalMarks - globalIndex);
-            for (int slot = 0; slot < count; slot++, globalIndex++)
-            {
-                float pathProgress = (slot + 1f) / (count + 1f);
-                pathProgress += Mathf.Lerp(-0.027f, 0.027f, (float)random.NextDouble());
-                pathProgress = Mathf.Clamp(pathProgress, 0.075f, 0.925f);
-                bool stroke = (globalIndex + 1) % Mathf.Max(2, strokeEvery) == 0;
-                float start = (pass + pathProgress) * scanPassDuration + strokeTime;
-                AddMark(random, start, stroke ? start + fallbackStrokeSeconds : 0f);
-                if (stroke)
-                    strokeTime += fallbackStrokeSeconds;
-            }
-        }
-    }
-
-    // Each string describes one section, including the long strokes. A repeated
-    // colour in the middle of a run interrupts the predictable left/right pattern.
+    // Each pattern is a phrase from the existing song. Red and green always
+    // occupy different halves of the curtain, including at scan reversals.
     static readonly string[][] Colours =
     {
-        new[] { "R", "RG", "RRGGRG", "RGGRGR", "RGRGGRGR" },
+        new[] { "RRGG", "RG", "RRGGRG", "RGGRGR", "RGRGGRGR" },
         new[] { "RG", "RRGG", "GRRGRG", "GRGGRRGR", "GRGRRGRG" },
         new[] { "GRGRRG", "RGRG", "GRRGRG", "RGRGGRG", "GRGGRGRRGR" }
     };
 
-    void BuildBrushPhrases(System.Random layout)
+    void GenerateSchedule()
     {
-        int stage = -1, slot = 0, strokes = 0;
-        foreach (var cue in musicChart.cues)
+        schedule.Clear();
+        int count = musicChart?.cues.Length ?? totalMarks;
+        int taps = 0, strokes = 0;
+        float extra = 0f;
+        float duration = musicChart != null ? chartDuration :
+            count * scanPassDuration / MarksPerPass + count / strokeEvery * fallbackStrokeSeconds;
+        for (int i = 0; i < count; i++)
         {
-            var rhythm = new CraftRhythm(trackIndex + 1, shortRound, cue.start, chartDuration);
-            if (rhythm.stage != stage)
+            float start, end;
+            if (musicChart != null)
             {
-                stage = rhythm.stage;
-                slot = 0;
+                var cue = musicChart.cues[i];
+                start = cue.start;
+                end = cue.end;
+            }
+            else
+            {
+                start = (i + 1f) * scanPassDuration / MarksPerPass + extra;
+                end = (i + 1) % strokeEvery == 0 ? start + fallbackStrokeSeconds : 0f;
+                if (end > start) extra += fallbackStrokeSeconds;
             }
 
-            bool brush = cue.end > cue.start;
-            bool fillGap = (trackIndex == 1 && stage >= 1) || (trackIndex == 2 && (stage == 4 || shortRound));
-            bool curve = brush && trackIndex == 2 && stage >= 1;
-            bool turn = curve && stage >= 3 && (strokes % 2 == 0 || (!shortRound && stage == 3));
-            string colours = Colours[trackIndex][stage];
-            int token = (slot + (shortRound ? 2 : 0)) % colours.Length;
-            float y = ScanYAt(cue.start, out _);
-            Vector2 travel = Vector2.zero;
-            if (brush)
-            {
-                // Alternate the direction of the returning brush on day three.
-                // Keep the first straight pulls vertical where there is room.
-                float length = Mathf.Min((cue.end - cue.start) * StrokeSpeed, 780f);
-                bool vertical = !curve && (strokes + trackIndex) % 3 != 0;
-                Vector2 direction = vertical ? (y < 0f ? Vector2.up : Vector2.down)
-                    : (strokes % 2 == 0 ? Vector2.right : Vector2.left);
-                if (Mathf.Abs(y + direction.y * length) > StrokeEndY)
-                    direction = strokes % 2 == 0 ? Vector2.right : Vector2.left;
-                travel = direction * length;
-                strokes++;
-            }
-            float x = PlaceBrush(layout, cue.start, y, travel.x, rhythm.intensity);
-            Vector2 start = new(x, y);
-            float bend = 0;
-            if (curve)
-            {
-                float depth = turn ? 88f : 46f + 24f * rhythm.intensity;
-                bend = (y * travel.x > 0f ? -1 : 1) * Mathf.Min(depth, travel.magnitude * .65f);
-            }
+            var rhythm = new CraftRhythm(trackIndex + 1, shortRound, start, duration);
+            bool stroke = end > start;
+            int number = stroke ? ++strokes : ++taps;
+            int interval = shortRound ? 2 : Mathf.Max(2, 6 - trackIndex - rhythm.stage);
+            bool pair = i > 0 && (stroke ? number % 2 == 0 : number >= 3 && number % interval == 0);
+            string pattern = Colours[trackIndex][rhythm.stage];
+            var color = pattern[i % pattern.Length] == 'R' ? PaintColor.Red : PaintColor.Green;
+            var other = color == PaintColor.Red ? PaintColor.Green : PaintColor.Red;
+            AddMark(start, end, i, rhythm, color, pair);
+            if (pair) AddMark(start, end, i, rhythm, other, true);
 
-            schedule.Add(new MarkSpec
+            // 原谱的重拍和收笔时间不动。单手长按中，另一手可在半拍上点漆。
+            if (!pair && end - start >= .78f && (rhythm.stage >= 2 || trackIndex > 0))
+                Accent((start + end) * .5f, other);
+
+            if (i + 1 == count) continue;
+            float tail = Mathf.Max(start, end);
+            float next = musicChart != null ? musicChart.cues[i + 1].start :
+                (i + 2f) * scanPassDuration / MarksPerPass + extra;
+            float rest = next - tail;
+            if (rest < (shortRound ? .49f : .64f)) continue;
+            // Give both hands time to release before the next subdivision.
+            bool triplet = rhythm.stage > 0 && rest >= (shortRound && rhythm.stage == 4 ? .95f : 1.75f);
+            if (triplet)
             {
-                rhythm = rhythm, bend = bend, corner = turn,
-                gap = !brush && fillGap && (stage >= 3 || slot % 2 == 0),
-                type = brush ? MarkType.Stroke : MarkType.Tap,
-                color = colours[token] == 'R' ? PaintColor.Red : PaintColor.Green,
-                index = schedule.Count, targetTime = cue.start, endTime = cue.end,
-                start = start, end = start + travel
-            });
-            slot++;
+                Accent(tail + rest / 3f, other);
+                Accent(tail + rest * (2f / 3f), color);
+            }
+            else Accent(tail + rest * .5f, other);
+        }
+
+        void Accent(float time, PaintColor color)
+        {
+            var rhythm = new CraftRhythm(trackIndex + 1, shortRound, time, duration);
+            AddMark(time, 0f, schedule.Count, rhythm, color, false);
         }
     }
 
-    float PlaceBrush(System.Random layout, float time, float y, float dx, float intensity)
+    void AddMark(float time, float endTime, int beat, CraftRhythm rhythm, PaintColor color, bool pair)
     {
-        float left = LeftBound + 75f - Mathf.Min(0f, dx);
-        float right = RightBound - 75f - Mathf.Max(0f, dx);
-        float width = Mathf.Max(Mathf.Abs(dx) * .5f, Mathf.Lerp(135f, 460f, intensity));
-        left = Mathf.Max(left, -width - Mathf.Min(0f, dx));
-        right = Mathf.Min(right, width - Mathf.Max(0f, dx));
-        if (schedule.Count == 0) return Mathf.Lerp(left, right, (float)layout.NextDouble());
-
-        // A rapid follow-up starts within reach of the previous release. Keep
-        // overlapping approach rings apart, especially around a scan reversal.
-        MarkSpec prev = schedule[^1];
-        float gap = time - Mathf.Max(prev.targetTime, prev.endTime);
-        float reach = Mathf.Min(800f, Mathf.Max(.25f, gap) * Mathf.Lerp(525f, 720f, intensity));
-        float near = Mathf.Max(left, prev.end.x - reach);
-        float far = Mathf.Min(right, prev.end.x + reach);
-        if (near > far) return Mathf.Clamp(prev.end.x, left, right);
-
-        float bestX = near, bestSpacing = -1;
-        float spacingGoal = Mathf.Lerp(170f, 485f, intensity);
-        for (int i = 0; i < 10; i++)
+        bool stroke = endTime > time;
+        float side = color == PaintColor.Red ? -1f : 1f;
+        // Reserve three separated positions per hand. When the scanner turns,
+        // new notes must not cover the previous dot or the end of a held stroke.
+        float near = 122f + 17f * Mathf.Sin(beat * 2.1f);
+        float far = 447f + 17f * Mathf.Sin(beat * 1.7f);
+        int column = beat % 2 == 0 ? 0 : 2;
+        int used = 0;
+        for (int j = schedule.Count - 1; j >= 0; --j)
         {
-            float x = Mathf.Lerp(near, far, (i + (float)layout.NextDouble()) / 10f);
-            Vector2 point = new(x, y);
-            float spacing = (point - prev.end).sqrMagnitude;
-            // Prefer unused paper without forcing a full-width jump on every beat.
-            float utility = Mathf.Min(spacing, spacingGoal * spacingGoal);
-            for (int j = schedule.Count - 2; j >= Mathf.Max(0, schedule.Count - 5); j--)
-                utility = Mathf.Min(utility, (point - schedule[j].start).sqrMagnitude * 2.5f);
-            if (utility <= bestSpacing) continue;
-            bestX = x;
-            bestSpacing = utility;
+            var previous = schedule[j];
+            if (previous.color != color) continue;
+            if (time - Mathf.Max(previous.targetTime, previous.endTime) > preShowTime) break;
+            var last = previous.path == null ? previous.start : previous.path[^1];
+            int prior = Mathf.Abs(last.x) < 200f ? 0 : Mathf.Abs(last.x) > 365f ? 2 : 1;
+            if (used == 0) column = prior == 0 ? 2 : 0;
+            used |= 1 << prior;
+            if ((used & (1 << column)) == 0) continue;
+            if (used == 7) break;
+            column = (used & 2) == 0 ? 1 : (used & 1) == 0 ? 0 : 2;
         }
-        return bestX;
-    }
-
-    void AddMark(System.Random layout, float startTime, float endTime)
-    {
-        float y = ScanYAt(startTime, out _);
-        PaintColor paint = layout.NextDouble() < 0.5 ? PaintColor.Red : PaintColor.Green;
-        float xMin = LeftBound + 75f;
-        float xMax = RightBound - 75f;
-        Vector2 travel = Vector2.zero;
-        bool stroke = endTime > startTime;
+        bool outer = column == 2;
+        float x = side * (outer ? far : column == 0 ? near : 283f);
+        var spec = new MarkSpec {
+            index = schedule.Count, type = stroke ? MarkType.Stroke : MarkType.Tap,
+            targetTime = time, endTime = endTime, color = color, rhythm = rhythm, paired = pair,
+            start = new Vector2(x, ScanYAt(time, out _))
+        };
         if (stroke)
         {
-            Vector2 direction = layout.Next(0, 4) switch
+            // The bright tip, the drawn track and the dry print all use the
+            // same time-sampled path. It follows the scanner even on a U-turn.
+            int steps = Mathf.Clamp(Mathf.CeilToInt((endTime - time) * 24f), 16, 96);
+            spec.path = new Vector2[steps + 1];
+            for (int k = 0; k <= steps; k++)
             {
-                0 => Vector2.right,
-                1 => Vector2.left,
-                2 => Vector2.up,
-                _ => Vector2.down
-            };
-            // The music fixes the interval. Preserve speed by changing direction when it won't fit.
-            float length = (endTime - startTime) * StrokeSpeed;
-            if (Mathf.Abs(y + direction.y * length) > StrokeEndY)
-                direction = Mathf.Abs(y - direction.y * length) <= StrokeEndY ? -direction : Vector2.right;
-            if (direction.x > 0f)
-                xMax -= length;
-            else
-                xMin += length;
-            travel = direction * length;
+                float t = k / (float)steps;
+                float across = trackIndex switch {
+                    1 => Mathf.SmoothStep(0f, 1f, t),
+                    2 when rhythm.stage >= 3 => t + .105f * Mathf.Sin(4f * Mathf.PI * t),
+                    2 => t + .12f * Mathf.Sin(2f * Mathf.PI * t),
+                    _ => t
+                };
+                spec.path[k] = new Vector2(Mathf.Lerp(x, side * (outer ? near : far), across),
+                    ScanYAt(Mathf.Lerp(time, endTime, t), out _));
+            }
         }
-
-        float phaseProgress = schedule.Count / (float)TotalMarks;
-        float spread = Mathf.Lerp(.48f, 1f, Mathf.Clamp01(phaseProgress * 1.4f + (shortRound ? .35f : 0)));
-        if (!stroke && phaseProgress < .29f)
-            paint = (schedule.Count / 2) % 2 == 0 ? PaintColor.Red : PaintColor.Green;
-        if (!stroke && phaseProgress > .72f)
-            paint = schedule.Count % 2 == 0 ? PaintColor.Green : PaintColor.Red;
-        float x = Mathf.Lerp(xMin, xMax, (float)layout.NextDouble()) * spread;
-        x = Mathf.Clamp(x, xMin, xMax);
-        Vector2 start = new(x, y);
-        bool curve = stroke && trackIndex == 2 && phaseProgress > (shortRound ? .1f : .3f);
-        bool corner = curve && phaseProgress > .68f;
-        Vector2 normal = Vector2.Perpendicular(travel.normalized);
-        float bend = curve ? (corner ? 84f : 52f) * (Vector2.Dot(normal,start) > 0 ? -1f : 1f) : 0f;
-        schedule.Add(new MarkSpec
-        {
-            bend = bend, corner = corner,
-            gap = !stroke && trackIndex == 1 && phaseProgress >= .25f,
-            type = stroke ? MarkType.Stroke : MarkType.Tap,
-            color = paint,
-            index = schedule.Count,
-            targetTime = startTime,
-            endTime = endTime,
-            start = start,
-            end = start + travel
-        });
+        schedule.Add(spec);
     }
 
-    void UpdatePlaying(Mouse mouse)
+    void UpdatePlaying(Keyboard keyboard)
     {
         songTime = musicClockActive ? (float)(AudioSettings.dspTime - musicDspStart)
             : songTime + Time.unscaledDeltaTime;
         UpdateScanLine(songTime);
         SpawnDueMarks();
         UpdateMarkVisuals();
-
-        Mouse pointerMouse = activeDrag?.strokeMouse ?? mouse;
-        if (pointerMouse != null && TryGetPointer(pointerMouse, out Vector2 pointer))
-        {
-            bool leftPressed = pointerMouse.leftButton.wasPressedThisFrame;
-            bool rightPressed = pointerMouse.rightButton.wasPressedThisFrame;
-            if (activeDrag == null && (leftPressed || rightPressed))
-                HandlePointerPress(pointerMouse, pointer, leftPressed, rightPressed);
-
-            if (activeDrag != null)
-                UpdateActiveDrag(pointerMouse, pointer);
-        }
-
+        UpdateHeldMarks(keyboard);
         ResolveMissedMarks();
 
+        if (keyboard != null)
+        {
+            bool left = keyboard.leftArrowKey.wasPressedThisFrame;
+            bool right = keyboard.rightArrowKey.wasPressedThisFrame;
+            if (left || right) HandleKeys(left, right);
+        }
         if (judgedCount >= schedule.Count && activeMarks.Count == 0 &&
             (shortRound || !musicClockActive || songTime >= musicClip.length))
             FinishRound();
@@ -617,43 +519,33 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void SpawnMark(MarkSpec spec)
     {
-        if (staged && shownStage != spec.rhythm.stage)
+        if (!spares.TryPop(out var mark))
         {
-            shownStage = spec.rhythm.stage;
-            DescribeBrushStage(shownStage);
+            var rect = CreateRect(noteLayer, "LacquerMark", Vector2.zero, Vector2.zero);
+            mark = new ActiveMark {
+                rect = rect,
+                graphic = rect.gameObject.AddComponent<LacquerNoteGraphic>(),
+                canvasGroup = rect.gameObject.AddComponent<CanvasGroup>()
+            };
+            mark.canvasGroup.blocksRaycasts = false;
         }
-        RectTransform rect;
-        if (spec.type == MarkType.Tap)
-        {
-            rect = CreateRect(noteLayer, "LacquerDot_" + (spec.index + 1),
-                spec.Center, new Vector2(150f, 150f));
-        }
-        else
-        {
-            Vector2 segment = spec.end - spec.start;
-            rect = CreateRect(noteLayer, "LacquerStroke_" + (spec.index + 1),
-                spec.Center, new Vector2(segment.magnitude + LacquerNoteGraphic.StrokePadding, 125f));
-            rect.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(segment.y, segment.x) * Mathf.Rad2Deg);
-        }
+        bool tap = spec.type == MarkType.Tap;
+        mark.spec = spec;
+        mark.holding = false;
+        mark.rect.anchoredPosition = tap ? spec.start : Vector2.zero;
+        mark.rect.sizeDelta = tap ? Vector2.one * 150f : playArea.sizeDelta;
+        mark.rect.SetAsFirstSibling();
+        mark.graphic.Configure(GetPaintColor(spec.color), spec.path);
+        mark.canvasGroup.alpha = .24f;
+        mark.rect.gameObject.SetActive(true);
+        activeMarks.Add(mark);
+    }
 
-        LacquerNoteGraphic graphic = rect.gameObject.AddComponent<LacquerNoteGraphic>();
-        graphic.Configure(spec.type == MarkType.Tap
-            ? LacquerNoteGraphic.NoteShape.Tap
-            : LacquerNoteGraphic.NoteShape.Stroke, GetPaintColor(spec.color));
-        graphic.color = Color.white;
-        graphic.SetPath(spec.bend, spec.corner, spec.gap);
-
-        CanvasGroup group = rect.gameObject.AddComponent<CanvasGroup>();
-        group.alpha = .24f;
-        group.blocksRaycasts = false;
-
-        activeMarks.Add(new ActiveMark
-        {
-            spec = spec,
-            rect = rect,
-            graphic = graphic,
-            canvasGroup = group
-        });
+    void Recycle(ActiveMark mark)
+    {
+        mark.rect.gameObject.SetActive(false);
+        mark.spec = null;
+        spares.Push(mark);
     }
 
     void UpdateMarkVisuals()
@@ -663,189 +555,106 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             ActiveMark mark = activeMarks[i];
             float beforeTarget = mark.spec.targetTime - songTime;
             float approach = 1f - Mathf.Clamp01(beforeTarget / Mathf.Max(0.01f, preShowTime * mark.spec.rhythm.Approach));
-            mark.graphic.SetApproach(approach);
+            bool inWindow = Mathf.Abs(beforeTarget) <= goodWindow * mark.spec.rhythm.Timing;
+            mark.graphic.SetApproach(approach, inWindow);
             float alpha = Mathf.Lerp(.24f, 1f, Mathf.Clamp01(approach * 1.7f));
-            if (mark.spec.type == MarkType.Tap)
-                alpha = Mathf.Abs(beforeTarget) <= goodWindow * mark.spec.rhythm.Timing ? 1f : Mathf.Min(alpha, .65f);
+            if (!mark.holding)
+                alpha = inWindow ? 1f : Mathf.Min(alpha, .76f);
             mark.canvasGroup.alpha = alpha;
         }
     }
 
-    void HandlePointerPress(Mouse mouse, Vector2 pointer, bool leftPressed, bool rightPressed)
+    void HandleKeys(bool left, bool right)
     {
-        ActiveMark candidate = FindPointerCandidate(pointer);
-        if (candidate == null)
+        ActiveMark red = left ? Nearest(PaintColor.Red) : null;
+        ActiveMark green = right ? Nearest(PaintColor.Green) : null;
+        if (red == null && green == null)
         {
-            combo = 0;
-            bool wet = IsWetBrush(pointer);
-            if (wet) score = Mathf.Max(0, score - 15);
-            ShowFeedback(wet ? "重刷湿漆  -15" : "空刷", new Color32(190, 167, 143, 255));
-            UpdateHud();
+            // An early press must not consume the upcoming note.
+            var other = Nearest(left ? PaintColor.Green : PaintColor.Red);
+            if (other != null) Judge(other, Judgement.Miss);
             return;
         }
-
-        bool tap = candidate.spec.type == MarkType.Tap;
-        float timingOffset = songTime - candidate.spec.targetTime;
-        Judgement timing = GetJudgement(Mathf.Abs(timingOffset) / candidate.spec.rhythm.Timing);
-        if (timing == Judgement.Miss && timingOffset < 0f)
+        // In the faster sections two adjacent timing windows may overlap.
+        // A chord cannot claim two different beats.
+        if (red != null && green != null && red.spec.targetTime != green.spec.targetTime)
         {
-            ShowFeedback(tap ? "等游标扫到漆点" : "游标到起刷圈时按住", new Color32(255, 232, 180, 255));
-            return;
+            if (Mathf.Abs(red.spec.targetTime - songTime) < Mathf.Abs(green.spec.targetTime - songTime))
+                green = null;
+            else red = null;
         }
-
-        bool correctColor = candidate.spec.color == PaintColor.Red ? leftPressed : rightPressed;
-        if (!correctColor)
+        if (left && right && (red == null || green == null))
         {
-            if (!tap)
-                ShowFeedback(candidate.spec.color == PaintColor.Red ? "这条用左键" : "这条用右键",
-                    new Color32(234, 171, 120, 255));
-            else
-                Judge(candidate, Judgement.Miss, "漆色错了");
-            return;
-        }
-
-        if (tap)
-        {
-            Judge(candidate, timing);
-            return;
-        }
-
-        if (timing == Judgement.Miss)
-        {
-            ShowFeedback("游标到起刷圈时按住", new Color32(255, 232, 180, 255));
-            return;
-        }
-
-        candidate.dragging = true;
-        candidate.strokeMouse = mouse;
-        candidate.startJudgement = timing;
-        candidate.lastStrokeSample = Mathf.Max(songTime, candidate.spec.targetTime);
-        activeDrag = candidate;
-        ShowFeedback(candidate.spec.corner ? "跟住亮点，转角收边" : "按住，跟着亮点拖", new Color32(255, 232, 180, 255));
-    }
-
-    bool IsWetBrush(Vector2 pointer)
-    {
-        if (!staged || trackIndex == 0 || chartDuration <= 0f) return false;
-        int stage = new CraftRhythm(trackIndex + 1, shortRound, songTime, chartDuration).stage;
-        // Day two introduces gap aiming before it starts penalising wet paint.
-        if (trackIndex == 1 ? stage < 2 : !shortRound && stage < 4) return false;
-        foreach (var mark in activeMarks)
-        {
-            if (!mark.spec.gap) continue;
-            Vector2 d = pointer - mark.spec.start;
-            float x = Mathf.Abs(d.x);
-            if (x >= 43f && x <= 74f && Mathf.Abs(d.y) <= 18f) return true;
-        }
-        // A valid beat always takes priority over a previous print at that spot.
-        return curtainGraphic.OnWetPaint(pointer);
-    }
-
-    ActiveMark FindPointerCandidate(Vector2 pointer)
-    {
-        ActiveMark best = null;
-        float bestScore = float.MaxValue;
-
-        for (int i = 0; i < activeMarks.Count; i++)
-        {
-            ActiveMark mark = activeMarks[i];
-            if (mark.dragging)
-                continue;
-
-            float timeDistance = Mathf.Abs(songTime - mark.spec.targetTime);
-            if (timeDistance > missWindow * mark.spec.rhythm.Timing)
-                continue;
-
-            float pointerDistance = Vector2.Distance(pointer,
-                mark.spec.type == MarkType.Tap ? mark.spec.Center : mark.spec.start);
-            float captureRadius = mark.spec.gap ? 41f : mark.spec.type == MarkType.Tap ? 76f : 92f;
-            if (pointerDistance > captureRadius)
-                continue;
-
-            float candidateScore = pointerDistance + timeDistance * 95f;
-            if (candidateScore < bestScore)
+            var single = red ?? green;
+            if (!single.spec.paired)
             {
-                best = mark;
-                bestScore = candidateScore;
+                Judge(single, Judgement.Miss);
+                return;
             }
         }
+        if (red != null) Strike(red);
+        if (green != null) Strike(green);
+    }
 
+    ActiveMark Nearest(PaintColor color)
+    {
+        ActiveMark best = null;
+        float nearest = float.PositiveInfinity;
+        foreach (var mark in activeMarks)
+        {
+            if (mark.holding || mark.spec.color != color) continue;
+            float distance = Mathf.Abs(mark.spec.targetTime - songTime);
+            if (distance > goodWindow * mark.spec.rhythm.Timing || distance >= nearest) continue;
+            best = mark;
+            nearest = distance;
+        }
         return best;
     }
 
-    void UpdateActiveDrag(Mouse mouse, Vector2 pointer)
+    void Strike(ActiveMark mark)
     {
-        ActiveMark mark = activeDrag;
-        if (mark == null)
-            return;
-
-        bool held = mark.spec.color == PaintColor.Red
-            ? mouse.leftButton.isPressed
-            : mouse.rightButton.isPressed;
-        bool released = mark.spec.color == PaintColor.Red
-            ? mouse.leftButton.wasReleasedThisFrame
-            : mouse.rightButton.wasReleasedThisFrame;
-
-        if (!held && !released)
+        var spec = mark.spec;
+        var timing = GetJudgement(Mathf.Abs(songTime - spec.targetTime) / spec.rhythm.Timing);
+        if (spec.type == MarkType.Tap)
         {
-            Judge(mark, Judgement.Miss, "漆条中途断了");
+            Judge(mark, timing);
             return;
         }
+        mark.holding = true;
+        mark.startJudgement = timing;
+        mark.graphic.SetStrokeProgress(Mathf.InverseLerp(spec.targetTime, spec.endTime, songTime));
+    }
 
-        MarkSpec spec = mark.spec;
-        float progress = Mathf.InverseLerp(spec.targetTime, spec.endTime, songTime);
-        Vector2 head = LacquerNoteGraphic.Point(spec.start, spec.end, progress, spec.bend, spec.corner);
-        float corridor = dragCorridor * spec.rhythm.Timing;
-        bool following = (pointer - head).sqrMagnitude <= corridor * corridor;
-        mark.graphic.SetStrokeProgress(progress, following);
-
-        float sampleTime = Mathf.Clamp(songTime, spec.targetTime, spec.endTime);
-        float elapsed = Mathf.Max(0f, sampleTime - mark.lastStrokeSample);
-        mark.lastStrokeSample = sampleTime;
-        mark.strokeSeconds += elapsed;
-        if (!following)
-            mark.outsideSeconds += elapsed;
-
-        float radius = StrokeEndRadius * spec.rhythm.Timing;
-        bool reachedEnd = (pointer - spec.end).sqrMagnitude <= radius * radius;
-        bool atEndBeat = songTime >= spec.endTime || (released && spec.endTime - songTime <= EarlyStrokeRelease * spec.rhythm.Timing);
-        if (reachedEnd && atEndBeat)
+    void UpdateHeldMarks(Keyboard keyboard)
+    {
+        for (int i = activeMarks.Count - 1; i >= 0; i--)
         {
-            float outsideRatio = mark.outsideSeconds / Mathf.Max(.001f, mark.strokeSeconds);
-            if (outsideRatio > .55f)
+            var mark = activeMarks[i];
+            if (!mark.holding) continue;
+            var spec = mark.spec;
+            var key = spec.color == PaintColor.Red ? keyboard?.leftArrowKey : keyboard?.rightArrowKey;
+            bool interrupted = key == null || !key.isPressed || key.wasReleasedThisFrame;
+            float remaining = spec.endTime - songTime;
+            if (interrupted && remaining > EarlyStrokeRelease * spec.rhythm.Timing)
             {
-                Judge(mark, Judgement.Miss, "漆条没跟上");
-                return;
+                Judge(mark, Judgement.Miss);
+                continue;
             }
-
-            Judgement finish = GetJudgement(Mathf.Max(0f, songTime - spec.endTime) / spec.rhythm.Timing);
-            Judgement finalJudgement = finish > mark.startJudgement ? finish : mark.startJudgement;
-            if (outsideRatio > .34f)
-                finalJudgement = Degrade(finalJudgement, 2);
-            else if (outsideRatio > .18f)
-                finalJudgement = Degrade(finalJudgement, 1);
-
-            Judge(mark, finalJudgement);
-            return;
+            if (remaining <= 0f || interrupted)
+            {
+                Judge(mark, mark.startJudgement);
+                continue;
+            }
+            mark.graphic.SetStrokeProgress(Mathf.InverseLerp(spec.targetTime, spec.endTime, songTime));
         }
-
-        if (released)
-            Judge(mark, Judgement.Miss, "漆条中途断了");
     }
 
     void ResolveMissedMarks()
     {
         for (int i = activeMarks.Count - 1; i >= 0; i--)
         {
-            ActiveMark mark = activeMarks[i];
-            if (mark == activeDrag)
-            {
-                if (songTime > mark.spec.endTime + goodWindow * mark.spec.rhythm.Timing)
-                    Judge(mark, Judgement.Miss, "漆条超时");
-                continue;
-            }
-
-            if (songTime - mark.spec.targetTime > missWindow * mark.spec.rhythm.Timing)
+            var mark = activeMarks[i];
+            if (!mark.holding && songTime - mark.spec.targetTime > missWindow * mark.spec.rhythm.Timing)
                 Judge(mark, Judgement.Miss);
         }
     }
@@ -861,18 +670,10 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         return Judgement.Miss;
     }
 
-    static Judgement Degrade(Judgement judgement, int steps)
-    {
-        return (Judgement)Mathf.Clamp((int)judgement + steps, (int)Judgement.Perfect, (int)Judgement.Miss);
-    }
-
-    void Judge(ActiveMark mark, Judgement judgement, string specialMessage = null)
+    void Judge(ActiveMark mark, Judgement judgement)
     {
         if (mark == null || !activeMarks.Remove(mark))
             return;
-
-        if (activeDrag == mark)
-            activeDrag = null;
 
         judgedCount++;
         int points;
@@ -882,33 +683,32 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
                 points = 100;
                 perfectCount++;
                 combo++;
-                ShowFeedback(specialMessage ?? "细润", new Color32(255, 239, 190, 255));
+                ShowFeedback("细润", new Color32(255, 239, 190, 255));
                 break;
             case Judgement.Great:
                 points = 85;
                 greatCount++;
                 combo++;
-                ShowFeedback(specialMessage ?? "匀顺", new Color32(187, 225, 188, 255));
+                ShowFeedback("匀顺", new Color32(187, 225, 188, 255));
                 break;
             case Judgement.Good:
                 points = 65;
                 goodCount++;
                 combo++;
-                ShowFeedback(specialMessage ?? "擦边", new Color32(223, 188, 127, 255));
+                ShowFeedback("擦边", new Color32(223, 188, 127, 255));
                 break;
             default:
                 points = 0;
                 missCount++;
                 combo = 0;
-                ShowFeedback(specialMessage ?? "漏漆", new Color32(225, 107, 84, 255));
+                ShowFeedback("漏漆", new Color32(225, 107, 84, 255));
                 break;
         }
 
         score += points;
         maxCombo = Mathf.Max(maxCombo, combo);
         curtainGraphic.SetProgress((judgedCount - missCount) / (float)TotalMarks);
-        curtainGraphic.LeaveMark(mark.spec.start, mark.spec.end, mark.spec.bend, mark.spec.corner,
-            GetPaintColor(mark.spec.color), points);
+        curtainGraphic.LeaveMark(mark.spec.start, mark.spec.path, GetPaintColor(mark.spec.color), points);
 
         if (judgement != Judgement.Miss)
         {
@@ -924,7 +724,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             PlayClip(missClip, 0.38f);
         }
 
-        Destroy(mark.rect.gameObject);
+        Recycle(mark);
         UpdateHud();
     }
 
@@ -970,7 +770,6 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void ResetScore()
     {
-        schedule.Clear();
         nextSpawnIndex = 0;
         judgedCount = 0;
         score = 0;
@@ -981,7 +780,6 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         goodCount = 0;
         missCount = 0;
         songTime = 0f;
-        activeDrag = null;
     }
 
     void ClearActiveMarks()
@@ -989,11 +787,10 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         for (int i = 0; i < activeMarks.Count; i++)
         {
             if (activeMarks[i]?.rect != null)
-                Destroy(activeMarks[i].rect.gameObject);
+                Recycle(activeMarks[i]);
         }
 
         activeMarks.Clear();
-        activeDrag = null;
     }
 
     void UpdateScanLine(float time)
@@ -1001,25 +798,22 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         if (scanLine == null || scanGlow == null)
             return;
 
-        float y = ScanYAt(time, out bool movingUp);
+        float y = ScanYAt(time, out _);
         scanLine.anchoredPosition = new Vector2(0f, y);
         scanGlow.anchoredPosition = new Vector2(0f, y);
-        if (scanDirectionText != null)
-            scanDirectionText.text = movingUp ? "游标向上  ↑" : "游标向下  ↓";
     }
 
     float ScanYAt(float time, out bool movingUp)
     {
         float passDuration = Mathf.Max(0.01f, ScanPassDuration);
         float passPosition = Mathf.Max(0f, time) / passDuration;
-        if (staged && chartDuration > 0f)
-        {
-            // Integrate a linear speed ramp. This same function places every mark,
-            // so even at a turnaround the line crosses it on the authored beat.
-            float initial = (shortRound ? 1.28f : .86f) + trackIndex * .08f;
-            float increase = shortRound ? .32f : .52f;
-            passPosition *= initial + .5f * increase * Mathf.Clamp01(time / chartDuration);
-        }
+        // Time warping keeps all beats fixed to the music. Both sine terms have
+        // a combined derivative below one, so only the ends can reverse direction.
+        float initial = (shortRound ? 1.60f : 1.10f) + Mathf.Max(0, trackIndex) * .105f;
+        float ramp = (shortRound ? .45f : .72f) * Mathf.Clamp01(time / Mathf.Max(1f, chartDuration));
+        float travel = passPosition * (initial + .5f * ramp);
+        float wave = Mathf.PI * 2f * travel;
+        passPosition = travel + (.36f * Mathf.Sin(wave) + .11f * Mathf.Sin(wave * 1.6f)) / (2f * Mathf.PI);
         int pass = Mathf.FloorToInt(passPosition);
         float progress = passPosition - pass;
         movingUp = pass % 2 == 0;
@@ -1049,7 +843,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         feedbackText.text = message;
         feedbackText.color = color;
         feedbackGroup.alpha = 1f;
-        feedbackRemaining = 0.62f;
+        feedbackRemaining = .36f;
     }
 
     void ClearFeedback()
@@ -1066,14 +860,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
         feedbackRemaining = Mathf.Max(0f, feedbackRemaining - Time.unscaledDeltaTime);
         feedbackGroup.alpha = Mathf.Clamp01(feedbackRemaining / 0.24f);
-        if (feedbackRemaining <= 0f)
-            feedbackText.text = "";
-    }
-
-    bool TryGetPointer(Mouse mouse, out Vector2 localPoint)
-    {
-        return RectTransformUtility.ScreenPointToLocalPointInRectangle(
-            playArea, mouse.position.ReadValue(), null, out localPoint);
+        if (feedbackRemaining <= 0f) feedbackText.text = "";
     }
 
     static Color GetPaintColor(PaintColor paint)
@@ -1081,7 +868,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         return paint == PaintColor.Red ? RedLacquer : GreenLacquer;
     }
 
-    void StoreAndReleaseCursor()
+    void HideCursor()
     {
         if (!cursorStateStored)
         {
@@ -1091,7 +878,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         }
 
         Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        Cursor.visible = false;
     }
 
     void RestoreCursor()
@@ -1151,8 +938,16 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         if (difficultyPresetVersion >= CurrentDifficultyPresetVersion)
             return;
 
-        scanPassDuration = BalancedScanPassDuration;
-        preShowTime = BalancedPreShowTime;
+        if (difficultyPresetVersion < 1)
+        {
+            scanPassDuration = BalancedScanPassDuration;
+            preShowTime = BalancedPreShowTime;
+        }
+        // Migrate the timing fields stored in existing workshop scenes too.
+        perfectWindow = .05f;
+        greatWindow = .10f;
+        goodWindow = .155f;
+        missWindow = .20f;
         difficultyPresetVersion = CurrentDifficultyPresetVersion;
     }
 
@@ -1168,6 +963,5 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         goodWindow = Mathf.Max(greatWindow, goodWindow);
         missWindow = Mathf.Max(goodWindow, missWindow);
         fallbackStrokeSeconds = Mathf.Max(0.5f, fallbackStrokeSeconds);
-        dragCorridor = Mathf.Max(20f, dragCorridor);
     }
 }

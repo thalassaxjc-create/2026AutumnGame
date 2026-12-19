@@ -52,15 +52,6 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
 
     public Vector2 ShuttleLocalPosition(int row, Vector2 travel) => ClothPoint(CurtainPatternDesign.ClothPosition(row, travel));
 
-    public bool TryShuttlePointer(Vector2 screenPoint, int row, out Vector2 travel)
-    {
-        travel = default;
-        if (!TryClothPointer(screenPoint, out Vector2 point))
-            return false;
-        travel = CurtainPatternDesign.TravelPosition(row, point);
-        return true;
-    }
-
     internal bool TryClothPointer(Vector2 screenPoint, out Vector2 point)
     {
         point = default;
@@ -178,6 +169,8 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
         }
 
         Vector2 shuttle = ShuttleLocalPosition(row, draft.Shuttle);
+        // Raise/lower the wood visibly without moving the path used by the scorer.
+        shuttle.y += rowHeight * (shuttleUnder ? -.105f : .105f);
         Vector2 shaft = Vector2.right * (rowHeight * .23f);
         Vector2 halfHeight = Vector2.up * (rowHeight * .082f);
         Quad(mesh, shuttle - shaft, shuttle - shaft * .55f + halfHeight, shuttle + shaft * .55f + halfHeight,

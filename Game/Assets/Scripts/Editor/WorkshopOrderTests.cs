@@ -314,9 +314,7 @@ public sealed class WorkshopOrderTests
         order.ObserveBamboo(craft);
 
         Assert.That(craft.BeginGates(), Is.True);
-        for (int tick = 0; tick < 1600 && craft.IsGateStage; tick++)
-            craft.TickFinishing(.05f, Mathf.Abs(craft.GateHeight - craft.PieceY) <= .025f
-                ? 0f : Mathf.Sign(craft.GateHeight - craft.PieceY), false);
+        BambooFinishingTests.PassGates(craft);
         Assert.That(craft.IsGateStage, Is.False);
         for (int group = 0; group < BambooCraftProgress.FinishingGroups; group++)
         {
@@ -326,7 +324,7 @@ public sealed class WorkshopOrderTests
             {
                 if (craft.Tension >= .44f) pulling = false;
                 if (craft.Tension <= .08f) pulling = true;
-                craft.TickFinishing(.05f, 0f, pulling);
+                craft.TickFinishing(.05f, false, pulling);
             }
         }
         Assert.That(craft.Stage, Is.EqualTo(BambooCraftProgress.Step.CraftFinished));

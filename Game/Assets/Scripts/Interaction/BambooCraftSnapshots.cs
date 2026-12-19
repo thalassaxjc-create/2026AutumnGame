@@ -17,6 +17,16 @@ public static partial class BambooCraftSession
 public sealed partial class BambooCraftProgress
 {
     [Serializable]
+    public sealed class FlightSnapshot
+    {
+        public float[] Heights;
+        public float Time, Velocity, ImpactY;
+        public bool Flying;
+        public GateHit Hit;
+        public int CenterHits, Grazes, Streak, DamagedRods;
+    }
+
+    [Serializable]
     public sealed class Snapshot
     {
         public Step Stage;
@@ -52,6 +62,8 @@ public sealed partial class BambooCraftProgress
         public float splitScoreSum;
         public float scrapeLength;
         public float unsafeLength;
+        public FlightSnapshot Flight;
+        // Retained for the original save format, which requires both keys.
         public float gateDelay;
         public float resultDelay;
         public float preFinishingAccuracy;
@@ -77,8 +89,8 @@ public sealed partial class BambooCraftProgress
     {
         Stage = Stage,
         UpgradedKnife = UpgradedKnife,
-            HasDrawingComb = HasDrawingComb,
-            PairedDraw = pairedDraw,
+        HasDrawingComb = HasDrawingComb,
+        PairedDraw = pairedDraw,
         Splits = Splits,
         RoughCount = RoughCount,
         FineCount = FineCount,
@@ -110,8 +122,12 @@ public sealed partial class BambooCraftProgress
         splitScoreSum = splitScoreSum,
         scrapeLength = scrapeLength,
         unsafeLength = unsafeLength,
-        gateDelay = gateDelay,
-        resultDelay = resultDelay,
+        Flight = GatePassCount < WideGates ? null : new FlightSnapshot
+        {
+            Heights = (float[])openings.Clone(), Time = flightTime, Velocity = velocity,
+            Flying = InFlight, Hit = LastHit, ImpactY = ImpactY, CenterHits = CenterHits,
+            Grazes = Grazes, Streak = GateStreak, DamagedRods = LastDamagedRods
+        },
         preFinishingAccuracy = preFinishingAccuracy,
         dangerTimer = dangerTimer,
         unsafePullTime = unsafePullTime,
@@ -139,7 +155,9 @@ public sealed partial class BambooCraftProgress
         int removedCells = 0;
         foreach (bool cell in data.Removed) if (cell) removedCells++;
         SnapshotGuard.Require(removedCells == data.removedCount, "removed count");
-        SnapshotGuard.Require(data.GatePassCount == 1 || data.GatePassCount == FinishingGroups, "gate pass count");
+        bool oldGates = data.GatePassCount == 1 || data.GatePassCount == FinishingGroups;
+        SnapshotGuard.Require(oldGates || data.GatePassCount == WideGates || data.GatePassCount == StandardGates, "gate pass count");
+        SnapshotGuard.Require(oldGates == (data.Flight == null), "gate course");
         SnapshotGuard.Range(data.GatesCompleted, 0, data.GatePassCount, "gates completed");
         SnapshotGuard.Range(data.PerfectGates, 0, data.GatesCompleted, "perfect gates");
         SnapshotGuard.Range(data.DrawingGroupsCompleted, 0, FinishingGroups, "drawing groups");
@@ -230,8 +248,7 @@ public sealed partial class BambooCraftProgress
         craft.splitScoreSum = data.splitScoreSum;
         craft.scrapeLength = data.scrapeLength;
         craft.unsafeLength = data.unsafeLength;
-        craft.gateDelay = data.gateDelay;
-        craft.resultDelay = data.resultDelay;
+
         craft.preFinishingAccuracy = data.preFinishingAccuracy;
         craft.dangerTimer = data.dangerTimer;
         craft.unsafePullTime = data.unsafePullTime;
@@ -249,8 +266,69 @@ public sealed partial class BambooCraftProgress
         Array.Copy(data.Removed, craft.removed, craft.removed.Length);
         Array.Copy(data.GoodRodOutputs, craft.goodRodOutputs, craft.goodRodOutputs.Length);
         craft.scars.AddRange(data.Scars);
+        craft.RestoreFlight(data.Flight);
         craft.CancelStroke();
         craft.Revision++;
         return craft;
+    }
+
+    void RestoreFlight(FlightSnapshot flight)
+    {
+        if (flight == null)
+        {
+            if (!IsGateStage) return;
+            // An old standard packet paid out 50 rods, exactly three of six new
+            // crossings. Keep its existing inventory, skip those crossings once.
+            SnapshotGuard.Require(GatesCompleted < GatePassCount, "unfinished legacy packet");
+            GatePassCount = GatePassCount == 1 ? WideGates : StandardGates;
+            GatesCompleted *= 3;
+            PerfectGates *= 3;
+            flightTime = CrossingTime(GatesCompleted);
+            GateHeight = Mathf.Clamp(GateHeight, .25f, .75f);
+            for (int i = 0; i < GatePassCount; i++)
+                openings[i] = i == GatesCompleted ? GateHeight : (i % 2 == 0 ? .39f : .62f);
+            PieceY = Mathf.Clamp(PieceY, Floor, Ceiling);
+            PieceX = TipX;
+            PieceTilt = 0;
+            GateDamaged = false;
+            Stage = Step.GatePassing;
+            Message = "轻点空格继续过剑门";
+            return;
+        }
+        SnapshotGuard.Length(flight.Heights, StandardGates, "gate heights");
+        SnapshotGuard.EnumValue(flight.Hit);
+        SnapshotGuard.Range(flight.CenterHits, 0, PerfectGates, "center hits");
+        SnapshotGuard.Range(flight.Grazes, 0, GatesCompleted - PerfectGates, "grazes");
+        SnapshotGuard.Range(flight.Streak, 0, PerfectGates, "gate streak");
+        SnapshotGuard.Range(flight.DamagedRods, 0, ThreadsPerBatch / WideGates, "gate damage");
+        SnapshotGuard.Require(flight.Time >= 0 && flight.Time <= 11 && Mathf.Abs(flight.Velocity) <= 3 &&
+            flight.ImpactY >= 0 && flight.ImpactY <= 1, "bamboo flight");
+        for (int i = 0; i < flight.Heights.Length; i++)
+        {
+            SnapshotGuard.Finite(flight.Heights[i], "opening");
+            if (IsGateStage && i < GatePassCount)
+                SnapshotGuard.Require(flight.Heights[i] >= .25f && flight.Heights[i] <= .75f, "opening height");
+        }
+        if (IsGateStage)
+        {
+            bool final = Stage == Step.GateResult;
+            SnapshotGuard.Require(final == (GatesCompleted == GatePassCount) &&
+                flight.Time >= CrossingTime(GatesCompleted) &&
+                (final || flight.Time < CrossingTime(GatesCompleted + 1)), "gate position");
+            SnapshotGuard.Require(PieceY >= Floor && PieceY <= Ceiling && PieceX == TipX &&
+                GateHeight == flight.Heights[Mathf.Min(GatesCompleted, GatePassCount - 1)], "gate target");
+            SnapshotGuard.Require(RodCount + DefectiveRodCount == GatesCompleted * ThreadsPerBatch / GatePassCount &&
+                goodRodOutputs[0] + goodRodOutputs[1] == RodCount, "gate rods");
+        }
+        Array.Copy(flight.Heights, openings, openings.Length);
+        flightTime = flight.Time;
+        velocity = flight.Velocity;
+        InFlight = flight.Flying;
+        LastHit = flight.Hit;
+        ImpactY = flight.ImpactY;
+        CenterHits = flight.CenterHits;
+        Grazes = flight.Grazes;
+        GateStreak = flight.Streak;
+        LastDamagedRods = flight.DamagedRods;
     }
 }

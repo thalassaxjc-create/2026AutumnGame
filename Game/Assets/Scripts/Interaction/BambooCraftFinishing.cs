@@ -8,14 +8,9 @@ public sealed partial class BambooCraftProgress
     public const int RodsPerPiece = 25;
     public const int RodsPerGroup = PiecesPerRound * RodsPerPiece;
     public const int ThreadsPerBatch = FinishingGroups * RodsPerGroup;
-    public const float GateX = 0.58f;
-    public const float GateHalfOpening = 0.15f;
-    public const float PieceHalfLength = 0.12f;
-    public const float PieceHalfHeight = 0.025f;
-    public const float GateAspect = 924f / 260f;
-    public const float SafeGateTilt = 10f;
+    public const float DrawingSeconds = 3.6f, RecoveryTension = .24f;
     readonly int[] goodRodOutputs = new int[FinishingGroups];
-    float gateDelay, resultDelay, preFinishingAccuracy = 1;
+    float preFinishingAccuracy = 1;
     float dangerTimer, unsafePullTime;
     int dangerPhase, drawingErrorsTotal;
     int drawingDefectiveInput;
@@ -34,11 +29,7 @@ public sealed partial class BambooCraftProgress
     public bool IsGateStage => Stage == Step.GatePassing || Stage == Step.GateResult;
     public int ProcessedPieceCount => FineCount + DefectiveCount;
     public int InheritedDefectivePieces { get; private set; }
-    public bool GateSourceDefective => IsGateStage &&
-        GoodPiecesForGate(GatesCompleted - (Stage == Step.GateResult ? 1 : 0)) < PiecesPerGate;
     public int GatePassCount { get; private set; } = FinishingGroups;
-    int PiecesPerGate => PiecesPerBatch / GatePassCount;
-    public int RodsPerGate => PiecesPerGate * RodsPerPiece;
     public int GatesCompleted { get; private set; }
     public int PerfectGates { get; private set; }
     public float GateHeight { get; private set; } = 0.5f;
@@ -59,11 +50,12 @@ public sealed partial class BambooCraftProgress
     public float DangerMax => DangerMin + 0.16f;
     public bool DangerWarning => dangerPhase == 1;
     public bool DangerActive => dangerPhase == 2;
+    public const float MaximumSafeTension = .94f;
+    const float FraySeconds = .35f;
+    public float FrayProgress => Mathf.Clamp01(unsafePullTime / FraySeconds);
     public bool DrawNeedsRelease { get; private set; }
     public int DrawErrors { get; private set; }
     public int FinishingFeedbackSerial { get; private set; }
-    public float GateAccuracy => GatesCompleted == 0 ? (GateDamaged ? 0.35f : 1f)
-        : (PerfectGates + (GatesCompleted - PerfectGates) * 0.35f) / GatesCompleted;
     public float DrawingAccuracy => Mathf.Clamp01(1 - drawingErrorsTotal * 0.07f);
     public float FinishingAccuracy => IsGateStage
         ? preFinishingAccuracy * 0.5f + GateAccuracy * 0.5f
@@ -91,7 +83,8 @@ public sealed partial class BambooCraftProgress
             case Step.Drawing:
                 for (int i = 0; i < FinishingGroups; i++)
                     craft.goodRodOutputs[i] = RodsPerGroup;
-                craft.GatesCompleted = craft.PerfectGates = FinishingGroups;
+                craft.GatePassCount = upgradedKnife ? WideGates : StandardGates;
+                craft.GatesCompleted = craft.PerfectGates = craft.GatePassCount;
                 craft.RodCount = ThreadsPerBatch;
                 craft.Stage = Step.DrawingReady;
                 craft.BeginDrawingGroup();
@@ -111,7 +104,6 @@ public sealed partial class BambooCraftProgress
             case Step.BatchFinished: return BeginGates();
             case Step.CraftFinished: return ProcessedPieceCount >= PiecesPerBatch ? BeginGates() : Place();
             case Step.DrawingReady: return BeginDrawingGroup();
-            case Step.GateResult: BeginGate(); return true;
             default: return false;
         }
     }
@@ -129,35 +121,14 @@ public sealed partial class BambooCraftProgress
         InheritedDefectivePieces = PiecesPerBatch - goodInputs;
         FineCount -= goodInputs;
         DefectiveCount -= InheritedDefectivePieces;
-        GatePassCount = UpgradedKnife ? 1 : FinishingGroups;
-        GatesCompleted = PerfectGates = DrawingGroupsCompleted = drawingErrorsTotal = 0;
+        DrawingGroupsCompleted = drawingErrorsTotal = 0;
         pairedDraw = false;
         DrawProgress = Tension = 0;
         DrawErrors = 0;
         DrawNeedsRelease = false;
         Array.Clear(goodRodOutputs, 0, goodRodOutputs.Length);
-        BeginGate();
+        BeginFlight();
         return true;
-    }
-
-    int GoodPiecesForGate(int index) =>
-        Mathf.Clamp(PiecesPerBatch - InheritedDefectivePieces - index * PiecesPerGate, 0, PiecesPerGate);
-
-    void BeginGate()
-    {
-        float previousHeight = GateHeight;
-        GateHeight = Mathf.Lerp(0.25f, 0.75f, Mathf.Clamp01(random()));
-        // Always change the next opening, even when a random source repeats.
-        if (GatesCompleted > 0 && Mathf.Abs(GateHeight - previousHeight) < 0.16f)
-            GateHeight = previousHeight < 0.5f ? 0.72f : 0.28f;
-        PieceX = 0.12f;
-        if (GatesCompleted == 0) PieceY = 0.5f;
-        PieceTilt = 0;
-        GateDamaged = false;
-        gateDelay = 1.2f;
-        Stage = Step.GatePassing;
-        Say(GateSourceDefective ? "本组含剐青残次片；W / S 对齐刀孔，松开回平"
-            : "W / S 调整高度；临近刀孔时松开，让竹片回平后穿过");
     }
 
     public bool BeginDrawingGroup()
@@ -176,7 +147,7 @@ public sealed partial class BambooCraftProgress
         DrawErrors = 0;
         DrawNeedsRelease = false;
         dangerPhase = 0;
-        dangerTimer = 1.5f;
+        dangerTimer = .95f;
         Stage = Step.Drawing;
         Say(drawingDefectiveInput > 0
             ? $"本组有 {drawingDefectiveInput} 根残次竹条；按住空格抽丝，松开降张力"
@@ -184,69 +155,31 @@ public sealed partial class BambooCraftProgress
         return true;
     }
 
-    public void TickFinishing(float deltaTime, float vertical, bool pulling)
+    public void TickFinishing(float deltaTime, bool tap, bool pulling)
     {
         if (!IsGateStage && Stage != Step.Drawing) return;
         if (deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
-        // Substeps prevent skipping the fixed blade or a danger interval on a slow frame.
-        float remaining = Mathf.Min(deltaTime, 0.25f);
-        while (remaining > 0.00001f)
+        // A press is an impulse, even when one input frame needs many physics steps.
+        if (Stage == Step.GatePassing)
         {
-            float dt = Mathf.Min(remaining, 1f / 60f);
+            if (tap) LiftTip();
+            if (!InFlight) return;
+        }
+        float remaining = Mathf.Min(deltaTime, .25f);
+        while (remaining > .00001f)
+        {
+            float dt = Mathf.Min(remaining, 1f / 120f);
             remaining -= dt;
-            if (Stage == Step.GatePassing) TickGate(dt, Mathf.Clamp(vertical, -1, 1));
+            if (Stage == Step.GatePassing) TickGate(dt);
             else if (Stage == Step.GateResult)
             {
-                resultDelay -= dt;
-                if (resultDelay <= 0) BeginGate();
+                flightTime += dt;
+                if (HitAge >= .42f) Stage = Step.DrawingReady;
             }
             else if (Stage == Step.Drawing) TickDrawing(dt, pulling);
             else break;
         }
-        if (IsFinishingStage) Revision++;
-    }
-
-    void TickGate(float dt, float vertical)
-    {
-        PieceY = Mathf.Clamp(PieceY + vertical * dt * 0.4f, 0.08f, 0.92f);
-        PieceTilt = Mathf.MoveTowards(PieceTilt, vertical * 14f, dt * 80f);
-        if (gateDelay > 0) { gateDelay -= dt; return; }
-        PieceX += dt * 0.13f;
-        float angle = PieceTilt * Mathf.Deg2Rad;
-        float verticalExtent = Mathf.Abs(Mathf.Cos(angle)) * PieceHalfHeight
-            + Mathf.Abs(Mathf.Sin(angle)) * PieceHalfLength * GateAspect;
-        bool touching = PieceX + PieceHalfLength >= GateX - 0.018f
-            && PieceX - PieceHalfLength <= GateX + 0.018f;
-        bool clipped = Mathf.Abs(PieceY - GateHeight) + verticalExtent > GateHalfOpening + 0.018f
-            || Mathf.Abs(PieceTilt) > SafeGateTilt;
-        if (touching && clipped && !GateDamaged)
-        {
-            GateDamaged = true;
-            FinishingFeedbackSerial++;
-            Say($"呲啦——蹭到刀刃，本组计为 {RodsPerGate} 根残次竹条");
-        }
-        if (PieceX - PieceHalfLength <= GateX + 0.04f) return;
-        int good = GateDamaged ? 0 : GoodPiecesForGate(GatesCompleted) * RodsPerPiece;
-        int defective = RodsPerGate - good;
-        int groupsPerGate = RodsPerGate / RodsPerGroup;
-        int firstGroup = GatesCompleted * groupsPerGate;
-        for (int i = 0; i < groupsPerGate; i++)
-            goodRodOutputs[firstGroup + i] = Mathf.Clamp(good - i * RodsPerGroup, 0, RodsPerGroup);
-        GatesCompleted++;
-        if (!GateDamaged) PerfectGates++;
-        RodCount += good;
-        DefectiveRodCount += defective;
-        if (GatesCompleted == GatePassCount)
-        {
-            Stage = Step.DrawingReady;
-            Say($"剑门完成，获得 {ThreadsPerBatch} 根竹条");
-        }
-        else
-        {
-            Stage = Step.GateResult;
-            resultDelay = 0.9f;
-            Say($"本组获得 {RodsPerGate} 根竹条（合格 {good}，残次 {defective}）；下一道剑门即将换位");
-        }
+        Revision++;
     }
 
     void TickDrawing(float dt, bool pulling)
@@ -264,9 +197,9 @@ public sealed partial class BambooCraftProgress
         }
         if (!pulling)
         {
-            Tension = Mathf.Max(0, Tension - dt * 0.48f);
+            Tension = Mathf.Max(0, Tension - dt * .72f);
             unsafePullTime = 0;
-            if (DrawNeedsRelease && Tension <= 0.24f)
+            if (DrawNeedsRelease && Tension <= RecoveryTension)
             {
                 DrawNeedsRelease = false;
                 Say("张力已回落，可以继续分段抽拉");
@@ -274,17 +207,17 @@ public sealed partial class BambooCraftProgress
             return;
         }
         if (DrawNeedsRelease) return;
-        Tension = Mathf.Min(1, Tension + dt * 0.22f);
-        bool unsafePull = Tension >= 0.94f || (DangerActive && Tension >= DangerMin && Tension <= DangerMax);
+        Tension = Mathf.Min(1, Tension + dt * .30f);
+        bool unsafePull = Tension >= MaximumSafeTension || (DangerActive && Tension >= DangerMin && Tension <= DangerMax);
         unsafePullTime = unsafePull ? unsafePullTime + dt : Mathf.Max(0, unsafePullTime - dt * 2);
-        if (unsafePullTime >= 0.35f)
+        if (unsafePullTime >= FraySeconds)
         {
             DrawErrors++; drawingErrorsTotal++; FinishingFeedbackSerial++;
             DrawNeedsRelease = true;
             Say("张力过高，纤维受损！松开空格，等张力降到 24% 以下再继续");
             return;
         }
-        DrawProgress = Mathf.Min(1, DrawProgress + dt / 5f);
+        DrawProgress = Mathf.Min(1, DrawProgress + dt / DrawingSeconds);
         if (DrawProgress < 1) return;
         int defective = Mathf.Min(DrawingYield, drawingDefectiveInput + DrawErrors * 5);
         DefectiveThreadCount += defective;

@@ -28,7 +28,7 @@ public sealed partial class WorkshopOrder
     public string PatternCritique => PatternFault switch
     {
         "反过来" => "艾琳，第二道和第一道是反的。上下要倒过来，不能照搬。",
-        "贴样稿" => "艾琳，木梭飘离样稿了。按住梭，贴着线走。",
+        "贴样稿" => "艾琳，木梭飘离样稿了。按住方向键，贴着线走。",
         _ => "艾琳，花心这样扎就对了。"
     };
     public bool AilinCurtainWoven { get; private set; }

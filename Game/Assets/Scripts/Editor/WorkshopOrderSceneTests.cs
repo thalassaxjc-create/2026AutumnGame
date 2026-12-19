@@ -96,21 +96,18 @@ public sealed class WorkshopOrderSceneTests
             yield return Frames(3);
 
             Assert.That(EditorApplication.ExecuteMenuItem(path + "刷大漆 · " + day), Is.True);
-            Assert.That(paint.TotalMarks, Is.InRange(12, 30));
+            Assert.That(PaintBeatCount(paint), Is.EqualTo(day == "第二天" ? 62 : 56));
             StartChart(paint);
             Assert.That(LacquerField<bool>(paint,"musicClockActive"), Is.True);
             var marks = LacquerField<IList>(paint,"schedule");
             Assert.That(marks.Cast<object>().Select(RhythmStage).Distinct(), Is.EqualTo(new[] { 3, 4 }));
-            if (day != "第一天")
-                Assert.That(marks.Cast<object>().Any(n => LacquerField<bool>(n, "gap")), Is.True);
+            ValidatePaintPairs(paint, marks);
             Assert.That(LacquerField<float>(marks[marks.Count-1],"targetTime"), Is.InRange(25f,35f));
-            if (day == "第三天")
-                Assert.That(marks.Cast<object>().Any(n => LacquerField<bool>(n,"corner")), Is.True);
             Object.FindFirstObjectByType<LacquerStationTrigger>().CloseMinigame();
             yield return Frames(3);
         }
         Assert.That(EditorApplication.ExecuteMenuItem("宣纸帘/工位试玩/刷大漆"), Is.True);
-        Assert.That(paint.TotalMarks, Is.EqualTo(38));
+        Assert.That(PaintBeatCount(paint), Is.EqualTo(78));
         Object.FindFirstObjectByType<LacquerStationTrigger>().CloseMinigame();
         Assert.That(WorkshopInventory.TotalThreads, Is.Zero);
 
@@ -201,6 +198,89 @@ public sealed class WorkshopOrderSceneTests
     }
 
     [UnityTest]
+    public IEnumerator LoomPreviewTracksShuttlesWithoutChangingOrders()
+    {
+        OpenTestScene(SceneTransitionState.WorkshopScenePath, practice: true);
+        yield return new EnterPlayMode();
+        previousBackground = InputSystem.settings.backgroundBehavior;
+        previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
+        restoreInput = true;
+        InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        yield return Frames(3);
+        var keyboard = InputSystem.AddDevice<Keyboard>("PreviewKeyboard");
+        const string seen = "GuiLian.LoomPreview.Seen";
+        bool previous = SessionState.GetBool(seen, false);
+        SessionState.SetBool(seen, false);
+        int threads = WorkshopInventory.TotalThreads;
+        try
+        {
+            foreach (string day in new[] { "第一天", "第二天", "第三天" })
+            {
+                Assert.That(EditorApplication.ExecuteMenuItem("宣纸帘/俯视编帘试玩/" + day), Is.True);
+                var loom = Object.FindFirstObjectByType<WeavingTablePreview>();
+                Assert.That(loom, Is.Not.Null);
+                double deadline = EditorApplication.timeSinceStartup + 18d;
+                while (loom.GetComponent<AudioSource>().clip.loadState != AudioDataLoadState.Loaded)
+                {
+                    Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
+                    yield return null;
+                }
+                if (day == "第一天") yield return CaptureFrame(loom.GetComponent<Canvas>(), "loom-ready.png");
+                yield return Press(keyboard, Key.Space);
+                var hint = LacquerField<Text>(loom, "hint");
+                yield return Frames(2);
+                if (day == "第一天")
+                {
+                    var beats = JsonUtility.FromJson<PreviewBeats>(Resources.Load<TextAsset>("Audio/Weaving_11_15_Stages").text).beats;
+                    double origin = LacquerField<double>(loom, "origin");
+                    for (int row = 0; row < 5; row++)
+                    {
+                        while (AudioSettings.dspTime - origin < beats[row] - .30f)
+                        {
+                            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
+                            yield return null;
+                        }
+                        Assert.That(hint.enabled, Is.EqualTo(row < 4));
+                        if (row == 2 || row == 4) ScreenCapture.CaptureScreenshot(row == 2 ?
+                            "Logs/BambooHarvest/loom-knot.png" : "Logs/BambooHarvest/loom-shuttle.png");
+                        while (AudioSettings.dspTime - origin < beats[row] - .055f)
+                        {
+                            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
+                            yield return null;
+                        }
+                        if (row == 2)
+                        {
+                            yield return SetKeys(keyboard, Key.F, Key.J);
+                            yield return SetKeys(keyboard);
+                        }
+                        else yield return Press(keyboard, row == 0 || row == 3 ? Key.F : Key.J);
+                        Assert.That(LacquerField<int>(loom, "combo"), Is.EqualTo(row + 1));
+                    }
+                    yield return Press(keyboard, Key.R);
+                }
+                double until = EditorApplication.timeSinceStartup + .6d;
+                while (EditorApplication.timeSinceStartup < until) yield return null;
+                Assert.That(hint.enabled, Is.False);
+                Assert.That(LacquerField<int>(loom, "combo"), Is.Zero);
+                yield return Press(keyboard, Key.Escape);
+                yield return Frames(2);
+                Assert.That(Object.FindFirstObjectByType<WeavingTablePreview>(), Is.Null);
+                Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
+                Assert.That(GameFlowModalState.IsModalOpen, Is.False);
+                Assert.That(WorkshopInventory.TotalThreads, Is.EqualTo(threads));
+            }
+        }
+        finally
+        {
+            SessionState.SetBool(seen, previous);
+            InputSystem.RemoveDevice(keyboard);
+        }
+    }
+
+    [Serializable] sealed class PreviewBeats { public float[] beats = null; }
+
+    [UnityTest]
     public IEnumerator FirstLacquerTapStaysPlayableAcrossAllSongs()
     {
         OpenTestScene(SceneTransitionState.WorkshopScenePath, practice: true);
@@ -228,11 +308,11 @@ public sealed class WorkshopOrderSceneTests
             Assert.That(EditorApplication.ExecuteMenuItem("宣纸帘/工位试玩/刷大漆" + suffix), Is.True);
             if (suffix.Length == 0)
                 yield return MouseClick(mouse, RectTransformUtility.WorldToScreenPoint(null, area.position), MouseButton.Left);
-            else
-                yield return Press(keyboard, Key.Space);
+            Assert.That(LacquerField<GameObject>(controller, "introPanel").activeSelf, Is.True);
+            yield return Press(keyboard, Key.Space);
 
             double deadline = EditorApplication.timeSinceStartup + 10d;
-            while (schedule.Count == 0)
+            while (!LacquerField<bool>(controller, "musicClockActive"))
             {
                 Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待开场倒数" + suffix);
                 yield return null;
@@ -240,15 +320,14 @@ public sealed class WorkshopOrderSceneTests
             object first = schedule[0];
             Assert.That(LacquerField<object>(first, "type").ToString(), Is.EqualTo("Tap"));
             float beat = LacquerField<float>(first, "targetTime");
-            Vector2 point = RectTransformUtility.WorldToScreenPoint(null, area.TransformPoint(LacquerField<Vector2>(first, "start")));
-            MouseButton button = LacquerField<object>(first, "color").ToString() == "Red" ? MouseButton.Left : MouseButton.Right;
+            Key button = LacquerField<object>(first, "color").ToString() == "Red" ? Key.LeftArrow : Key.RightArrow;
             float earlyClick = beat - (LacquerField<float>(controller, "goodWindow") + LacquerField<float>(controller, "missWindow")) * .5f;
             while (LacquerField<float>(controller, "songTime") < earlyClick - .02f)
             {
                 Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
                 yield return null;
             }
-            yield return MouseClick(mouse, point, button);
+            yield return Press(keyboard, button);
             Assert.That(LacquerField<int>(controller, "judgedCount"), Is.Zero, "点早时首点应继续保留" + suffix);
 
             while (LacquerField<float>(controller, "songTime") < beat - .05f)
@@ -256,7 +335,7 @@ public sealed class WorkshopOrderSceneTests
                 Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
                 yield return null;
             }
-            yield return MouseClick(mouse, point, button);
+            yield return Press(keyboard, button);
             Assert.That(LacquerField<int>(controller, "judgedCount"), Is.EqualTo(1), "正确点到首拍" + suffix);
             Assert.That(LacquerField<int>(controller, "score"), Is.GreaterThanOrEqualTo(85), "首点得分" + suffix);
             Assert.That(LacquerField<int>(controller, "missCount"), Is.Zero);
@@ -284,116 +363,125 @@ public sealed class WorkshopOrderSceneTests
         InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         yield return Frames(2);
         var keyboard = InputSystem.AddDevice<Keyboard>("LacquerStrokeKeyboard");
-        var mouse = InputSystem.AddDevice<Mouse>("LacquerStrokeMouse");
         var controller = Object.FindFirstObjectByType<LacquerMinigameController>();
-        var directions = new HashSet<Vector2>();
+        var scan = typeof(LacquerMinigameController).GetMethod("ScanYAt", BindingFlags.Instance | BindingFlags.NonPublic);
         int strokeCount = 0;
-        bool captured = false;
-
         foreach (string suffix in new[] { "", " · 第二天", " · 第三天" })
         {
             Assert.That(EditorApplication.ExecuteMenuItem("宣纸帘/工位试玩/刷大漆" + suffix), Is.True);
-            Assert.That(controller.IsOpen, Is.True);
             yield return Press(keyboard, Key.Space);
-            IList schedule = LacquerField<IList>(controller, "schedule");
-            double roundDeadline = EditorApplication.timeSinceStartup + 8d;
-            while (schedule.Count == 0)
+            double deadline = EditorApplication.timeSinceStartup + 18d;
+            while (!LacquerField<bool>(controller, "musicClockActive"))
             {
-                Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(roundDeadline), "等待开场倒数");
+                Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
                 yield return null;
             }
-            Assert.That(LacquerField<GameObject>(controller, "introPanel").activeSelf, Is.False);
-            var strokes = schedule.Cast<object>().Where(cue => LacquerField<float>(cue, "endTime") > 0f).ToArray();
-            Assert.That(schedule.Cast<object>().Select(RhythmStage).Distinct(), Is.EqualTo(new[] { 0, 1, 2, 3, 4 }));
-            if (suffix.Length == 0)
+            var schedule = LacquerField<IList>(controller, "schedule");
+            ValidatePaintPairs(controller, schedule);
+            var cues = schedule.Cast<object>().ToArray();
+            var strokes = cues.Where(cue => LacquerField<float>(cue, "endTime") > 0f).ToArray();
+            strokeCount += strokes.Select(Beat).Distinct().Count();
+            Assert.That(cues.Select(RhythmStage).Distinct(), Is.EqualTo(new[] { 0, 1, 2, 3, 4 }));
+            if (suffix.Length == 0) Assert.That(RhythmStage(strokes[0]), Is.EqualTo(2));
+            foreach (var cue in strokes)
             {
-                Assert.That(RhythmStage(strokes[0]), Is.EqualTo(2));
-                Assert.That(schedule.Cast<object>().Where(cue => RhythmStage(cue) == 0)
-                    .All(cue => LacquerField<object>(cue, "color").ToString() == "Red"), Is.True);
-            }
-            foreach (object cue in strokes)
-            {
-                Vector2 delta = LacquerField<Vector2>(cue, "end") - LacquerField<Vector2>(cue, "start");
-                float duration = LacquerField<float>(cue, "endTime") - LacquerField<float>(cue, "targetTime");
-                Assert.That(delta.magnitude / duration, Is.EqualTo(128f).Within(.02f));
-                directions.Add(delta.normalized);
-                strokeCount++;
-            }
-
-            object stroke = strokes[0];
-            float startBeat = LacquerField<float>(stroke, "targetTime");
-            float endBeat = LacquerField<float>(stroke, "endTime");
-            Vector2 start = LacquerField<Vector2>(stroke, "start");
-            Vector2 end = LacquerField<Vector2>(stroke, "end");
-            Vector2 tangent = (end - start).normalized;
-            Vector2 offset = new Vector2(-tangent.y, tangent.x) * 24f;
-            MouseButton button = LacquerField<object>(stroke, "color").ToString() == "Red" ? MouseButton.Left : MouseButton.Right;
-            RectTransform area = LacquerField<RectTransform>(controller, "playArea");
-            Vector2 ScreenPoint(Vector2 point) => RectTransformUtility.WorldToScreenPoint(null, area.TransformPoint(point));
-
-            double deadline = EditorApplication.timeSinceStartup + endBeat + 6d;
-            while (LacquerField<float>(controller, "songTime") < startBeat - .07f)
-            {
-                Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待实际音乐到起刷拍");
-                yield return null;
-            }
-            int scoreBefore = LacquerField<int>(controller, "score");
-            yield return SetMouse(mouse, ScreenPoint(start + offset), held: true, button);
-            object active = LacquerField<object>(controller, "activeDrag");
-            Assert.That(active, Is.Not.Null, "鼠标按住起刷圈");
-            var graphic = LacquerField<LacquerNoteGraphic>(active, "graphic");
-            bool waitedAtEnd = false;
-            double dspStart = LacquerField<double>(controller, "musicDspStart");
-            Action followStroke = () =>
-            {
-                if (InputState.currentUpdateType != InputUpdateType.Dynamic)
-                    return;
-                float time = (float)(AudioSettings.dspTime - dspStart);
-                float progress = Mathf.InverseLerp(startBeat, endBeat, time);
-                Vector2 point = Vector2.Lerp(start, end, progress) + offset;
-                if (time >= endBeat - .46f)
+                var path = LacquerField<Vector2[]>(cue, "path");
+                Assert.That(path[0], Is.EqualTo(LacquerField<Vector2>(cue, "start")));
+                for (int i = 0; i < path.Length; i++)
                 {
-                    point = end;
-                    waitedAtEnd |= time < endBeat - .02f;
+                    float t = Mathf.Lerp(Beat(cue), LacquerField<float>(cue, "endTime"), i / (path.Length - 1f));
+                    float y = (float)scan.Invoke(controller, new object[] {t, false});
+                    Assert.That(path[i].y, Is.EqualTo(y).Within(.01f));
+                    Assert.That(path[i].x * path[0].x, Is.Positive);
                 }
-                mouse.MakeCurrent();
-                InputSystem.QueueStateEvent(mouse, new MouseState { position = ScreenPoint(point) }.WithButton(button));
-            };
-            InputSystem.onBeforeUpdate += followStroke;
-            try
+            }
+
+            var active = LacquerField<IList>(controller, "activeMarks");
+            var tap = cues.First(c => Paired(c) && LacquerField<float>(c, "endTime") <= 0f);
+            var stroke = strokes.First(Paired);
+            foreach (var target in new[] { tap, stroke }.OrderBy(Beat))
             {
-                while (LacquerField<object>(controller, "activeDrag") != null)
+                // Skip the intervening music. From just before this beat use real DSP time and key events.
+                float start = Beat(target), end = LacquerField<float>(target, "endTime");
+                typeof(LacquerMinigameController).GetField("musicDspStart", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(controller, AudioSettings.dspTime - start + .54d);
+                yield return Frames(2);
+                yield return Until(start - .055f);
+                int scoreBefore = LacquerField<int>(controller, "score");
+                yield return SetKeys(keyboard, Key.LeftArrow, Key.RightArrow);
+                bool releaseOne = target == stroke && suffix == " · 第二天";
+                if (target == stroke)
                 {
-                    Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "跟随亮点拖到收刷拍");
-                    float time = LacquerField<float>(controller, "songTime");
-                    float progress = Mathf.InverseLerp(startBeat, endBeat, time);
-                    Assert.That(LacquerField<float>(graphic, "strokeProgress"), Is.EqualTo(progress).Within(.004f));
-                    if (!captured && progress >= .42f && progress < .76f)
+                    yield return Until(Mathf.Lerp(start, end, .4f));
+                    var held = active.Cast<object>().Where(m => LacquerField<bool>(m, "holding")).ToArray();
+                    Assert.That(held.Length, Is.EqualTo(2));
+                    Assert.That(LacquerField<GameObject>(controller, "introPanel").activeSelf, Is.False);
+                    Assert.That(LacquerField<Text>(controller, "feedbackText").text,
+                        Does.Not.Contain("←").And.Not.Contain("→").And.Not.Contain("按住"));
+                    foreach (var mark in held)
                     {
-                        ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/lacquer-synchronized-stroke.png");
-                        captured = true;
+                        var graphic = LacquerField<LacquerNoteGraphic>(mark, "graphic");
+                        float progress = Mathf.InverseLerp(start, end, LacquerField<float>(controller, "songTime"));
+                        Assert.That(LacquerField<float>(graphic, "strokeProgress"), Is.EqualTo(progress).Within(.004f));
                     }
-                    yield return null;
+                    if (releaseOne)
+                    {
+                        int misses = LacquerField<int>(controller, "missCount");
+                        yield return SetKeys(keyboard, Key.RightArrow);
+                        Assert.That(LacquerField<int>(controller, "missCount"), Is.EqualTo(misses + 1));
+                        Assert.That(active.Cast<object>().Count(m => LacquerField<bool>(m, "holding")), Is.EqualTo(1));
+                    }
+                    else if (suffix.Length == 0)
+                        ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/lacquer-synchronized-stroke.png");
+                    yield return Until(end + .02f);
                 }
+                yield return SetKeys(keyboard);
+                Assert.That(LacquerField<int>(controller, "score") - scoreBefore, Is.GreaterThanOrEqualTo(releaseOne ? 85 : 170), suffix);
             }
-            finally
-            {
-                InputSystem.onBeforeUpdate -= followStroke;
-            }
-            string feedback = LacquerField<Text>(controller, "feedbackText").text;
-            float stoppedAt = LacquerField<float>(controller, "songTime");
-            Assert.That(LacquerField<int>(controller, "score") - scoreBefore, Is.GreaterThanOrEqualTo(85),
-                $"曲目{suffix}，终点拍 {endBeat:F2}，结束时间 {stoppedAt:F2}，判定 {feedback}");
-            Assert.That(waitedAtEnd, Is.True, "提前到终点时仍在等尾拍");
-            yield return SetMouse(mouse, ScreenPoint(end), held: false, button);
             yield return Press(keyboard, Key.Escape);
             Assert.That(controller.IsOpen, Is.False);
             yield return Frames(2);
+
+            IEnumerator Until(float t)
+            {
+                while (LacquerField<float>(controller, "songTime") < t)
+                {
+                    Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
+                    yield return null;
+                }
+            }
         }
         Assert.That(strokeCount, Is.EqualTo(29));
-        Assert.That(directions, Is.EquivalentTo(new[] { Vector2.right, Vector2.left, Vector2.up, Vector2.down }));
-        InputSystem.RemoveDevice(mouse);
         InputSystem.RemoveDevice(keyboard);
+    }
+
+    static float Beat(object cue) => LacquerField<float>(cue, "targetTime");
+    static bool Paired(object cue) => LacquerField<bool>(cue, "paired");
+    static int PaintBeatCount(LacquerMinigameController game) =>
+        LacquerField<IList>(game, "schedule").Cast<object>().Select(Beat).Distinct().Count();
+
+    static void ValidatePaintPairs(LacquerMinigameController game, IList schedule)
+    {
+        Assert.That(schedule.Count, Is.EqualTo(game.TotalMarks));
+        Assert.That(schedule.Cast<object>().Select(Beat), Is.Ordered);
+        foreach (var hand in schedule.Cast<object>().GroupBy(cue => LacquerField<object>(cue, "color")))
+        {
+            float release = -1f;
+            foreach (var cue in hand)
+            {
+                Assert.That(Beat(cue) - release, Is.AtLeast(.24f), "同色漆条收笔后要有换拍时间");
+                release = Mathf.Max(Beat(cue), LacquerField<float>(cue, "endTime"));
+            }
+        }
+        var pairs = schedule.Cast<object>().Where(Paired).GroupBy(Beat).ToArray();
+        Assert.That(pairs.Select(p => LacquerField<float>(p.First(), "endTime") > 0f).Distinct(),
+            Is.EquivalentTo(new[] { true, false }), "同时有双色点按和双色长按");
+        foreach (var pair in pairs)
+        {
+            Assert.That(pair.Select(c => LacquerField<object>(c, "color").ToString()), Is.EquivalentTo(new[] { "Red", "Green" }));
+            Assert.That(pair.Select(c => LacquerField<float>(c, "endTime")).Distinct().Count(), Is.EqualTo(1));
+            Assert.That(pair.Select(c => LacquerField<Vector2>(c, "start").y).Distinct().Count(), Is.EqualTo(1));
+        }
     }
 
     static int RhythmStage(object cue) => LacquerField<int>(LacquerField<object>(cue, "rhythm"), "stage");
@@ -428,7 +516,6 @@ public sealed class WorkshopOrderSceneTests
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             var keyboard = InputSystem.AddDevice<Keyboard>();
             var workbench = Object.FindFirstObjectByType<BambooWorkbench>();
-            var mouse = InputSystem.AddDevice<Mouse>();
             var player = Object.FindFirstObjectByType<PlayerController>();
             foreach (var (name, step) in new[]
             {
@@ -458,7 +545,7 @@ public sealed class WorkshopOrderSceneTests
                     var lacquer = Object.FindFirstObjectByType<LacquerMinigameController>();
                     music = lacquer.GetComponents<AudioSource>().Single(source => source.clip != null);
                     Assert.That(music.clip.name, Is.EqualTo(track));
-                    Assert.That(lacquer.TotalMarks, Is.InRange(34, 43));
+                    Assert.That(PaintBeatCount(lacquer), Is.EqualTo(track == "encanto" ? 78 : track == "shoudie" ? 88 : 74));
                     typeof(LacquerMinigameController).GetMethod("StartRound", BindingFlags.Instance | BindingFlags.NonPublic)
                         .Invoke(lacquer, null);
                     double audioDeadline = EditorApplication.timeSinceStartup + 5d;
@@ -472,7 +559,7 @@ public sealed class WorkshopOrderSceneTests
                 if (name == "纹样")
                 {
                     yield return Frames(2);
-                    yield return TryAllPatterns(keyboard, mouse);
+                    yield return TryAllPatterns(keyboard);
                 }
                 yield return Press(keyboard, Key.Escape);
                 Assert.That(GameFlowModalState.IsModalOpen, Is.False, name);
@@ -481,7 +568,6 @@ public sealed class WorkshopOrderSceneTests
                     Assert.That(music.isPlaying, Is.False, track + " 退出时停止音乐");
             }
             Assert.That((GreenBambooBag.Count, WorkshopInventory.TotalThreads), Is.EqualTo((0, 0)));
-            InputSystem.RemoveDevice(mouse);
             InputSystem.RemoveDevice(keyboard);
         }
         finally
@@ -1062,7 +1148,7 @@ public sealed class WorkshopOrderSceneTests
                     break;
                 }
                 if (order.IsPatternOrder)
-                    yield return FinishPattern(order, keyboard, mouse, sheet == 1);
+                    yield return FinishPattern(order, keyboard, sheet == 1);
                 if (order.RequiresVermilionTrim)
                     yield return BindVermilionTrim(order, keyboard, mouse, sheet == 1);
                 int payout = pricesAtTestGrade[day - 1];
@@ -1101,7 +1187,7 @@ public sealed class WorkshopOrderSceneTests
                 yield return TeachAilinWeave(keyboard);
                 int beforeClose = WorkshopOrder.LessonClosingHour * 60 - order.PatternMinutes + 1;
                 order.AdvanceTime(beforeClose - (order.Hour * 60 + order.Minute));
-                yield return TeachAilinAtLoom(order, keyboard, mouse);
+                yield return TeachAilinAtLoom(order, keyboard);
                 Assert.That(order.Hour, Is.GreaterThanOrEqualTo(WorkshopOrder.LessonClosingHour));
                 MoveNear(GameObject.Find("艾琳").transform);
                 yield return Press(keyboard, Key.E);
@@ -1395,7 +1481,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.TryCollectDried(), Is.True);
         Assert.That(order.IsDrying, Is.False);
         Assert.That(order.CanUsePatternStation, Is.True);
-        yield return FinishPattern(order, keyboard, mouse, verifyPreview: false);
+        yield return FinishPattern(order, keyboard, verifyPreview: false);
         yield return SubmitSheet(keyboard, "+280");
         Assert.That(order.LastDelivery.Value.Grade, Is.EqualTo(WorkshopOrder.QualityGrade.B));
         Assert.That(order.LastDelivery.Value.UsedSpottedBamboo, Is.True);
@@ -1658,7 +1744,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         CompleteFinishing(workbench.Progress);
         Assert.That(workbench.Progress.Stage, Is.EqualTo(BambooCraftProgress.Step.CraftFinished));
-        Assert.That(workbench.Progress.GatesCompleted, Is.EqualTo(2));
+        Assert.That(workbench.Progress.GatesCompleted, Is.EqualTo(BambooCraftProgress.StandardGates));
         Assert.That(workbench.Progress.DrawingGroupsCompleted, Is.EqualTo(2));
         yield return Frames(2);
         Assert.That(WorkshopInventory.TotalThreads, Is.EqualTo(100));
@@ -1779,7 +1865,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(WorkshopOrder.Current.CurrentLesson, Is.EqualTo(WorkshopOrder.LessonBeat.Pattern));
     }
 
-    static IEnumerator TeachAilinAtLoom(WorkshopOrder order, Keyboard keyboard, Mouse mouse)
+    static IEnumerator TeachAilinAtLoom(WorkshopOrder order, Keyboard keyboard)
     {
         var station = Object.FindFirstObjectByType<PatternStationTrigger>();
         Assert.That(station, Is.Not.Null);
@@ -1793,8 +1879,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         var draft = order.PatternDraft;
         Assert.That(draft.Kind, Is.EqualTo(CurtainPatternKind.TiedFlower));
-        var board = Object.FindFirstObjectByType<CurtainPatternView>().Board;
-        yield return WeaveShuttleRows(draft, board, keyboard, mouse, correct: true, maxRows: 1);
+        yield return WeaveShuttleRows(draft, keyboard, correct: true, maxRows: 1);
         Assert.That(draft.CompletedRows, Is.EqualTo(1), "第一道是示范");
         double deadline = EditorApplication.timeSinceStartup + 40d;
         while (!draft.CanConfirm)
@@ -1803,8 +1888,9 @@ public sealed class WorkshopOrderSceneTests
             int row = draft.CompletedRows;
             int crossing = Mathf.Min(draft.CheckedCrossings(row), CurtainPatternDraft.CrossingsPerRow - 1);
             bool under = draft.GoesUnder(row, crossing);
-            yield return SetShuttleInput(keyboard, mouse, board, row, draft.Shuttle, under);
+            yield return SetShuttleKeys(keyboard, row, under);
         }
+        yield return SetKeys(keyboard);
         Click(GameObject.Find("预览纹样"));
         yield return Frames(2);
         Assert.That(GameObject.Find("计分").GetComponent<Text>().text, Does.Contain("纹样 S"));
@@ -1871,7 +1957,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(controller.transform.position.x, Is.LessThan(customer.position.x - .3f));
     }
 
-    static IEnumerator FinishPattern(WorkshopOrder order, Keyboard keyboard, Mouse mouse, bool verifyPreview)
+    static IEnumerator FinishPattern(WorkshopOrder order, Keyboard keyboard, bool verifyPreview)
     {
         string patternName = order.NextSheetStyle.Pattern switch
         {
@@ -1922,23 +2008,29 @@ public sealed class WorkshopOrderSceneTests
         {
             Assert.That(GameObject.Find("穿线顺序").GetComponent<Text>().text, Does.Contain("道 ←"));
             yield return CaptureFrame(board.GetComponentInParent<Canvas>(), "pattern-shuttle.png");
-            Vector2 firstCrossing = draft.GuidePosition(0, .24f);
-            yield return SetShuttleInput(keyboard, mouse, board, 0, draft.Shuttle, under: true);
-            yield return SetShuttleInput(keyboard, mouse, board, 0, firstCrossing, under: true);
+            yield return AdvanceShuttle(draft, keyboard, 0, .24f, true);
             Assert.That(draft.ResultAt(0, 0), Is.EqualTo(CurtainPatternDraft.CrossingResult.Wrong));
-            yield return SetShuttleInput(keyboard, mouse, board, 0, firstCrossing, under: true, held: false);
-            yield return SetShuttleInput(keyboard, mouse, board, 0, draft.GuidePosition(0, .6f), under: false, held: false);
-            Assert.That(draft.Shuttle.x, Is.EqualTo(.24f).Within(.002f));
-            yield return MouseClick(mouse, Vector2.zero, MouseButton.Right);
-            Assert.That(draft.Shuttle.x, Is.Zero);
+            yield return SetKeys(keyboard);
+            float stopped = draft.Shuttle.x;
+            yield return Frames(3);
+            Assert.That(draft.Shuttle.x, Is.EqualTo(stopped));
+            yield return SetKeys(keyboard, Key.LeftArrow);
+            double deadline = EditorApplication.timeSinceStartup + 4d;
+            while (draft.Shuttle.x > .17f)
+            {
+                Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
+                yield return null;
+            }
             Assert.That(draft.ResultAt(0, 0), Is.EqualTo(CurtainPatternDraft.CrossingResult.Pending));
-
-            yield return SetShuttleInput(keyboard, mouse, board, 0, draft.Shuttle, under: true);
-            yield return SetShuttleInput(keyboard, mouse, board, 0, firstCrossing, under: true);
+            yield return Press(keyboard, Key.R);
+            Assert.That(draft.Shuttle.x, Is.Zero);
+            yield return AdvanceShuttle(draft, keyboard, 0, .24f, true);
+            yield return SetKeys(keyboard);
+            float savedPosition = draft.Shuttle.x;
             yield return Press(keyboard, Key.Escape);
             Assert.That(station.IsOpen, Is.False);
             Assert.That(draft.IsGripped, Is.False);
-            Assert.That(order.ElapsedGameMinutes, Is.EqualTo(before), "拖梭时世界时钟暂停");
+            Assert.That(order.ElapsedGameMinutes, Is.EqualTo(before), "走梭时世界时钟暂停");
             Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
             yield return LoadSceneAndWait(SceneTransitionState.WorldSceneName);
             yield return LoadSceneAndWait(SceneTransitionState.WorkshopSceneName);
@@ -1950,12 +2042,11 @@ public sealed class WorkshopOrderSceneTests
             yield return ClickAfterLayout(GameObject.Find(patternCard));
             yield return Frames(2);
             Assert.That(order.PatternDraft, Is.SameAs(draft));
-            Assert.That(draft.Shuttle.x, Is.EqualTo(.24f).Within(.002f));
+            Assert.That(draft.Shuttle.x, Is.EqualTo(savedPosition).Within(.002f));
             board = Object.FindFirstObjectByType<CurtainPatternView>().Board;
-            yield return SetShuttleInput(keyboard, mouse, board, 0, draft.Shuttle, under: false, held: false);
         }
 
-        yield return WeaveShuttleRows(draft, board, keyboard, mouse, correct: false);
+        yield return WeaveShuttleRows(draft, keyboard, correct: false);
         Assert.That(draft.ThreadingScore, Is.Zero);
         Assert.That(draft.Grade, Is.EqualTo(WorkshopOrder.QualityGrade.D));
         before = order.ElapsedGameMinutes;
@@ -2304,59 +2395,71 @@ public sealed class WorkshopOrderSceneTests
     static Vector2 ScreenAt(CurtainPatternGraphic board, Vector2 local) =>
         RectTransformUtility.WorldToScreenPoint(null, board.rectTransform.TransformPoint(local));
 
-    static IEnumerator TryAllPatterns(Keyboard keyboard, Mouse mouse)
+    static IEnumerator TryAllPatterns(Keyboard keyboard)
     {
         var view = Object.FindFirstObjectByType<CurtainPatternView>();
         var draftField = typeof(CurtainPatternView).GetField("draft", BindingFlags.Instance | BindingFlags.NonPublic);
-        foreach (string name in new[] { "单丝路", "双丝路", "罗纹", "龟纹", "扎花" })
+        string[] names = { "单丝路", "双丝路", "罗纹", "龟纹", "扎花" };
+        for (int index = 0; index < names.Length; index++)
         {
-            yield return ClickAfterLayout(GameObject.Find("选样_" + name));
+            if (index == 4) yield return Press(keyboard, Key.LeftArrow);
+            else for (int i = 0; i < index; i++) yield return Press(keyboard, Key.RightArrow);
+            yield return Press(keyboard, Key.Enter);
             yield return Frames(2);
             var draft = (CurtainPatternDraft)draftField.GetValue(view);
+            Assert.That(draft, Is.Not.Null);
+            Assert.That(GameObject.Find("当前纹样").GetComponent<Text>().text, Is.EqualTo(names[index]));
             Assert.That(GameObject.Find("穿线顺序").GetComponent<Text>().text, Does.Contain("第 3 道"));
-            yield return WeaveShuttleRows(draft, view.Board, keyboard, mouse, correct: true);
-            Click(GameObject.Find("预览纹样"));
-            Assert.That(GameObject.Find("计分").GetComponent<Text>().text, Does.Contain("纹样 S"), name);
-            Click(GameObject.Find("预览纹样"));
+            if (index == 3)
+                yield return CaptureFrame(view.Board.GetComponentInParent<Canvas>(), "pattern-keyboard.png");
+            yield return WeaveShuttleRows(draft, keyboard, correct: true);
+            yield return Press(keyboard, Key.Enter);
+            Assert.That(GameObject.Find("计分").GetComponent<Text>().text, Does.Contain("纹样 S"), names[index]);
+            yield return Press(keyboard, Key.Enter);
             yield return Frames(2);
             Assert.That(GameObject.Find("纹样选样页"), Is.Not.Null);
         }
     }
 
-    static IEnumerator WeaveShuttleRows(CurtainPatternDraft draft, CurtainPatternGraphic board, Keyboard keyboard,
-        Mouse mouse, bool correct, int maxRows = int.MaxValue)
+    static IEnumerator WeaveShuttleRows(CurtainPatternDraft draft, Keyboard keyboard, bool correct, int maxRows = int.MaxValue)
     {
         int limit = Mathf.Min(CurtainPatternDraft.RowCount, maxRows);
         for (int row = draft.CompletedRows; row < limit; row++)
         {
-            yield return SetShuttleInput(keyboard, mouse, board, row, draft.Shuttle, under: false);
-            Assert.That(draft.IsGripped, Is.True);
             for (int crossing = draft.CheckedCrossings(row); crossing < CurtainPatternDraft.CrossingsPerRow; crossing++)
             {
-                Vector2 point = draft.GuidePosition(row, CurtainPatternDraft.CrossingProgress(crossing) + .008f);
-                yield return SetShuttleInput(keyboard, mouse, board, row, point, draft.GoesUnder(row, crossing) == correct);
+                float point = CurtainPatternDraft.CrossingProgress(crossing) + .012f;
+                yield return AdvanceShuttle(draft, keyboard, row, point, draft.GoesUnder(row, crossing) == correct);
                 Assert.That(draft.CheckedCrossings(row), Is.EqualTo(crossing + 1));
             }
-            Vector2 end = draft.GuidePosition(row, 1f);
-            yield return SetShuttleInput(keyboard, mouse, board, row, end, under: false);
+            yield return AdvanceShuttle(draft, keyboard, row, 1f, false);
             Assert.That(draft.CompletedRows, Is.EqualTo(row + 1));
-            yield return SetShuttleInput(keyboard, mouse, board, row, end, under: false, held: false);
+            yield return SetKeys(keyboard);
         }
     }
 
-    static IEnumerator SetShuttleInput(Keyboard keyboard, Mouse mouse, CurtainPatternGraphic board,
-        int row, Vector2 travel, bool under, bool held = true)
+    static IEnumerator AdvanceShuttle(CurtainPatternDraft draft, Keyboard keyboard, int row, float target, bool under)
     {
-        Canvas.ForceUpdateCanvases();
-        Vector2 screen = ScreenAt(board, board.ShuttleLocalPosition(row, travel));
-        return InputFrame(() =>
+        yield return SetShuttleKeys(keyboard, row, under);
+        var deadline = EditorApplication.timeSinceStartup + 6d;
+        while (draft.CompletedRows == row && draft.WorkedFraction(row) < target)
         {
-            keyboard.MakeCurrent();
-            InputSystem.QueueStateEvent(keyboard, under ? new KeyboardState(Key.Space) : new KeyboardState());
-            mouse.MakeCurrent();
-            InputSystem.QueueStateEvent(mouse, new MouseState { position = screen }.WithButton(MouseButton.Left, held));
-        });
+            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline), "等待方向键走梭");
+            yield return null;
+        }
     }
+
+    static IEnumerator SetShuttleKeys(Keyboard keyboard, int row, bool under)
+    {
+        Key key = row % 2 == 0 ? Key.RightArrow : Key.LeftArrow;
+        return under ? SetKeys(keyboard, key, Key.Space) : SetKeys(keyboard, key);
+    }
+
+    static IEnumerator SetKeys(Keyboard keyboard, params Key[] keys) => InputFrame(() =>
+    {
+        keyboard.MakeCurrent();
+        InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
+    });
 
     static IEnumerator MouseClick(Mouse mouse, Vector2 position, MouseButton button)
     {
@@ -2403,9 +2506,7 @@ public sealed class WorkshopOrderSceneTests
     static void CompleteFinishing(BambooCraftProgress craft, bool clipAllGates = false)
     {
         Assert.That(craft.BeginGates(), Is.True);
-        for (int tick = 0; tick < 1600 && craft.IsGateStage; tick++)
-            craft.TickFinishing(.05f, clipAllGates ? 1 : Mathf.Abs(craft.GateHeight - craft.PieceY) <= .025f
-                ? 0 : Mathf.Sign(craft.GateHeight - craft.PieceY), false);
+        BambooFinishingTests.PassGates(craft, missAll: clipAllGates);
         for (int group = 0; group < BambooCraftProgress.FinishingGroups; group++)
         {
             Assert.That(craft.BeginDrawingGroup(), Is.True);
@@ -2414,7 +2515,7 @@ public sealed class WorkshopOrderSceneTests
             {
                 if (craft.Tension >= .44f) pulling = false;
                 if (craft.Tension <= .08f) pulling = true;
-                craft.TickFinishing(.05f, 0, pulling);
+                craft.TickFinishing(.05f, false, pulling);
             }
         }
     }

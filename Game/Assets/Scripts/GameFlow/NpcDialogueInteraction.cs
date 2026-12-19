@@ -158,8 +158,13 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
 
         if (!accepted && dialogueOpen)
             NotifyDialogueClosed();
-        if (accepted && entryPoint is not VillageSignpostDialogue && WorkshopOrder.Current is { } order)
-            order.Journal.Meet(GetComponent<NpcCharacter>().DisplayName, order.DayName, gameObject.scene.name);
+        if (accepted && entryPoint is not VillageSignpostDialogue)
+        {
+            var npc = GetComponent<NpcCharacter>();
+            if (dialogueOpen) npc.SetTalking(true);
+            if (WorkshopOrder.Current is { } order)
+                order.Journal.Meet(npc.DisplayName, order.DayName, gameObject.scene.name);
+        }
         return accepted;
     }
 
@@ -180,6 +185,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
 
     void ClearDialoguePresentation()
     {
+        if (dialogueOpen && TryGetComponent<NpcCharacter>(out var npc)) npc.SetTalking(false);
         dialogueOpen = false;
         AnyDialogueOpen = false;
         if (dialogueCamera != null)

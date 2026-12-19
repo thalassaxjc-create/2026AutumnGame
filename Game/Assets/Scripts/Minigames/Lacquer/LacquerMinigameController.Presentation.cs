@@ -22,10 +22,6 @@ public sealed partial class LacquerMinigameController
     Text feedbackText;
     CanvasGroup feedbackGroup;
     Text countdownText;
-    Text introInstructions;
-    Text scanDirectionText;
-    Text tapGuide;
-    Text strokeGuide;
     Text resultGrade;
     Text resultAccuracy;
     Text resultCombo;
@@ -82,7 +78,7 @@ public sealed partial class LacquerMinigameController
         Flat(header, "AccuracyDivider", 105f, 1f, 1f, 67f, PaperRule);
         Rule(layout, "HeaderRule", -6f, 363f, 1654f);
 
-        playArea = CreateRect(layout, "LacquerPlayArea", new Vector2(-194f, -15f), new Vector2(1240f, 650f));
+        playArea = CreateRect(layout, "LacquerPlayArea", new Vector2(0f, -12f), new Vector2(1240f, 650f));
         curtainGraphic = playArea.gameObject.AddComponent<LacquerCurtainGraphic>();
         scanGlow = Flat(playArea, "ScanGlow", 0f, BottomBound, 1160f, 26f, new Color32(143, 93, 52, 48)).rectTransform;
         scanLine = CreateRect(playArea, "ScanLine", new Vector2(0f, BottomBound), new Vector2(1160f, 8f));
@@ -93,35 +89,20 @@ public sealed partial class LacquerMinigameController
         noteLayer = CreateRect(playArea, "LacquerMarks", Vector2.zero, Vector2.zero);
         Stretch(noteLayer);
 
-        RectTransform guide = PaperCard(layout, "GuidePanel", 649f, -20f, 351f, 706f);
-        Label(guide, "GuideTitle", "漆色与手法", 35, Ink, 0f, 293f, 296f, 56f, TextAnchor.MiddleCenter, true);
-        Rule(guide, "PaletteRule", 0f, 250f, 287f);
-        RectTransform pots = CreateRect(guide, "PaletteTools", new Vector2(0f, 181f), new Vector2(293f, 94f));
+        // The paint pots stay with the title. Leave the full width of the bench to the rhythm.
+        var pots = CreateRect(layout, "PaletteTools", new Vector2(-415, 426), new Vector2(293, 94));
+        pots.localScale = Vector3.one * .72f;
         pots.gameObject.AddComponent<LacquerToolsGraphic>().SetPaintColors(RedLacquer, GreenLacquer);
-        Color deepRed = new Color32(130, 46, 36, 255);
-        Color deepGreen = new Color32(45, 90, 62, 255);
-        Label(guide, "RedLabel", "朱漆", 28, deepRed, -83f, 112f, 120f, 37f, TextAnchor.MiddleCenter, true);
-        Label(guide, "GreenLabel", "青漆", 28, deepGreen, 83f, 112f, 120f, 37f, TextAnchor.MiddleCenter, true);
-        Label(guide, "LeftButton", "鼠标左键", 22, MutedInk, -83f, 77f, 148f, 28f, TextAnchor.MiddleCenter);
-        Label(guide, "RightButton", "鼠标右键", 22, MutedInk, 83f, 77f, 148f, 28f, TextAnchor.MiddleCenter);
-        Rule(guide, "InstructionRule", 0f, 44f, 287f);
-        Label(guide, "Tap", "漆点", 28, Ink, 0f, 3f, 282f, 38f, TextAnchor.MiddleLeft, true);
-        tapGuide = Label(guide, "TapGuide", "游标扫到时点按", 22, MutedInk, 0f, -32f, 282f, 33f, TextAnchor.MiddleLeft);
-        Label(guide, "Stroke", "漆条", 28, Ink, 0f, -88f, 282f, 38f, TextAnchor.MiddleLeft, true);
-        strokeGuide = Label(guide, "StrokeGuide", "从亮圈按住，跟着亮点拖\n到终点后按住等尾拍", 22, MutedInk,
-            0f, -142f, 282f, 66f, TextAnchor.MiddleLeft);
-        Rule(guide, "DirectionRule", 0f, -195f, 287f);
-        scanDirectionText = Label(guide, "Direction", "", 25, Ink, 0f, -232f, 282f, 46f, TextAnchor.MiddleCenter, true);
-        RectTransform feedbackPlate = Surface(guide, "FeedbackPlate", 0f, -292f, 291f, 57f,
+        RectTransform feedbackPlate = Surface(layout, "FeedbackPlate", 0f, -409f, 202f, 51f,
             new Color32(63, 43, 32, 255), new Color32(91, 66, 46, 255), Brass, 10f);
         feedbackGroup = feedbackPlate.gameObject.AddComponent<CanvasGroup>();
         feedbackGroup.alpha = 0f;
         feedbackGroup.blocksRaycasts = false;
-        feedbackText = Label(feedbackPlate, "Feedback", "", 24, Ivory, 0f, 0f, 267f, 41f, TextAnchor.MiddleCenter, true);
+        feedbackText = Label(feedbackPlate, "Feedback", "", 24, Ivory, 0f, 0f, 188f, 41f, TextAnchor.MiddleCenter, true);
 
-        Label(layout, "Coverage", "刷漆进度", 24, MutedInk, -695f, -411f, 278f, 40f, TextAnchor.MiddleLeft);
-        progressText = Label(layout, "Progress", "", 39, Ink, 257f, -408f, 388f, 53f, TextAnchor.MiddleRight, true);
-        RectTransform rail = Flat(layout, "ProgressBar", -194f, -449f, 1288f, 6f, new Color32(182, 149, 111, 255)).rectTransform;
+        Label(layout, "Coverage", "刷漆进度", 24, MutedInk, -505f, -410f, 278f, 40f, TextAnchor.MiddleLeft);
+        progressText = Label(layout, "Progress", "", 39, Ink, 450f, -408f, 388f, 53f, TextAnchor.MiddleRight, true);
+        RectTransform rail = Flat(layout, "ProgressBar", 0f, -452f, 1288f, 6f, new Color32(182, 149, 111, 255)).rectTransform;
         progressFill = Flat(rail, "Fill", 0f, 0f, 0f, 6f, Stamp).rectTransform;
         progressFill.anchorMin = Vector2.zero;
         progressFill.anchorMax = new Vector2(0f, 1f);
@@ -130,17 +111,17 @@ public sealed partial class LacquerMinigameController
         progressFill.offsetMax = Vector2.zero;
         for (int i = 1; i < 10; i++)
             Flat(rail, "Measure", (i / 10f - .5f) * 1288f, -9f, 1f, 5f, PaperRule);
-        Label(layout, "Exit", "Esc  返回工位", 22, Ink, 659f, -451f, 326f, 43f, TextAnchor.MiddleRight, true);
-
-        RectTransform intro = PaperCard(playArea, "IntroPanel", 0f, 13f, 682f, 405f);
+        RectTransform intro = PaperCard(layout, "IntroPanel", 0f, -294f, 820f, 207f);
         introPanel = intro.gameObject;
-        Label(intro, "Title", "准备上漆", 53, Ink, 0f, 127f, 610f, 75f, TextAnchor.MiddleCenter, true);
-        Rule(intro, "InstructionRule", 0f, 74f, 544f);
-        introInstructions = Label(intro, "Body", "", 25, MutedInk, 0f, 7f, 583f, 120f, TextAnchor.MiddleCenter);
-        RectTransform begin = Surface(intro, "Start", 0f, -116f, 282f, 61f,
-            new Color32(65, 44, 31, 255), new Color32(106, 71, 45, 255), Brass, 10f);
-        Label(begin, "Label", "开始刷漆", 29, Ivory, 0f, 0f, 242f, 52f, TextAnchor.MiddleCenter, true);
-        Label(intro, "StartKeys", "空格或单击", 21, MutedInk, 0f, -168f, 300f, 35f, TextAnchor.MiddleCenter);
+        Label(intro, "Red", "红漆  ←", 32, new Color32(157, 46, 34, 255), -206, 54, 198, 52, TextAnchor.MiddleCenter, true);
+        Label(intro, "Green", "绿漆  →", 32, new Color32(31, 100, 65, 255), 0, 54, 198, 52, TextAnchor.MiddleCenter, true);
+        Label(intro, "Pair", "双色齐按", 30, Ink, 206, 54, 198, 52, TextAnchor.MiddleCenter);
+        Label(intro, "Gesture", "白线扫到时，圆点轻按，长条按至末端", 26, Ink,
+            0f, 3f, 766f, 44f, TextAnchor.MiddleCenter);
+        RectTransform begin = Surface(intro, "Start", 0f, -55f, 245f, 51f,
+            new Color32(65, 44, 31, 255), new Color32(106, 71, 45, 255), Brass, 8f);
+        Label(begin, "Label", "空格 · 开始", 26, Ivory, 0f, 0f, 220f, 46f, TextAnchor.MiddleCenter, true);
+        Label(intro, "Exit", "Esc  返回工位", 20, MutedInk, 645f, -157f, 320f, 41f, TextAnchor.MiddleRight);
 
         RectTransform count = PaperCard(playArea, "Countdown", 0f, 12f, 302f, 173f);
         countdownPanel = count.gameObject;
@@ -170,38 +151,7 @@ public sealed partial class LacquerMinigameController
 
     void PrepareIntro(int day)
     {
-        dayLabel.text = $"第 {Mathf.Max(1, day)} 天";
-        tapGuide.text = "游标扫到时点按";
-        strokeGuide.text = "从亮圈按住，跟着亮点拖\n到终点后按住等尾拍";
-        string feature = day switch
-        {
-            1 when shortRound => "快速换色，点按和长刷交替。",
-            1 => "先点朱漆，再换色，第三段加长刷。",
-            2 when !shortRound => "先练补白，第三段起重刷湿漆扣 15 分。",
-            2 => "瞄准两段湿漆中间，重刷扣 15 分。",
-            3 => "沿弧线折返，补白时别碰湿漆。",
-            _ => "循弧走刷，末段留意折角。"
-        };
-        introInstructions.text = (shortRound ? "短挑战 · " : "") + "游标扫到时，红左绿右。\n漆条按住起刷圈，跟亮点拖到尾拍。\n" + feature;
-    }
-
-    void DescribeBrushStage(int stage)
-    {
-        string part = shortRound ? (stage == 3 ? "短挑战" : "冲刺") : $"{stage + 1} / 5";
-        string tap = trackIndex switch
-        {
-            0 when stage == 0 => "只点朱漆",
-            1 when stage == 1 => "瞄准空白",
-            1 when stage >= 2 => "避开湿漆",
-            2 when stage == 4 || shortRound => "换色补白",
-            _ when stage == 4 => "快速换色",
-            _ => "红左绿右"
-        };
-        tapGuide.text = part + " · " + tap;
-        strokeGuide.text = trackIndex == 2 && stage >= 1
-            ? stage < 3 ? "沿弧线跟住亮点\n到终点等尾拍" : "看清起刷圈和折角\n换向后跟住亮点"
-            : trackIndex == 0 && stage < 2 ? "先练点按与换色\n第三段开始拖刷" :
-                "从亮圈按住，跟着亮点拖\n到终点后按住等尾拍";
+        dayLabel.text = $"第 {Mathf.Max(1, day)} 天" + (shortRound ? "   ·   短挑战" : "");
     }
 
     void ShowResultDetails(LacquerResult result)

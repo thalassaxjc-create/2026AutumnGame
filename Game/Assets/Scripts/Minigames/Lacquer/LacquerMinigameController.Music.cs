@@ -111,7 +111,7 @@ public sealed partial class LacquerMinigameController
         float end = Mathf.Max(cues[last].start, cues[last].end);
         float span = replacement && replacement.length >= 10 ? Mathf.Min(28f, replacement.length - 1.6f) : 28f;
         while (first > 0 && end - cues[first - 1].start <= span) first--;
-        // Start on a tap so the first gesture is visible before the player needs to drag.
+        // Start on a tap so the first gesture is visible before the player needs to hold a key.
         if (first < last && cues[first].end > 0) first++;
         // Never cut a stroke in half. Time zero is the new sweep origin.
         excerptStart = Mathf.Max(0, cues[first].start - .85f);

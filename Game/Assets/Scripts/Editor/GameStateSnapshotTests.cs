@@ -140,12 +140,12 @@ public sealed class GameStateSnapshotTests
         var craft = CompletePreparation();
         Order.ObserveBamboo(craft);
         Assert.That(craft.BeginGates(), Is.True);
-        craft.TickFinishing(.2f, .1f, false);
+        craft.TickFinishing(.2f, true, false);
         var gate = craft.CaptureSnapshot();
         Same(gate, BambooCraftProgress.RestoreSnapshot(gate).CaptureSnapshot());
         FinishGates(craft);
         Assert.That(craft.BeginDrawingGroup(), Is.True);
-        craft.TickFinishing(.2f, 0, true);
+        craft.TickFinishing(.2f, false, true);
         WorkshopInventory.CaptureCraft(craft);
         var data = GameStateSnapshots.Capture();
         var restored = GameStateSnapshots.RestoreBusinessState(data, settings);
@@ -169,7 +169,7 @@ public sealed class GameStateSnapshotTests
             {
                 if (craft.Tension >= .44f) pulling = false;
                 if (craft.Tension <= .08f) pulling = true;
-                craft.TickFinishing(.05f, 0, pulling);
+                craft.TickFinishing(.05f, false, pulling);
             }
         }
         WorkshopInventory.CaptureCraft(craft);
@@ -378,7 +378,7 @@ public sealed class GameStateSnapshotTests
         data.Stage = BambooCraftProgress.Step.Drawing;
         data.DrawProgress = .4f; data.Tension = .6f; data.DrawNeedsRelease = true;
         var craft = BambooCraftProgress.RestoreSnapshot(data);
-        craft.TickFinishing(.05f, 0, true);
+        craft.TickFinishing(.05f, false, true);
         Assert.That(craft.DrawProgress, Is.EqualTo(.4f));
         Assert.That(craft.DrawNeedsRelease, Is.True);
     }
@@ -455,9 +455,7 @@ public sealed class GameStateSnapshotTests
     static void FinishGates(BambooCraftProgress craft)
     {
         if (!craft.IsGateStage) Assert.That(craft.BeginGates(), Is.True);
-        for (int i = 0; i < 2000 && craft.IsGateStage; i++)
-            craft.TickFinishing(.05f, Mathf.Abs(craft.GateHeight - craft.PieceY) <= .025f ? 0 : Mathf.Sign(craft.GateHeight - craft.PieceY), false);
-        Assert.That(craft.Stage, Is.EqualTo(BambooCraftProgress.Step.DrawingReady));
+        BambooFinishingTests.PassGates(craft);
     }
 
     static void FinishPattern(CurtainPatternDraft draft)

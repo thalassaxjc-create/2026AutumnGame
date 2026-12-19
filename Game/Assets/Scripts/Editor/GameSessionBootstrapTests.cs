@@ -329,6 +329,19 @@ public sealed class GameSessionBootstrapSceneTests
         int funds = WorkshopOrder.Current.Funds;
         Assert.That(WorkshopOrder.Current.FinalGrade, Is.EqualTo(WorkshopOrder.QualityGrade.D));
         yield return CloseFeatureGuide();
+        // A first delivery can open the journal after the time tutorial closes.
+        // Follow the journal's Esc path, including its follow-up tutorial, before saving.
+        var journal = GameObject.Find("宣纸帘手册");
+        if (journal != null)
+        {
+            Assert.Throws<ArgumentException>(() => GameStateSnapshots.Capture(Player));
+            journal.SendMessageUpwards("CloseBook", SendMessageOptions.RequireReceiver);
+            yield return null;
+            yield return null;
+            Assert.That(GameObject.Find("宣纸帘手册"), Is.Null);
+            yield return CloseFeatureGuide();
+        }
+        Assert.That(GameFlowModalState.IsModalOpen, Is.False);
         var paid = Record(GameStateSnapshots.Capture(Player));
         for (int i = 0; i < 2; i++)
         {

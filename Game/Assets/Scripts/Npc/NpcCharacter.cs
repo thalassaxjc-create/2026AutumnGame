@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 白盒 NPC。只站在原地，头顶显示名字，不参与玩家输入。
+/// NPC 名牌与外观。对话、碰撞和任务定位始终留在原角色根节点。
 /// </summary>
 [DisallowMultipleComponent]
 public class NpcCharacter : MonoBehaviour
@@ -10,6 +10,8 @@ public class NpcCharacter : MonoBehaviour
     [SerializeField] string displayName;
     Transform labelPivot;
     bool nameplateVisible = true;
+    Animator visualAnimator;
+    static readonly int Talking = Animator.StringToHash("Talking");
 
     public string DisplayName => displayName;
 
@@ -35,9 +37,10 @@ public class NpcCharacter : MonoBehaviour
     // Put the solid on the visible model so a visitor who leaves never blocks the road.
     void Start()
     {
+        var model = TryGetComponent<VillageMarketDialogue>(out var merchant) ? merchant.BodyRoot : gameObject;
+        if (model) InstallVisual(model.transform);
         if (!TryGetComponent<NpcDialogueInteraction>(out _) || TryGetComponent<VillageSignpostDialogue>(out _))
             return;
-        var model = TryGetComponent<VillageMarketDialogue>(out var merchant) ? merchant.BodyRoot : gameObject;
         if (!model || HasBody(gameObject) || (model != gameObject && HasBody(model))) return;
 
         // Use only the torso. Props, dialogue canvases and roof markers are not solid.
@@ -50,6 +53,62 @@ public class NpcCharacter : MonoBehaviour
         capsule.center = torso.localPosition;
         capsule.radius = Mathf.Max(size.x, size.z) * .5f;
         capsule.height = Mathf.Max(capsule.radius * 2, size.y * 2);
+    }
+
+    internal void SetTalking(bool value)
+    {
+        if (visualAnimator && visualAnimator.isActiveAndEnabled) visualAnimator.SetBool(Talking, value);
+    }
+
+    void InstallVisual(Transform body)
+    {
+        // The original nodes use feet, torso or pet pivots. Heights and offsets
+        // are in world units. The imported rigs are all two units tall.
+        (string asset, float height, float footOffset, float yaw) = displayName switch
+        {
+            "村口大爷" => ("VillageGrandpa", 1.98f, -.96f, 198f),
+            "舅舅" => ("Uncle", 2.18f, -1.12f, 169f),
+            "李婶" => ("AuntLi", 1.89f, 0f, 160f),
+            "小皮" => ("XiaoPi", 1.71f, -1.12f, 202f),
+            WorkshopHudV2.DogName => ("Dog", 1.30f, -.57f, 142f),
+            _ => (null, 0f, 0f, 0f)
+        };
+        if (asset == null) return;
+        var prefab = Resources.Load<GameObject>("Villagers/" + asset);
+        if (!prefab)
+        {
+            Debug.LogWarning("缺少人物外观 " + asset, this);
+            return;
+        }
+
+        var visual = Instantiate(prefab, body, false).transform;
+        visual.rotation = Quaternion.Euler(0, yaw, 0);
+        Vector3 scale = visual.lossyScale;
+        visual.localScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z) * (height * .5f);
+        visual.position = body.position + Vector3.up * footOffset;
+        visualAnimator = visual.GetComponent<Animator>();
+
+        // Retain the original geometry as the source for collision dimensions.
+        if (body.TryGetComponent<MeshRenderer>(out var shell)) shell.enabled = false;
+        foreach (Transform part in body)
+        {
+            if (part.name is "衣袍" or "脸" or "布帽" or "Body" or "Head")
+                if (part.TryGetComponent<MeshRenderer>(out var renderer)) renderer.enabled = false;
+        }
+        if (displayName == WorkshopHudV2.DogName)
+        {
+            // The dog's tail shifts the mesh centre behind its feet.
+            visual.position -= visual.forward * .13f;
+            var thread = body.Find("BambooThread");
+            var skin = visual.GetComponentInChildren<SkinnedMeshRenderer>();
+            var head = System.Array.Find(skin.bones, bone => bone && bone.name == "head");
+            if (head && thread)
+            {
+                thread.SetPositionAndRotation(visual.TransformPoint(0f, 1.34f, .59f), visual.rotation * Quaternion.Euler(0, 90, 0));
+                thread.localScale = new Vector3(.024f, .024f, .54f);
+                thread.SetParent(head, true);
+            }
+        }
     }
 
     static bool HasBody(GameObject root)
@@ -87,7 +146,7 @@ public class NpcCharacter : MonoBehaviour
 
         RectTransform canvasRect = (RectTransform)canvas.transform;
         canvasRect.SetParent(transform, false);
-        canvasRect.localPosition = new Vector3(0f, 1.5f, 0f);
+        canvasRect.localPosition = Vector3.up * (displayName == "李婶" ? 2.04f : 1.5f);
         labelPivot = canvasRect;
         SetNameplateVisible(nameplateVisible);
         canvasRect.sizeDelta = new Vector2(300f, 64f);

@@ -11,48 +11,38 @@ public sealed class LacquerCurtainGraphic : MaskableGraphic
 {
     struct Print
     {
-        public Vector2 start, end;
+        public Vector2 start;
+        public Vector2[] path;
         public Color color;
-        public float bend;
-        public bool corner;
         public int points;
     }
-    readonly System.Collections.Generic.List<Print> prints = new(48);
+    readonly System.Collections.Generic.List<Print> prints = new(112);
 
-    internal void LeaveMark(Vector2 start, Vector2 end, float bend, bool turn, Color ink, int points)
+    internal void LeaveMark(Vector2 start, Vector2[] path, Color ink, int points)
     {
-        prints.Add(new Print { start = start, end = end, bend = bend, corner = turn, color = ink, points = points });
+        prints.Add(new Print { start = start, path = path, color = ink, points = points });
         SetVerticesDirty();
-    }
-
-    internal bool OnWetPaint(Vector2 position)
-    {
-        foreach (var p in prints)
-        {
-            if (p.points == 0) continue;
-            Vector2 d = p.end - p.start;
-            float t = Mathf.Clamp01(Vector2.Dot(position-p.start,d) / Mathf.Max(.01f,d.sqrMagnitude));
-            if ((LacquerNoteGraphic.Point(p.start,p.end,t,p.bend,p.corner)-position).sqrMagnitude < 39f*39f) return true;
-        }
-        return false;
     }
 
     void DrawPrints(VertexHelper mesh)
     {
-        foreach (var p in prints)
+        // Let older strokes settle into the bamboo without competing with live notes.
+        for (int n = 0; n < prints.Count; n++)
         {
-            var baseColor = p.points == 0 ? new Color(.99f,.91f,.68f,.60f) : p.color;
-            if (p.points > 0) baseColor.a = p.points * .0037f;
-            float width = p.points < 70 ? 18 : 30;
-            int sections = p.start == p.end ? 1 : 12;
+            var p = prints[n];
+            float wet = Mathf.Clamp01(1f - (prints.Count - n - 1) / 6f);
+            Color baseColor = p.points == 0 ? new Color(.99f,.91f,.68f,.25f) : p.color;
+            if (p.points > 0) baseColor.a = p.points * Mathf.Lerp(.00086f, .0028f, wet);
+            float width = p.points < 70 ? 14 : 24;
+            int sections = p.path == null ? 1 : p.path.Length - 1;
             Vector2 a = p.start;
             for (int i = 1; i <= sections; i++)
             {
-                var b = LacquerNoteGraphic.Point(p.start,p.end,i/(float)sections,p.bend,p.corner);
+                var b = p.path == null ? p.start : p.path[i];
                 if (sections == 1) { a.x -= 24; b.x += 24; }
                 Line(mesh,a,b,width,baseColor);
-                if (p.points >= 85)
-                    Line(mesh,a+Vector2.up*7,b+Vector2.up*7,2.5f,new Color(1,.91f,.7f,.52f));
+                if (p.points >= 85 && wet > 0)
+                    Line(mesh,a+Vector2.up*7,b+Vector2.up*7,2.5f,new Color(1,.91f,.7f,.32f * wet));
                 a = b;
             }
         }

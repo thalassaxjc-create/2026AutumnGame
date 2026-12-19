@@ -1,0 +1,42 @@
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+
+public sealed class VillagerVisualTests
+{
+    [TestCase("VillageGrandpa")]
+    [TestCase("Uncle")]
+    [TestCase("XiaoPi")]
+    [TestCase("Dog")]
+    [TestCase("AuntLi")]
+    public void VisualHasBoundMeshAndBothDialogueStates(string id)
+    {
+        var prefab = Resources.Load<GameObject>("Villagers/" + id);
+        Assert.That(prefab, Is.Not.Null, id);
+        Assert.That(prefab.GetComponentsInChildren<Collider>(true), Is.Empty,
+            "Movement blocking and interaction belong to the existing world object.");
+
+        var skin = prefab.GetComponentInChildren<SkinnedMeshRenderer>();
+        Assert.That(skin, Is.Not.Null);
+        Assert.That(skin.sharedMaterial.mainTexture, Is.Not.Null);
+        Assert.That(skin.bones, Is.Not.Empty);
+        Assert.That(skin.bones.Length, Is.EqualTo(skin.sharedMesh.bindposeCount));
+        Assert.That(skin.bones.All(b => b != null), Is.True);
+        if (id == "AuntLi") Assert.That(skin.bones.Length, Is.EqualTo(38));
+        if (id == "Dog") Assert.That(skin.bones.Any(b => b.name == "head"), Is.True);
+
+        var animator = prefab.GetComponent<Animator>();
+        Assert.That(animator, Is.Not.Null);
+        Assert.That(animator.applyRootMotion, Is.False);
+        var controller = animator.runtimeAnimatorController as UnityEditor.Animations.AnimatorController;
+        Assert.That(controller, Is.Not.Null);
+        Assert.That(controller.parameters.Any(p => p.name == "Talking"
+            && p.type == AnimatorControllerParameterType.Bool), Is.True);
+        foreach (var state in new[] { "Idle", "Talk" })
+        {
+            var clip = controller.animationClips.Single(c => c.name == state);
+            Assert.That(clip.isLooping, Is.True, state);
+            Assert.That(clip.length, Is.GreaterThan(0f), state);
+        }
+    }
+}
