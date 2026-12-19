@@ -219,6 +219,9 @@ public sealed partial class WorkshopOrder
     public int MinutesUntilClose => FirstDayEndMinute - minuteOfDay;
     public int Hour => minuteOfDay / 60;
     public int Minute => minuteOfDay % 60;
+    // Keep moving shadows in sync with the saved clock, even between HUD minute ticks.
+    public float TimeOfDayHours => Mathf.Min(FirstDayEndMinute,
+        minuteOfDay + Mathf.Clamp01(realSecondAccumulator / Mathf.Max(.1f, settings.realSecondsPerGameMinute))) / 60f;
     public int ElapsedGameMinutes => elapsedGameMinutes;
     int SheetSteps => IsPatternOrder || RequiresVermilionTrim || Days == 4 ? 7 : 6;
     public int DeliveredCount => IsTeachingDay && TaughtLesson.HasValue ? 1 : deliveries.Count;

@@ -1,0 +1,67 @@
+#ifndef GAME_PRINT_FORWARD_INCLUDED
+#define GAME_PRINT_FORWARD_INCLUDED
+// Reuse URP's vertex path, normal mapping, lightmaps, LOD cross-fade and decal helpers.
+#include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+#include "PrintLighting.hlsl"
+
+Varyings PrintPassVertex(Attributes input
+#if defined(_PRINT_VERTEX_COLOR)
+    , half4 vertexColor : COLOR, out half3 paint : COLOR
+#endif
+)
+{
+#if defined(_PRINT_VERTEX_COLOR)
+    paint = vertexColor.rgb;
+#ifndef UNITY_COLORSPACE_GAMMA
+    paint = SRGBToLinear(paint);
+#endif
+#endif
+    return LitPassVertex(input);
+}
+
+void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
+#if defined(_PRINT_VERTEX_COLOR)
+    , half3 paint : COLOR
+#endif
+#ifdef _WRITE_RENDERING_LAYERS
+    , out uint outRenderingLayers : SV_Target1
+#endif
+)
+{
+    UNITY_SETUP_INSTANCE_ID(input);
+    UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+#if defined(_PARALLAXMAP)
+#if defined(REQUIRES_TANGENT_SPACE_VIEW_DIR_INTERPOLATOR)
+    half3 viewDirTS = input.viewDirTS;
+#else
+    half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+    half3 viewDirTS = GetViewDirectionTangentSpace(input.tangentWS, input.normalWS, viewDirWS);
+#endif
+    ApplyPerPixelDisplacement(viewDirTS, input.uv);
+#endif
+    SurfaceData surfaceData;
+    InitializeStandardLitSurfaceData(input.uv, surfaceData);
+#if defined(_PRINT_VERTEX_COLOR)
+    ApplyModelPaint(surfaceData, paint, input.positionWS);
+#endif
+    surfaceData.normalTS = normalize(lerp(half3(0, 0, 1), surfaceData.normalTS,
+        lerp(1.0, _PrintNormalDetail, _PrintControls.x)));
+#ifdef LOD_FADE_CROSSFADE
+    LODFadeCrossFade(input.positionCS);
+#endif
+    InputData inputData;
+    InitializeInputData(input, surfaceData.normalTS, inputData);
+    SETUP_DEBUG_TEXTURE_DATA(inputData, UNDO_TRANSFORM_TEX(input.uv, _BaseMap));
+#if defined(_DBUFFER)
+    ApplyDecalToSurfaceData(input.positionCS, surfaceData, inputData);
+#endif
+    InitializeBakedGIData(input, inputData);
+    half4 color = PrintFragment(inputData, surfaceData);
+    color.rgb = MixFog(VillageAir(color.rgb, inputData.positionWS), inputData.fogCoord);
+    color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent(_Surface));
+    outColor = color;
+#ifdef _WRITE_RENDERING_LAYERS
+    outRenderingLayers = EncodeMeshRenderingLayer();
+#endif
+}
+#endif

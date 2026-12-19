@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c15de871b22470d41a3e0e5a937d5d7c, type: 3}
+  m_Name: PrintStyleSettings
+  m_EditorClassIdentifier: Assembly-CSharp::PrintStyleSettings
+  strength: 0.993
+  saturation: 1.16
+  colorSteps: 5
+  colorQuantization: 0.164
+  lightThreshold: 0.418
+  lightSoftness: 0.081
+  ambientFloor: 0.41
+  additionalLightStrength: 0.7
+  lightTint: {r: 0.9892183, g: 0.94785726, b: 0.7772429, a: 1}
+  shadowTint: {r: 0.650442, g: 0.7585312, b: 0.9299191, a: 1}
+  accentTint: {r: 1, g: 0.22506726, b: 0.72644085, a: 1}
+  formShading: 0.57
+  formShadingColor: {r: 0.6509804, g: 0.7063533, b: 0.92941177, a: 1}
+  castShadowDepth: 0.213
+  castShadowColor: {r: 1, g: 0.22352943, b: 0.7254902, a: 1}
+  hemisphereDetail: 0.25
+  hemisphereColor: {r: 1, g: 0.81889397, b: 0.7857142, a: 1}
+  contactShadowStrength: 0.38
+  contactShadowColor: {r: 1, g: 0.7431932, b: 0.47304577, a: 1}
+  environmentDiffuseStrength: 0.63
+  environmentDiffuseTint: {r: 0.98247164, g: 0.9946091, b: 0.3150042, a: 1}
+  environmentReflectionStrength: 1.6
+  environmentReflectionTint: {r: 1, g: 0.74509805, b: 0.47058827, a: 1}
+  environmentRoughnessFloor: 0.41
+  limitEnvironmentHeight: 1
+  environmentGroundHeight: 1
+  environmentFillHeight: 5.1
+  environmentReflectionHeight: 5.1
+  environmentGroundTint: {r: 0.62, g: 0.8, b: 0.4, a: 1}
+  environmentGroundTintStrength: 0.7
+  shadowColorMix: 0.35
+  accentAmount: 0
+  grainAmount: 0
+  grainScale: 1
+  normalDetail: 0.43
+  shadowEdgeStrength: 0.34
+  shadowEdgeWidth: 5.3
+  shadowEdgeSoftness: 1
+  shadowEdgeColor: {r: 0.95, g: 0.04, b: 0.52, a: 1}
+  outlineStrength: 0
+  outlineWidth: 1.59
+  outlineNearbyColor: 0.75
+  outlineBrightness: 0.392
+  outlineBrown: {r: 0.9490197, g: 0.039215688, b: 0.52156866, a: 1}
