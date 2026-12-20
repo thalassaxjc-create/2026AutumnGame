@@ -281,6 +281,103 @@ public sealed class WorkshopOrderSceneTests
     [Serializable] sealed class PreviewBeats { public float[] beats = null; }
 
     [UnityTest]
+    public IEnumerator FirstDayGuidesWaitForCorrectKeysAndSkipOnReopen()
+    {
+        OpenTestScene(SceneTransitionState.WorkshopScenePath, practice: true);
+        yield return new EnterPlayMode();
+        previousBackground = InputSystem.settings.backgroundBehavior;
+        previousEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
+        restoreInput = true;
+        InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        yield return Frames(3);
+        var keyboard = InputSystem.AddDevice<Keyboard>("RehearsalKeyboard");
+        var painting = Object.FindFirstObjectByType<LacquerMinigameController>();
+        var loom = Object.FindFirstObjectByType<WeavingMinigameController>();
+        var testCanvas = new GameObject("Guide Test Canvas", typeof(Canvas));
+        loom.Configure(testCanvas);
+        testCanvas.SetActive(false);
+        var original = TutorialProgress.CaptureSnapshot();
+        try
+        {
+            TutorialProgress.ResetForNewGame();
+            foreach (bool paint in new[] { true, false })
+            {
+                MonoBehaviour game = paint ? (MonoBehaviour)painting : loom;
+                void Open()
+                {
+                    if (paint) painting.Open(painting.Close, story: true);
+                    else loom.Open(loom.Close, story: true);
+                }
+                void Close() { if (paint) painting.Close(); else loom.Close(); }
+                Open();
+                yield return Press(keyboard, Key.Space);
+                double deadline = EditorApplication.timeSinceStartup + 90;
+                var table = testCanvas.GetComponent<WeavingTablePreview>();
+                object Guide() => paint ? LacquerField<object>(painting, "guide") : LacquerField<object>(table, "liveGuide");
+                bool Waiting() => Guide() != null && (bool)Guide().GetType().GetProperty("Waiting",
+                    BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Guide());
+                int Count() => paint ? LacquerField<int>(painting, "judgedCount") : LacquerField<int>(table, "<Next>k__BackingField");
+                string guideKey = paint ? "lacquer.liveGuide" : "weaving.liveGuide";
+                while (!Waiting())
+                {
+                    Assert.Less(EditorApplication.timeSinceStartup, deadline);
+                    yield return null;
+                }
+                yield return Press(keyboard, Key.Escape);
+                Assert.IsFalse(TutorialProgress.IsCompleted(guideKey));
+                Close();
+                Open();
+                yield return Press(keyboard, Key.Space);
+                table = testCanvas.GetComponent<WeavingTablePreview>();
+                for (int beat = 0; !TutorialProgress.IsCompleted(guideKey); beat++)
+                {
+                    while (!Waiting() && !TutorialProgress.IsCompleted(guideKey))
+                    {
+                        Assert.Less(EditorApplication.timeSinceStartup, deadline, "Waiting for live beat " + beat);
+                        yield return null;
+                    }
+                    if (TutorialProgress.IsCompleted(guideKey)) break;
+                    var label = paint ? LacquerField<Text>(painting, "guideText") : LacquerField<Text>(table, "hint");
+                    Assert.IsTrue(label.enabled);
+                    Assert.GreaterOrEqual(label.fontSize, 50);
+                    int before = Count();
+                    if (beat == 0)
+                    {
+                        yield return Press(keyboard, Key.LeftArrow);
+                        yield return new WaitForSecondsRealtime(.3f);
+                        Assert.IsTrue(Waiting());
+                        Assert.AreEqual(before, Count());
+                    }
+                    Key left = Key.F, right = Key.J;
+                    if (label.text.Contains("+")) yield return SetKeys(keyboard, left, right);
+                    else yield return SetKeys(keyboard, label.text.Contains("F") ? left : right);
+                    while (Count() == before)
+                    {
+                        Assert.Less(EditorApplication.timeSinceStartup, deadline, label.text);
+                        yield return null;
+                    }
+                    yield return SetKeys(keyboard);
+                }
+                Close();
+                var save = TutorialProgress.CaptureSnapshot();
+                TutorialProgress.ResetForNewGame();
+                TutorialProgress.RestoreSnapshot(save);
+                Open();
+                if (paint) Assert.IsNull(LacquerField<object>(game, "guide"));
+                else Assert.IsFalse(LacquerField<bool>(game, "guide"));
+                Close();
+            }
+        }
+        finally
+        {
+            Object.Destroy(testCanvas);
+            TutorialProgress.RestoreSnapshot(original);
+            InputSystem.RemoveDevice(keyboard);
+        }
+    }
+
+    [UnityTest]
     public IEnumerator FirstLacquerTapStaysPlayableAcrossAllSongs()
     {
         OpenTestScene(SceneTransitionState.WorkshopScenePath, practice: true);
@@ -338,6 +435,14 @@ public sealed class WorkshopOrderSceneTests
             yield return Press(keyboard, button);
             Assert.That(LacquerField<int>(controller, "judgedCount"), Is.EqualTo(1), "正确点到首拍" + suffix);
             Assert.That(LacquerField<int>(controller, "score"), Is.GreaterThanOrEqualTo(85), "首点得分" + suffix);
+            var feedback = LacquerField<Text>(controller, "feedbackText");
+            Assert.AreSame(area, feedback.transform.parent);
+            Assert.That(feedback.fontSize, Is.InRange(42, 56));
+            Assert.IsNotEmpty(feedback.text);
+            Assert.NotNull(feedback.GetComponent<Outline>());
+            var location = feedback.rectTransform.anchoredPosition;
+            yield return Frames(2);
+            Assert.Greater(feedback.rectTransform.anchoredPosition.y, location.y);
             Assert.That(LacquerField<int>(controller, "missCount"), Is.Zero);
             yield return Press(keyboard, Key.Escape);
             yield return Frames(2);

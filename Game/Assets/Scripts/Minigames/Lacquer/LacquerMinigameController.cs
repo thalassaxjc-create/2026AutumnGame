@@ -145,6 +145,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
     int missCount;
     float songTime;
     float countdownRemaining;
+    const float FeedbackDuration = .48f;
+    Vector2 feedbackOrigin;
     float feedbackRemaining;
     bool initialized;
 
@@ -216,13 +218,20 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         canvasRoot = root;
     }
 
-    public void Open(Action onExitRequested, int day = 1, bool challenge = false)
+    const string GuideKey = "lacquer.liveGuide";
+    FirstCraftGuide guide;
+    int firstStroke, firstPair;
+
+    public void Open(Action onExitRequested, int day = 1, bool challenge = false, bool story = false)
     {
         EnsureInitialized();
         if (!initialized || canvasRoot == null)
             return;
 
         shortRound = challenge;
+        guideText.enabled = false;
+        guide = story && day == 1 && !challenge && !TutorialProgress.IsCompleted(GuideKey)
+            ? new FirstCraftGuide() : null;
         SelectMusic(day);
         PrepareIntro(day);
         exitRequested = onExitRequested;
@@ -327,6 +336,12 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void BeginCountdown()
     {
+        if (phase == Phase.Result) guide = null;
+        if (guide != null)
+        {
+            firstStroke = schedule.FindIndex(m => m.type == MarkType.Stroke);
+            firstPair = schedule.FindIndex(m => m.paired);
+        }
         StopMusic();
         ClearActiveMarks();
         ResetScore();
@@ -490,23 +505,78 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void UpdatePlaying(Keyboard keyboard)
     {
-        songTime = musicClockActive ? (float)(AudioSettings.dspTime - musicDspStart)
+        if (guide?.Waiting != true) songTime = musicClockActive ? (float)(AudioSettings.dspTime - musicDspStart)
             : songTime + Time.unscaledDeltaTime;
-        UpdateScanLine(songTime);
         SpawnDueMarks();
+        ActiveMark target = null;
+        if (guide != null && activeMarks.Count > 0)
+        {
+            var first = activeMarks[0];
+            int index = first.spec.index;
+            if (index < 4 || index == firstStroke || index == firstPair ||
+                (first.spec.paired && index == firstPair + 1))
+            {
+                target = first;
+                if (!target.holding && songTime >= target.spec.targetTime)
+                {
+                    songTime = target.spec.targetTime;
+                    guide.Wait(musicClockActive ? musicSource : null);
+                }
+            }
+        }
+        ShowLiveGuide(target);
+        UpdateScanLine(songTime);
         UpdateMarkVisuals();
         UpdateHeldMarks(keyboard);
         ResolveMissedMarks();
 
         if (keyboard != null)
         {
-            bool redPressed = keyboard[RedKey].wasPressedThisFrame;
-            bool greenPressed = keyboard[GreenKey].wasPressedThisFrame;
-            if (redPressed || greenPressed) HandleKeys(redPressed, greenPressed);
+            bool left = keyboard[RedKey].wasPressedThisFrame;
+            bool right = keyboard[GreenKey].wasPressedThisFrame;
+            if (target != null && !target.holding && target.spec != null)
+            {
+                var spec = target.spec;
+                bool correct = spec.paired ? keyboard[RedKey].isPressed && keyboard[GreenKey].isPressed &&
+                    (left || right) : spec.color == PaintColor.Red ? left && !right : right && !left;
+                if (correct && Mathf.Abs(songTime - spec.targetTime) <= goodWindow * spec.rhythm.Timing)
+                {
+                    guide.Continue(musicClockActive ? musicSource : null, ref musicDspStart);
+                    HandleKeys(spec.paired || left, spec.paired || right);
+                    guideText.enabled = false;
+                }
+            }
+            else if (left || right) HandleKeys(left, right);
+        }
+        if (guide != null && nextSpawnIndex > Mathf.Max(3, Mathf.Max(firstStroke, firstPair + 1)))
+        {
+            int lastGuidedMark = Mathf.Max(3, Mathf.Max(firstStroke, firstPair < 0 ? -1 : firstPair + 1));
+            if (!activeMarks.Exists(mark => mark.spec.index <= lastGuidedMark))
+            {
+                TutorialProgress.MarkCompleted(GuideKey);
+                guide = null;
+                guideText.enabled = false;
+            }
         }
         if (judgedCount >= schedule.Count && activeMarks.Count == 0 &&
             (shortRound || !musicClockActive || songTime >= musicClip.length))
             FinishRound();
+    }
+
+    void ShowLiveGuide(ActiveMark target)
+    {
+        guideText.enabled = target != null;
+        if (guide == null) return;
+        foreach (var mark in activeMarks)
+            mark.graphic.Highlight(target != null && mark.spec.targetTime == target.spec.targetTime);
+        if (target == null) return;
+        var spec = target.spec;
+        bool red = spec.color == PaintColor.Red;
+        guideText.text = spec.paired ? $"同时按 {RedKey} + {GreenKey}" : target.holding ? (red ? $"按住 {RedKey} 不放" : $"按住 {GreenKey} 不放") :
+            spec.type == MarkType.Stroke ? (red ? $"长按 {RedKey}" : $"长按 {GreenKey}") : red ? $"按 {RedKey}" : $"按 {GreenKey}";
+        var point = spec.start;
+        guideText.rectTransform.anchoredPosition = new Vector2(spec.paired ? 0 : Mathf.Clamp(point.x, -410, 410),
+            point.y + (point.y > 165 ? -108 : 108));
     }
 
     void SpawnDueMarks()
@@ -677,6 +747,18 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         if (mark == null || !activeMarks.Remove(mark))
             return;
 
+        var spec = mark.spec;
+        Vector2 point = spec.path == null ? spec.start : spec.path[Mathf.RoundToInt(
+            Mathf.InverseLerp(spec.targetTime, spec.endTime, songTime) * (spec.path.Length - 1))];
+        feedbackOrigin = new Vector2(spec.paired ? 0 : Mathf.Clamp(point.x, -480, 480),
+            point.y > 110 ? point.y - 135 : point.y + 90);
+        // Keep the next note and its tutorial text readable during quick runs.
+        if (activeMarks.Count > 0)
+        {
+            var next = activeMarks[0].spec.start;
+            if (Mathf.Abs(next.x - feedbackOrigin.x) < 220)
+                feedbackOrigin.x = next.x < 0 ? next.x + 250 : next.x - 250;
+        }
         judgedCount++;
         int points;
         switch (judgement)
@@ -845,7 +927,9 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         feedbackText.text = message;
         feedbackText.color = color;
         feedbackGroup.alpha = 1f;
-        feedbackRemaining = .36f;
+        feedbackRemaining = FeedbackDuration;
+        feedbackText.rectTransform.anchoredPosition = feedbackOrigin;
+        feedbackText.rectTransform.localScale = Vector3.one * 1.22f;
     }
 
     void ClearFeedback()
@@ -861,7 +945,11 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             return;
 
         feedbackRemaining = Mathf.Max(0f, feedbackRemaining - Time.unscaledDeltaTime);
-        feedbackGroup.alpha = Mathf.Clamp01(feedbackRemaining / 0.24f);
+        float t = 1f - feedbackRemaining / FeedbackDuration;
+        float rise = 1f - (1f-t)*(1f-t);
+        feedbackText.rectTransform.anchoredPosition = feedbackOrigin + Vector2.up * (46f * rise);
+        feedbackText.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.22f, 1f, Mathf.SmoothStep(0, 1, t * 4));
+        feedbackGroup.alpha = Mathf.SmoothStep(0, 1, feedbackRemaining / .21f);
         if (feedbackRemaining <= 0f) feedbackText.text = "";
     }
 

@@ -36,6 +36,7 @@ public partial class PlayerController : MonoBehaviour
     void Awake()
     {
         characterController = GetComponent<CharacterController>();
+        InitializeFootsteps();
         visualAnimator = GetComponentInChildren<Animator>();
         ResolveCamera();
     }
@@ -47,6 +48,9 @@ public partial class PlayerController : MonoBehaviour
 
     void OnDisable()
     {
+        stride = groundGrace = 0;
+        wasSprinting = false;
+        if (steps) steps.Stop();
         if (visualAnimator == null || !visualAnimator.isActiveAndEnabled ||
             !visualAnimator.isInitialized || visualAnimator.runtimeAnimatorController == null) return;
         visualAnimator.SetInteger(GaitParameter, (int)Gait.Idle);
@@ -86,7 +90,13 @@ public partial class PlayerController : MonoBehaviour
 
         Vector3 velocity = move * (moveSpeed * (sprinting ? sprintMultiplier : 1f));
         velocity.y = verticalVelocity;
+        Vector3 before = transform.position;
         characterController.Move(velocity * Time.deltaTime);
+        Vector3 travelled = transform.position - before;
+        travelled.y = 0;
+        if (StepDue(move.sqrMagnitude > .0001f ? travelled.magnitude : 0,
+            characterController.isGrounded, sprinting, Time.deltaTime))
+            PlayStep(sprinting);
 
         if (visualAnimator != null && visualAnimator.runtimeAnimatorController != null)
         {

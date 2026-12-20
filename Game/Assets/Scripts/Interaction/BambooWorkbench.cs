@@ -27,6 +27,10 @@ public class BambooWorkbench : MonoBehaviour
     float pupilX;
     int pupilRow;
     bool pupilJabbed;
+    bool guideBatch, guideGate, guideDraw, drawRelease;
+    const string DrawGuideKey = "bamboo.drawGuide";
+    const string BatchGuideKey = "bamboo.splitAndScrapeGuide";
+    const string GateGuideKey = "bamboo.firstGate";
     static readonly float[] PupilRows = { .12f, .4f, .68f, .92f };
     public bool IsOpen { get; private set; }
     public bool IsLessonDemo => lessonPhase == LessonPhase.Demo;
@@ -167,12 +171,41 @@ public class BambooWorkbench : MonoBehaviour
             bool tap = Progress.Stage == BambooCraftProgress.Step.GatePassing && (spaceDown || queuedLift);
             queuedLift = false;
             bool pulling = Progress.Stage == BambooCraftProgress.Step.Drawing && keyboard?.spaceKey.isPressed == true;
-            Progress.TickFinishing(Time.deltaTime, tap, pulling);
+            bool coaching = guideGate && Progress.Stage == BambooCraftProgress.Step.GatePassing &&
+                Progress.GatesCompleted == 0;
+            bool drawingGuide = guideDraw && Progress.Stage == BambooCraftProgress.Step.Drawing;
+            if (drawingGuide && drawRelease && !pulling)
+            {
+                TutorialProgress.MarkCompleted(DrawGuideKey);
+                guideDraw = drawRelease = false;
+                view.SetDrawGuide(false, false);
+            }
+            bool waitingForDrawInput = guideDraw && drawingGuide && (drawRelease || !pulling);
+            if ((!coaching || tap || !Progress.NeedsGuideLift) && !waitingForDrawInput)
+                Progress.TickFinishing(coaching ? Mathf.Min(.035f, Time.deltaTime * .6f) : Time.deltaTime, tap, pulling);
+            if (drawingGuide && guideDraw && !drawRelease && pulling &&
+                (Progress.Tension >= .55f || Progress.DrawNeedsRelease))
+            {
+                drawRelease = true;
+                view.SetDrawGuide(true, true);
+            }
+            if (coaching && Progress.GatesCompleted > 0)
+            {
+                TutorialProgress.MarkCompleted(GateGuideKey);
+                guideGate = false;
+                view.SetGateGuide(false);
+            }
             WorkshopOrder.Current?.ObserveBamboo(Progress);
             view.FinishingInput(pulling);
             return;
         }
         StrokeFromPointer();
+        if (guideBatch && Progress.Stage == BambooCraftProgress.Step.BatchFinished)
+        {
+            TutorialProgress.MarkCompleted(BatchGuideKey);
+            guideBatch = false;
+            view.SetFirstBatchGuide(false);
+        }
         WorkshopOrder.Current?.ObserveBamboo(Progress);
     }
 
@@ -326,6 +359,14 @@ public class BambooWorkbench : MonoBehaviour
             view.Bind(Progress);
             view.gameObject.SetActive(true);
         }
+        bool eligible = !directPractice && !lesson && !WorkshopPracticeMode.Enabled && order?.Days == 1;
+        guideBatch = eligible && !TutorialProgress.IsCompleted(BatchGuideKey);
+        guideGate = eligible && !TutorialProgress.IsCompleted(GateGuideKey);
+        guideDraw = eligible && !TutorialProgress.IsCompleted(DrawGuideKey);
+        drawRelease = false;
+        view.SetGateGuide(guideGate);
+        view.SetDrawGuide(guideDraw, false);
+        view.SetFirstBatchGuide(guideBatch);
         view.ShowKnife(Progress.UpgradedKnife);
         playerEnabled = player.enabled;
         player.enabled = false;

@@ -260,6 +260,14 @@ public class BambooWorkbenchTests
         Assert.That(GreenBambooBag.Count, Is.Zero);
         Assert.That(station.Progress.Stage, Is.EqualTo(BambooCraftProgress.Step.Splitting));
         Canvas.ForceUpdateCanvases();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var viewType = typeof(BambooWorkbenchView);
+        viewType.GetMethod("SetFirstBatchGuide", flags).Invoke(station.View, new object[] { true });
+        var cue = (UnityEngine.UI.Text)viewType.GetField("action", flags).GetValue(station.View);
+        Assert.That(cue.text, Does.Contain("左键"));
+        Assert.That(cue.fontStyle, Is.EqualTo(FontStyle.Bold));
+        Assert.That(cue.transform.parent, Is.SameAs(station.View.SurfaceRect.parent));
+        Assert.That(cue.transform.IsChildOf(station.View.SurfaceRect), Is.False);
         var renderer = station.View.SurfaceRect.GetComponent<CanvasRenderer>();
         Assert.That(renderer, Is.Not.Null, "The interactive bamboo must have a renderer.");
         Assert.That(renderer.cull, Is.False, "The placed bamboo must not be culled.");

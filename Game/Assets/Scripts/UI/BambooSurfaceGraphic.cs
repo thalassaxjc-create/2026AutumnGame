@@ -20,6 +20,8 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
     static readonly Color Core = new Color32(248, 214, 139, 255);
     static readonly Color Warning = new Color32(221, 65, 32, 255);
 
+    internal bool GuideSplit;
+
     public void PlaySplit()
     {
         splitAge = 0;
@@ -194,6 +196,11 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
         for (int i = 0; i < 2; i++)
         {
             Vector2 p = i == 0 ? a : b;
+            if (GuideSplit && (!Progress.SplittingStroke || (i == 1) == (Progress.SplitStart < .5f)))
+            {
+                Oval(mesh, p, 31, 31, new Color(1f, .82f, .19f, .55f));
+                Oval(mesh, p, 22, 22, cue);
+            }
             Oval(mesh, p, 11, 11, Umber);
             Oval(mesh, p, 9, 9, cue);
             Oval(mesh, p, 5, 5, Walnut);
@@ -315,6 +322,12 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
                         5, 3, new Color(.22f, .09f, .21f, .56f), 10);
             }
         Fibres(mesh, r, 1.25f);
+        if (GuideSplit && Progress.ScrapingRoundsCompleted == 0 && Progress.Coverage < .25f)
+        {
+            Color highlight = new Color32(255, 225, 122, 255);
+            Stroke(mesh, At(r,0,0), At(r,1,0), 5, highlight);
+            Stroke(mesh, At(r,0,1), At(r,1,1), 5, highlight);
+        }
         // Show the full contact width at the ends of each joint. Leave the skin visible through it.
         foreach (float node in BambooCraftProgress.Nodes)
         {

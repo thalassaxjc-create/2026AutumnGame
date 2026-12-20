@@ -123,7 +123,7 @@ public sealed class LacquerStationTrigger : MonoBehaviour
         player.enabled = false;
 
         if (minigameController != null)
-            minigameController.Open(CloseMinigame, order?.Days ?? practiceDay, order?.ShortCoat ?? practiceShort);
+            minigameController.Open(CloseMinigame, order?.Days ?? practiceDay, order?.ShortCoat ?? practiceShort, order != null && !practiceFromMenu);
         else
             minigameCanvas.SetActive(true);
     }

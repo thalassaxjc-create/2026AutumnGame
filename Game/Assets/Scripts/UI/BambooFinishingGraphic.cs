@@ -26,6 +26,8 @@ public class BambooFinishingGraphic : MaskableGraphic
     static readonly Color Paper = new Color32(255, 244, 199, 255);
     static readonly Color Bronze = new Color32(137, 90, 43, 255);
 
+    internal bool Guided;
+
     void DrawGate(VertexHelper mesh, Rect r)
     {
         float rail = BambooBenchGraphic.RailHeight;
@@ -53,6 +55,21 @@ public class BambooFinishingGraphic : MaskableGraphic
         FeedSliver(mesh, window);
         if (Progress.GatesCompleted > 0 && Progress.HitAge < .54f)
             Shaving(mesh, window);
+        Vector2 tip = At(window, BambooCraftProgress.TipX, Progress.PieceY);
+        if (Guided && Progress.GatesCompleted == 0)
+        {
+            var gold = new Color32(255, 225, 122, 255);
+            LacquerPaintMesh.Ring(mesh, tip, 17, 3, gold);
+            var goal = At(window, Progress.OpeningX(0), Progress.GateHeight);
+            LacquerPaintMesh.Ring(mesh, goal, 21, 3, gold);
+            if (Progress.NeedsGuideLift)
+            {
+                Vector2 top = tip + Vector2.up * 52;
+                Line(mesh, tip + Vector2.up * 21, top, 4, gold);
+                Line(mesh, top, top + new Vector2(-10,-10), 4, gold);
+                Line(mesh, top, top + new Vector2(10,-10), 4, gold);
+            }
+        }
     }
 
     // 两柱共用局部坐标。原点是迎向篾尖的刃口，向后斜收，最窄处与判定位置重合。
@@ -427,7 +444,7 @@ public class BambooFinishingGraphic : MaskableGraphic
         Rect Range(float from, float to) => new Rect(bar.x + bar.width * from, bar.y, bar.width * (to-from), bar.height);
 
         Quad(mesh, new Rect(bar.x-15, bar.y-15, bar.width+30, bar.height+30), Ink);
-        Quad(mesh, new Rect(bar.x-12, bar.y-12, bar.width+24, bar.height+24), Bronze);
+        Quad(mesh, new Rect(bar.x-12, bar.y-12, bar.width+24, bar.height+24), Guided && active && Progress.DrawingGroupsCompleted == 0 ? Gold : Bronze);
         Quad(mesh, new Rect(bar.x-10, bar.y-10, bar.width+20, bar.height+20), Walnut);
         Gradient(mesh, bar, new Color32(201, 167, 111, 255), Paper);
         if (force > 0)

@@ -24,6 +24,8 @@ public sealed partial class BambooCraftProgress
     public float HitAge => LastHit == GateHit.None ? 10f : Mathf.Max(0, flightTime - CrossingTime(GatesCompleted));
     public float FlightTime => flightTime;
     public float VerticalSpeed => velocity;
+    internal bool NeedsGuideLift => Stage == Step.GatePassing && GatesCompleted == 0 &&
+        InFlight && velocity < 0 && PieceY <= GateHeight - .045f;
     public float GateAccuracy => GatesCompleted == 0 ? 1 :
         (PerfectGates + Grazes * .8f + (GatesCompleted - PerfectGates - Grazes) * .35f) / GatesCompleted;
 

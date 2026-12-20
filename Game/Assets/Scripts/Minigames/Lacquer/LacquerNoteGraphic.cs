@@ -13,8 +13,17 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
     float strokeProgress;
     bool strokeActive, inWindow;
 
+    bool highlighted;
+    internal void Highlight(bool value)
+    {
+        if (highlighted == value) return;
+        highlighted = value;
+        SetVerticesDirty();
+    }
+
     internal void Configure(Color paint, Vector2[] track)
     {
+        highlighted = false;
         lacquerColor = paint;
         strokeActive = inWindow = false;
         approach = strokeProgress = 0f;
@@ -60,6 +69,12 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
             DrawPigment(vh, center, 37f);
         }
         else DrawStroke(vh);
+        if (highlighted)
+        {
+            Vector2 point = path == null ? rectTransform.rect.center :
+                path[Mathf.RoundToInt(strokeProgress * (path.Length - 1))];
+            Ring(vh, point, 63f + 5f * Mathf.Sin(Time.unscaledTime * 8f), 7f, new Color32(255, 215, 66, 255));
+        }
     }
 
     void DrawStroke(VertexHelper mesh)

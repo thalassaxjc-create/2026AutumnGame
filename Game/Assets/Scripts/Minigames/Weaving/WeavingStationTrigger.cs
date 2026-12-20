@@ -160,7 +160,7 @@ public sealed class WeavingStationTrigger : MonoBehaviour
         player.enabled = false;
 
         if (minigameController != null)
-            minigameController.Open(CloseMinigame, order?.Days ?? practiceDay, order?.HasAutomaticShuttle == true, order?.ShortWeave ?? practiceShort);
+            minigameController.Open(CloseMinigame, order?.Days ?? practiceDay, order?.HasAutomaticShuttle == true, order?.ShortWeave ?? practiceShort, order != null && !practiceFromMenu);
         else
             minigameCanvas.SetActive(true);
     }

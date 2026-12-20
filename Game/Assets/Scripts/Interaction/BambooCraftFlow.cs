@@ -29,6 +29,14 @@ public sealed class BambooCraftFlow
         if (phase == 0)
         {
             if (!CanContinue(model.Stage)) return;
+            // GateResult already holds the last impact before revealing the
+            // drawing station. Sliding DrawingReady out would hide it again.
+            if (model.Stage == BambooCraftProgress.Step.DrawingReady && model.DrawingGroupsCompleted == 0)
+            {
+                model.Advance();
+                requireRelease = !mouseReleased;
+                return;
+            }
             source = model.Stage; phase = 1; elapsed = 0;
         }
         // A lesson, new batch, or external state change must never advance a stale result.
