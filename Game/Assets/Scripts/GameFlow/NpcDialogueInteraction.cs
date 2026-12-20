@@ -25,6 +25,23 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     bool allowDuringProduction;
     Transform markerPivot;
     Text markerLabel;
+    NpcCharacter bucketCharacter;
+    Text ambientLabel;
+    Transform ambientPivot;
+    float nextAmbientCheck;
+    float ambientUntil;
+    int lastAmbientLine = -1;
+    static readonly string[][] MarketLines =
+    {
+        new[] { "刀口磨亮了，劈竹才省力。", "木梭收好了，别让线头打结。", "手艺活不急，工具得趁手。" },
+        new[] { "茶刚沏好，歇歇脚吧。", "今天的茶香，顺着街都飘过去了。", "走累了就来坐坐。" },
+        new[] { "那片斑竹，我可看着呢。", "竹子长得好，也要好好养。", "路上慢些，别踩了竹笋。" },
+        new[] { "斑竹在这儿，慢慢挑。", "要买要卖，都来摊上看看。", "好竹料得看纹路。" },
+        new[] { "罗纹帘的纹路，得细细看。", "好帘子难得，我再等等。", "这一趟但愿能寻到称心的帘子。" },
+        new[] { "夜里有东西要出手，来找我。", "残次的竹丝，也不是没人收。", "做买卖嘛，价钱可以商量。" },
+        null,
+        new[] { "府上的纸，验的时候可得仔细。", "天色晚些再来问差事吧。", "纸张怕潮，搬运时留神。" }
+    };
     float markerHeight = 2.15f;
     bool StoryAvailable
     {
@@ -83,12 +100,22 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         return nearest == this;
     }
 
-    void Awake() => EnsureMarker();
+    void Awake()
+    {
+        EnsureMarker();
+        nextAmbientCheck = Time.unscaledTime + UnityEngine.Random.Range(5f, 20f);
+        if (dialogueEntryPoint is VillageMarketDialogue { MerchantRole: VillageMarketDialogue.Role.XiaoPiBucket })
+        {
+            bucketCharacter = GetComponent<NpcCharacter>();
+            bucketCharacter.SetNameplateVisible(false);
+        }
+    }
 
     void Update()
     {
         RefreshNearbyPlayer();
         UpdateMarker();
+        UpdateAmbientDialogue();
 
         if (dialogueOpen || nearbyPlayer == null || !StoryAvailable || GameFlowModalState.IsInteractionBlocked)
             return;
@@ -96,6 +123,79 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
 
         if (SceneTransitionManager.TryConsumeInteractPress())
             TryBeginInteraction();
+    }
+
+    void UpdateAmbientDialogue()
+    {
+        if (dialogueEntryPoint is not VillageMarketDialogue market || market.MerchantRole == VillageMarketDialogue.Role.XiaoPiBucket)
+            return;
+        var lines = MarketLines[(int)market.MerchantRole];
+        bool nearby = scenePlayer != null && IsWithinAmbientRadius(scenePlayer.transform.position);
+        bool visibleMerchant = market.MerchantRole is not (VillageMarketDialogue.Role.Collector or VillageMarketDialogue.Role.NightTrader) ||
+            market.IsDialogueAvailable;
+        bool available = visibleMerchant && nearby && !GameFlowModalState.IsModalOpen &&
+            !SceneTransitionState.IsLoading && !dialogueOpen;
+        if (!available)
+        {
+            if (ambientPivot != null) ambientPivot.gameObject.SetActive(false);
+            ambientUntil = 0f;
+            return;
+        }
+        float now = Time.unscaledTime;
+        if (ambientUntil > now)
+        {
+            if (ambientPivot != null && Camera.main != null)
+                ambientPivot.rotation = Quaternion.LookRotation(ambientPivot.position - Camera.main.transform.position, Vector3.up);
+            return;
+        }
+        if (ambientPivot != null) ambientPivot.gameObject.SetActive(false);
+        if (now < nextAmbientCheck) return;
+        nextAmbientCheck = now + UnityEngine.Random.Range(30f, 55f);
+        if (UnityEngine.Random.value >= .4f) return;
+        EnsureAmbientLabel();
+        int index = UnityEngine.Random.Range(0, lastAmbientLine < 0 ? lines.Length : lines.Length - 1);
+        if (lastAmbientLine >= 0 && index >= lastAmbientLine) index++;
+        lastAmbientLine = index;
+        ambientLabel.text = lines[index];
+        ambientPivot.gameObject.SetActive(true);
+        ambientUntil = now + 4f;
+    }
+
+    bool IsWithinAmbientRadius(Vector3 playerPosition)
+    {
+        Vector3 delta = playerPosition - transform.position;
+        delta.y = 0f;
+        float radius = Mathf.Max(7f, interactionRadius * 2.5f);
+        return delta.sqrMagnitude <= radius * radius;
+    }
+
+    void EnsureAmbientLabel()
+    {
+        if (ambientPivot != null) return;
+        var root = new GameObject("AmbientDialogue", typeof(RectTransform), typeof(Canvas));
+        root.transform.SetParent(transform, false);
+        ambientPivot = root.transform;
+        ambientPivot.localPosition = Vector3.up * (markerHeight + 1.1f);
+        var rect = (RectTransform)ambientPivot;
+        rect.sizeDelta = new Vector2(800f, 100f);
+        rect.localScale = Vector3.one * .012f;
+        var canvas = root.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.sortingOrder = 26;
+        var child = new GameObject("Text", typeof(RectTransform), typeof(Text));
+        child.transform.SetParent(root.transform, false);
+        ambientLabel = child.GetComponent<Text>();
+        ambientLabel.rectTransform.anchorMin = Vector2.zero;
+        ambientLabel.rectTransform.anchorMax = Vector2.one;
+        ambientLabel.rectTransform.offsetMin = ambientLabel.rectTransform.offsetMax = Vector2.zero;
+        ambientLabel.alignment = TextAnchor.MiddleCenter;
+        ambientLabel.fontSize = 28;
+        ambientLabel.color = Color.white;
+        ambientLabel.raycastTarget = false;
+        InteractionPromptUI.EnsureChineseFont(ambientLabel);
+        var outline = child.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, .9f);
+        outline.effectDistance = new Vector2(2f, -2f);
     }
 
     void RefreshNearbyPlayer()
@@ -218,7 +318,12 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             !GameFlowModalState.IsInteractionBlocked && !SceneTransitionState.IsLoading;
         // 水桶和编帘台的范围重叠。沿用水桶自己的头顶提示，避免工作台重复显示。
         if (dialogueEntryPoint is VillageMarketDialogue { MerchantRole: VillageMarketDialogue.Role.XiaoPiBucket })
+        {
             InteractionPromptUI.TrackLocalPrompt(markerLabel, showPrompt);
+            if (bucketCharacter == null)
+                bucketCharacter = GetComponent<NpcCharacter>();
+            bucketCharacter.SetNameplateVisible(showPrompt);
+        }
 
         bool visible = showPrompt || StoryAvailable && !dialogueOpen && !GameFlowModalState.IsModalOpen &&
             !SceneTransitionState.IsLoading &&
@@ -288,6 +393,9 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         InteractionPromptUI.Hide();
         if (markerPivot != null)
             markerPivot.gameObject.SetActive(false);
+        if (ambientPivot != null)
+            ambientPivot.gameObject.SetActive(false);
+        ambientUntil = 0f;
 
         if (dialogueOpen)
         {

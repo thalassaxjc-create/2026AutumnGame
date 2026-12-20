@@ -17,6 +17,7 @@ public sealed partial class WorkshopOrder
 
     FestivalState festival = new();
     public bool ShortWeave => Days <= 3 && festival.WovenToday > 0;
+    public bool HasCompletedFirstWeave => Days > 1 || festival.WovenToday > 0;
     public bool ShortCoat => Days <= 3 && festival.CoatedToday > 0;
     public bool ZhouOrder => Days == 4 && festival.ZhouOrder;
     public bool PaperLesson => IsTeachingDay && festival.AilinOrder;

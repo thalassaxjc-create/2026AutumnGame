@@ -27,23 +27,29 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     bool previousCursorVisible;
     string feedback;
     bool viewingOfficialTip;
+    bool firstGreeting;
     int displayedOrderRevision = -1;
     int displayedInventoryRevision = -1;
 
     public Role MerchantRole => role;
     public bool UsesOrdinaryInteractionMarker => role is Role.Blacksmith or Role.GoodsMerchant;
+    static bool BeforeFirstUncle(WorkshopOrder order) => order.Days == 1 &&
+        order.CurrentPhase is WorkshopOrder.Phase.Village or WorkshopOrder.Phase.Home;
+
     public bool IsDialogueAvailable => WorkshopOrder.Current is { } order
         ? role switch
         {
-            Role.TeaOwner => order.CanVisitTeaStall,
+            Role.TeaOwner => BeforeFirstUncle(order) || order.CanVisitTeaStall,
             Role.LiAunt => order.CanVisitSpottedGrove,
             Role.Collector => order.CollectorVisiting,
             Role.NightTrader => order.BlackMarketOpen,
-            Role.XiaoPiBucket => order.CanDoSideQuests,
-            Role.OfficialSteward => order.OfficialStewardAvailable,
+            Role.XiaoPiBucket => order.CanDoSideQuests && order.HasCompletedFirstWeave,
+            Role.Blacksmith or Role.GoodsMerchant => order.CanExplore &&
+                (order.Days > 1 || order.CurrentPhase != WorkshopOrder.Phase.Home),
+            Role.OfficialSteward => BeforeFirstUncle(order) || order.OfficialStewardAvailable,
             _ => order.CanExplore
         }
-        : role == Role.XiaoPiBucket;
+        : false;
 
     public void Configure(Role value, GameObject model)
     {
@@ -89,7 +95,22 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (!IsDialogueAvailable || closedCallback != null)
             return false;
-        if (role == Role.TeaOwner)
+        var order = WorkshopOrder.Current;
+        firstGreeting = false;
+        if (BeforeFirstUncle(order))
+        {
+            if (role == Role.TeaOwner)
+            {
+                firstGreeting = !order.TeaOwnerGreeted;
+                order.TeaOwnerGreeted = true;
+            }
+            else if (role == Role.OfficialSteward)
+            {
+                firstGreeting = !order.OfficialStewardGreeted;
+                order.OfficialStewardGreeted = true;
+            }
+        }
+        if (role == Role.TeaOwner && !BeforeFirstUncle(order))
             WorkshopOrder.Current?.AcceptTeaNotice();
         view ??= new VillageActivityView(transform, Close, alignSideDialogueBackground: true);
         feedback = null;
@@ -132,6 +153,15 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         {
             view.SetContent("小皮的编帘水桶", $"小皮在这里给编帘用的线过水。\n想找增白剂，可以从村口开始正式游戏，{WorkshopOrder.NightMarketOpeningHour:00}:00 后找牌楼旁的黑衣小贩。");
             view.SetExpandedBody();
+            return;
+        }
+
+        if (BeforeFirstUncle(order) && role is (Role.TeaOwner or Role.OfficialSteward))
+        {
+            view.SetContent(role == Role.TeaOwner ? "王老板" : "府上管事",
+                role == Role.TeaOwner
+                    ? (firstGreeting ? "王老板：哟，大学生回来啦！一路辛苦，得空来喝碗茶。" : "王老板：去看你舅舅吧，茶摊随时欢迎你。")
+                    : (firstGreeting ? "府上管事：这不是师傅家的外甥吗？回来了，一路辛苦。" : "府上管事：你舅舅在院里呢，快去看看他吧。"));
             return;
         }
 

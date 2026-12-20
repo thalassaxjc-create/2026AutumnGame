@@ -32,6 +32,8 @@ public sealed partial class WorkshopOrder
 
     public int SpottedBamboo { get; private set; }
     public int Brightener { get; private set; }
+    public bool TeaOwnerGreeted { get; internal set; }
+    public bool OfficialStewardGreeted { get; internal set; }
     public bool TeaNoticeAccepted { get; private set; }
     public bool TeaNoticeCompleted { get; private set; }
     public bool HasUpgradedKnife { get; private set; }
