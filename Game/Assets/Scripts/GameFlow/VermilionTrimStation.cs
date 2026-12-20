@@ -51,7 +51,7 @@ public sealed class VermilionTrimStation : MonoBehaviour
         return delta.sqrMagnitude <= interactionDistance * interactionDistance;
     }
 
-    void Open(WorkshopOrder order)
+    internal void Open(WorkshopOrder order)
     {
         if (view == null)
         {

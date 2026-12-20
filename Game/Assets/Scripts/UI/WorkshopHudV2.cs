@@ -181,6 +181,10 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         portrait.gameObject.SetActive(isPerson);
         if (isPerson)
             SetArt(portrait, page + "头像");
+#if UNITY_EDITOR
+        // Segment rehearsals have no save context, including when leaving a minigame.
+        if (isSettings) save.interactable = load.interactable = menu.interactable = !SegmentPractice.Active;
+#endif
         save.gameObject.SetActive(isSettings);
         load.gameObject.SetActive(isSettings);
         menu.gameObject.SetActive(isSettings);

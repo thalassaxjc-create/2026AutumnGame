@@ -52,7 +52,7 @@ public sealed class VermilionTrimView : MonoBehaviour
         }
     }
 
-    void Select(CurtainEdgeStyle style)
+    internal void Select(CurtainEdgeStyle style)
     {
         if (order != null)
             draft = order.OpenTrimDraft(style);

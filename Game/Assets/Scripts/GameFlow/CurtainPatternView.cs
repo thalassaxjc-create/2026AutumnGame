@@ -195,7 +195,7 @@ public sealed class CurtainPatternView : MonoBehaviour
         MoveFocus(1);
     }
 
-    void Select(CurtainPatternKind kind)
+    internal void Select(CurtainPatternKind kind)
     {
         if (order != null)
         {

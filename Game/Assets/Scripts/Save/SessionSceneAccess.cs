@@ -89,7 +89,7 @@ namespace GamePersistence
             return true;
         }
 
-        static bool TrySpawnPosition(PlayerController player, Vector3 origin, out Vector3 position)
+        internal static bool TrySpawnPosition(PlayerController player, Vector3 origin, out Vector3 position)
         {
             position = origin;
             if (SafePosition(player, origin)) return true;

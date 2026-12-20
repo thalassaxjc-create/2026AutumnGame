@@ -55,7 +55,7 @@ public sealed class PatternStationTrigger : MonoBehaviour
         return displacement.sqrMagnitude <= interactionDistance * interactionDistance;
     }
 
-    void Open(WorkshopOrder order)
+    internal void Open(WorkshopOrder order)
     {
         if (view == null)
         {

@@ -253,7 +253,7 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
         report.SetActive(false);
     }
 
-    void LeaveReport()
+    internal void LeaveReport()
     {
         if (order.CanAdvanceDay)
         {
@@ -293,7 +293,7 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
         timeoutExit.CloseAndResume();
     }
 
-    void ChooseEnding(bool firstOption)
+    internal void ChooseEnding(bool firstOption)
     {
         if (endingStep == 1)
         {

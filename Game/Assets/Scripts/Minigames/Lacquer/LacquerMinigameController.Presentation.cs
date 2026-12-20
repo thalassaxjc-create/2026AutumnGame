@@ -30,6 +30,10 @@ public sealed partial class LacquerMinigameController
     GameObject introPanel;
     GameObject countdownPanel;
     GameObject resultPanel;
+    CanvasGroup resultOpacity, sealOpacity;
+    RectTransform gradeSeal;
+    float revealTime;
+    bool stamped;
 
     void BuildUi()
     {
@@ -80,6 +84,9 @@ public sealed partial class LacquerMinigameController
 
         playArea = CreateRect(layout, "LacquerPlayArea", new Vector2(0f, -12f), new Vector2(1240f, 650f));
         curtainGraphic = playArea.gameObject.AddComponent<LacquerCurtainGraphic>();
+        var fresh = CreateRect(playArea, "WetLacquer", Vector2.zero, Vector2.zero);
+        Stretch(fresh);
+        brush = fresh.gameObject.AddComponent<LacquerBrushGraphic>();
         scanGlow = Flat(playArea, "ScanGlow", 0f, BottomBound, 1160f, 26f, new Color32(143, 93, 52, 48)).rectTransform;
         scanLine = CreateRect(playArea, "ScanLine", new Vector2(0f, BottomBound), new Vector2(1160f, 8f));
         Flat(scanLine, "InkEdge", 0f, 0f, 1160f, 7f, new Color32(103, 62, 36, 228));
@@ -129,6 +136,8 @@ public sealed partial class LacquerMinigameController
         Label(begin, "Label", "按空格开始", 52, Ivory, 0f, 0f, 360f, 68f, TextAnchor.MiddleCenter, true);
         Label(intro, "Exit", "Esc  返回工位", 20, MutedInk, 645f, -157f, 320f, 41f, TextAnchor.MiddleRight);
 
+        BuildCalibration(layout, intro);
+
         RectTransform count = PaperCard(playArea, "Countdown", 0f, 12f, 302f, 173f);
         countdownPanel = count.gameObject;
         countdownText = Label(count, "Value", "", 91, Ink, 0f, 0f, 282f, 144f, TextAnchor.MiddleCenter, true);
@@ -136,10 +145,13 @@ public sealed partial class LacquerMinigameController
 
         RectTransform result = PaperCard(playArea, "ResultPanel", 0f, 9f, 748f, 565f);
         resultPanel = result.gameObject;
+        resultOpacity = resultPanel.AddComponent<CanvasGroup>();
         Label(result, "Title", "刷漆完成", 53, Ink, 0f, 204f, 657f, 76f, TextAnchor.MiddleCenter, true);
         Rule(result, "ResultRule", 0f, 151f, 630f);
         RectTransform seal = Surface(result, "GradeSeal", -226f, 23f, 151f, 175f,
             new Color32(222, 195, 166, 255), new Color32(242, 221, 194, 255), Stamp, 10f);
+        gradeSeal = seal;
+        sealOpacity = seal.gameObject.AddComponent<CanvasGroup>();
         Label(seal, "GradeLabel", "评级", 22, Stamp, 0f, 53f, 135f, 33f, TextAnchor.MiddleCenter);
         resultGrade = Label(seal, "Grade", "", 100, Stamp, 0f, -17f, 135f, 118f, TextAnchor.MiddleCenter, true);
         resultAccuracy = Metric(result, "ResultAccuracy", "准确率", -25f, 29f);
@@ -162,7 +174,7 @@ public sealed partial class LacquerMinigameController
 
     void ShowResultDetails(LacquerResult result)
     {
-        ClearFeedback();
+        // Allow the final judgement to fade while the finished curtain catches the light.
         resultGrade.text = result.grade.ToString();
         resultAccuracy.text = (result.accuracy * 100f).ToString("0.0") + "%";
         resultCombo.text = result.maxCombo.ToString();
@@ -170,6 +182,50 @@ public sealed partial class LacquerMinigameController
             $"细润 {result.perfectCount}   匀顺 {result.greatCount}   擦边 {result.goodCount}   漏漆 {result.missCount}";
         resultCost.text = $"用时 {result.gameMinutes} 游戏分钟";
         resultPanel.SetActive(true);
+    }
+
+    void ResetPresentation()
+    {
+        foley?.Stop();
+        calibrating = measuring = false;
+        if (calibrationCard != null) calibrationCard.SetActive(false);
+        if (brush != null) brush.ResetBrush();
+        if (playArea != null) playArea.localRotation = Quaternion.identity;
+        if (scanLine != null) scanLine.gameObject.SetActive(true);
+        if (scanGlow != null) scanGlow.gameObject.SetActive(true);
+    }
+
+    void BeginFinish()
+    {
+        scanLine.gameObject.SetActive(false);
+        scanGlow.gameObject.SetActive(false);
+        revealTime = 0f;
+        resultOpacity.alpha = sealOpacity.alpha = 0f;
+        stamped = false;
+        brush.Reveal(0f, missCount == 0, pendingResult.accuracy);
+    }
+
+    // Keep the result controls live throughout the short material and seal animation.
+    void UpdateFinish()
+    {
+        if (revealTime >= 1.25f) return;
+        revealTime += Time.unscaledDeltaTime;
+        float tilt = Mathf.Sin(Mathf.PI * Mathf.Clamp01(revealTime / .8f));
+        playArea.localRotation = revealTime < .8f
+            ? Quaternion.Euler(-6f * tilt, 4.5f * tilt, -.65f * tilt) : Quaternion.identity;
+        brush.Reveal(revealTime, missCount == 0, pendingResult.accuracy);
+        resultOpacity.alpha = Mathf.SmoothStep(0f, 1f, (revealTime - .7f) / .16f);
+        float fall = Mathf.Clamp01((revealTime - .87f) / .17f);
+        sealOpacity.alpha = Mathf.Clamp01(fall * 2.2f);
+        float rebound = Mathf.Clamp01((revealTime - 1.04f) / .15f);
+        float scale = Mathf.Lerp(1.46f, 1f, fall * fall) - .075f * Mathf.Sin(rebound * Mathf.PI * 2f) * (1f - rebound);
+        gradeSeal.localScale = Vector3.one * scale;
+        gradeSeal.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(-8f, -2f, fall));
+        if (!stamped && fall >= 1f)
+        {
+            stamped = true;
+            foley.Stamp();
+        }
     }
 
     static Text Metric(RectTransform parent, string name, string title, float x, float y)

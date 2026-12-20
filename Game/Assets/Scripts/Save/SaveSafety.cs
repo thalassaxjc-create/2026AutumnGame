@@ -41,7 +41,7 @@ namespace GamePersistence
                 SceneTransitionState.IsLoading || SceneManager.sceneCount != 1 ||
                 string.IsNullOrEmpty(GameSessionBootstrap.PlaythroughId) || !FormalScene() ||
                 WorkshopOrder.Current.Speed == WorkshopOrder.ClockSpeed.Paused ||
-                WorkshopPracticeMode.Enabled || GameFlowModalState.HasOwner<WorkshopHudV2>()) return false;
+                WorkshopPracticeMode.IsSandbox || GameFlowModalState.HasOwner<WorkshopHudV2>()) return false;
             foreach (var scope in scopes) if (scope.Pause) return false;
             return true;
         }
@@ -53,7 +53,7 @@ namespace GamePersistence
                 { reason = SaveBlockReason.NoSession; message = "当前不在正式游戏会话中。"; }
             else if (GameSessionBootstrap.IsSwitching || SceneTransitionState.IsLoading || SceneManager.sceneCount != 1)
                 { reason = SaveBlockReason.Loading; message = "正在加载或恢复场景。"; }
-            else if (WorkshopPracticeMode.Enabled || VillageSpottedGrove.IsSneaking)
+            else if (WorkshopPracticeMode.IsSandbox || VillageSpottedGrove.IsSneaking)
                 { reason = SaveBlockReason.PracticeOrTimedInteraction; message = "请先结束试玩或限时交互。"; }
             else if (WorkshopOrder.Current.HasUnconfirmedRhythm)
                 { reason = SaveBlockReason.UnconfirmedResult; message = "请先完成小游戏并确认结果。"; }

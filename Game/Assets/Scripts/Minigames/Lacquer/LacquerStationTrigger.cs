@@ -92,7 +92,7 @@ public sealed class LacquerStationTrigger : MonoBehaviour
             OpenFor(FindFirstObjectByType<PlayerController>(), true, day, challenge);
     }
 
-    void OpenFor(PlayerController player, bool practiceFromMenu, int practiceDay = 1, bool practiceShort = false)
+    internal void OpenFor(PlayerController player, bool practiceFromMenu, int practiceDay = 1, bool practiceShort = false)
     {
         if (minigameOpen || player == null || SceneTransitionState.IsLoading || GameFlowModalState.IsInteractionBlocked)
             return;

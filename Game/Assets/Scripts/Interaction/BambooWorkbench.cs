@@ -246,7 +246,7 @@ public class BambooWorkbench : MonoBehaviour
         view.Pointer(screen, held && mouse.leftButton.isPressed, speed, removed);
     }
 
-    bool OpenLesson()
+    internal bool OpenLesson()
     {
         if (!Open(false, BambooCraftProgress.Step.Scraping, lesson: true))
             return false;
@@ -332,7 +332,7 @@ public class BambooWorkbench : MonoBehaviour
             Open(true, step, false);
     }
 
-    bool Open(bool directPractice, BambooCraftProgress.Step step, bool lesson)
+    internal bool Open(bool directPractice, BambooCraftProgress.Step step, bool lesson)
     {
         if (player == null)
             player = FindFirstObjectByType<PlayerController>();

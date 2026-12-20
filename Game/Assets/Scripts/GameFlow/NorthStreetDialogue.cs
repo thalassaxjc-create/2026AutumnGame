@@ -136,7 +136,7 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         view.SetOption(2,"删掉最后一句再发",() => SignReview(true));
         view.SetClear(() => Review(0),true,"从头改");
     }
-    void SignReview(bool remove)
+    internal void SignReview(bool remove)
     {
         if (remove) order.DraftReview(2,0);
         string text = Draft(true);
@@ -191,7 +191,7 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         view.SetPrimary("上前理论",StartMatch);
         view.SetClear(Close,true,"改天再说");
     }
-    void StartMatch()
+    internal void StartMatch()
     {
         illustration.gameObject.SetActive(false);
         view.SetContent("北街过招","");

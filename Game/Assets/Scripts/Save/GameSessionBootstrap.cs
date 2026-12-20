@@ -60,7 +60,7 @@ namespace GamePersistence
             if (!Application.isPlaying) return SessionLaunchOperation.Failed(SessionLaunchError.NotPlaying, "请在 Play 模式启动游戏会话。");
             if (IsSwitching || SceneTransitionState.IsLoading || SceneManager.sceneCount != 1 || SaveManager.Instance?.IsSaving == true)
                 return SessionLaunchOperation.Failed(SessionLaunchError.Busy, "场景切换尚未完成。");
-            if (WorkshopPracticeMode.Enabled || VillageSpottedGrove.IsSneaking || WorkshopOrder.Current?.HasUnconfirmedRhythm == true || RhythmOpen())
+            if (WorkshopPracticeMode.IsSandbox || VillageSpottedGrove.IsSneaking || WorkshopOrder.Current?.HasUnconfirmedRhythm == true || RhythmOpen())
                 return SessionLaunchOperation.Failed(SessionLaunchError.UnsafePoint, "请先退出工位试玩、节奏小游戏或限时交互，再切换会话。");
 
             GameStateSnapshots.Prepared prepared;

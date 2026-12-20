@@ -4,53 +4,19 @@ using static WeavingUiMesh;
 
 /// <summary>
 /// 刷漆工作台的木框、竹帘和随刷漆推进的漆面。
-/// 漆面会随小游戏进度从左向右显出光泽。
+/// 竹色逐渐加深，笔触保留在实际落漆的位置。
 /// </summary>
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class LacquerCurtainGraphic : MaskableGraphic
 {
-    struct Print
-    {
-        public Vector2 start;
-        public Vector2[] path;
-        public Color color;
-        public int points;
-    }
-    readonly System.Collections.Generic.List<Print> prints = new(112);
+    readonly System.Collections.Generic.List<LacquerImprint> prints = new(192);
+    float progress;
 
-    internal void LeaveMark(Vector2 start, Vector2[] path, Color ink, int points)
+    internal void LeaveMark(LacquerImprint mark)
     {
-        prints.Add(new Print { start = start, path = path, color = ink, points = points });
+        prints.Add(mark);
         SetVerticesDirty();
     }
-
-    void DrawPrints(VertexHelper mesh)
-    {
-        // Let older strokes settle into the bamboo without competing with live notes.
-        for (int n = 0; n < prints.Count; n++)
-        {
-            var p = prints[n];
-            float wet = Mathf.Clamp01(1f - (prints.Count - n - 1) / 6f);
-            Color baseColor = p.points == 0 ? new Color(.99f,.91f,.68f,.25f) : p.color;
-            if (p.points > 0) baseColor.a = p.points * Mathf.Lerp(.00086f, .0028f, wet);
-            float width = p.points < 70 ? 14 : 24;
-            int sections = p.path == null ? 1 : p.path.Length - 1;
-            Vector2 a = p.start;
-            for (int i = 1; i <= sections; i++)
-            {
-                var b = p.path == null ? p.start : p.path[i];
-                if (sections == 1) { a.x -= 24; b.x += 24; }
-                Line(mesh,a,b,width,baseColor);
-                if (p.points >= 85 && wet > 0)
-                    Line(mesh,a+Vector2.up*7,b+Vector2.up*7,2.5f,new Color(1,.91f,.7f,.32f * wet));
-                a = b;
-            }
-        }
-    }
-
-    float progress;
-    float brushFlash;
-    Color brushColor = Color.white;
 
     public void SetProgress(float value)
     {
@@ -62,18 +28,10 @@ public sealed class LacquerCurtainGraphic : MaskableGraphic
         SetVerticesDirty();
     }
 
-    public void PlayBrush(Color color)
-    {
-        brushColor = color;
-        brushFlash = 0.38f;
-        SetVerticesDirty();
-    }
-
     public void ResetVisual()
     {
         prints.Clear();
         progress = 0f;
-        brushFlash = 0f;
         SetVerticesDirty();
     }
 
@@ -81,15 +39,6 @@ public sealed class LacquerCurtainGraphic : MaskableGraphic
     {
         base.Awake();
         raycastTarget = false;
-    }
-
-    void Update()
-    {
-        if (brushFlash <= 0f)
-            return;
-
-        brushFlash = Mathf.Max(0f, brushFlash - Time.unscaledDeltaTime);
-        SetVerticesDirty();
     }
 
     protected override void OnPopulateMesh(VertexHelper mesh)
@@ -109,38 +58,28 @@ public sealed class LacquerCurtainGraphic : MaskableGraphic
         DrawRail(mesh, frame, curtain);
         CutPanel(mesh, Inset(curtain, -3f), 4f, new Color32(104, 71, 44, 255), new Color32(184, 142, 93, 255));
 
-        Gradient(mesh, curtain, new Color32(197, 171, 131, 255), new Color32(232, 214, 179, 255));
-        float coated = curtain.width * progress;
-        if (coated > .5f)
+        Color baseTone = Color.Lerp(new Color32(197, 171, 131, 255), new Color32(148, 89, 43, 255), progress);
+        Color sun = Color.Lerp(new Color32(232, 214, 179, 255), new Color32(219, 165, 94, 255), progress);
+        Gradient(mesh, curtain, baseTone, sun);
+
+        // A thin wash over the whole mat. The reflection breaks at the bamboo seams.
+        float strip = curtain.width / 104f;
+        for (int i = 0; i < 104; i++)
         {
-            Rect edge = new Rect(curtain.xMin, curtain.yMin, coated, curtain.height);
-            Gradient(mesh, edge, new Color32(177, 139, 105, 255), new Color32(214, 180, 148, 255));
-            for (int i = 0; i < 8; i++)
-            {
-                float y = Mathf.Lerp(edge.yMin + 16f, edge.yMax - 16f, (i + .5f) / 8f);
-                Line(mesh, new Vector2(edge.xMin, y), new Vector2(edge.xMax, y + 3f),
-                    i % 3 == 0 ? 6f : 2.2f, new Color(1f, .91f, .74f, i % 3 == 0 ? .16f : .105f));
-            }
+            float x = curtain.xMin + strip * (i + .015f);
+            float grain = Mathf.Sin(i * 5.13f) * .5f + .5f;
+            Gradient(mesh, new Rect(x, curtain.yMin, strip * .86f, curtain.height),
+                new Color(.27f, .13f, .06f, .084f * grain), new Color(1f, .93f, .74f, .085f * (1f - grain)));
+            float y = curtain.center.y + 46f + (x - curtain.center.x) * .21f;
+            float tint = (.024f + .12f * progress) * (.6f + .4f * grain);
+            Gradient(mesh, new Rect(x, y - 174f, strip * .97f, 174f), new Color(1f, .90f, .67f, 0f), new Color(1f, .90f, .67f, tint));
+            Gradient(mesh, new Rect(x, y, strip * .97f, 86f), new Color(1f, .90f, .67f, tint), new Color(1f, .90f, .67f, 0f));
         }
 
+        // Newest marks have priority on unusually long charts. Each dry path has at most 24 sections.
+        for (int i = prints.Count - 1; i >= 0 && mesh.currentVertCount < 60000; i--)
+            prints[i].Paint(mesh);
         DrawBamboo(mesh, curtain);
-        DrawPrints(mesh);
-
-        if (coated > .5f && progress < 1f)
-        {
-            float x = curtain.xMin + coated;
-            Line(mesh, new Vector2(x - 2f, curtain.yMin), new Vector2(x - 2f, curtain.yMax), 4f,
-                new Color(.99f, .90f, .74f, .36f));
-        }
-
-        if (brushFlash > 0f)
-        {
-            float strength = brushFlash / .38f;
-            Vector2 at = new Vector2(Mathf.Clamp(curtain.xMin + coated, curtain.xMin + 32f, curtain.xMax - 32f), curtain.center.y);
-            Color pigment = brushColor;
-            pigment.a = strength * .26f;
-            Halo(mesh, at, new Vector2(55f + 48f * (1f - strength), 79f), pigment);
-        }
     }
 
     static void DrawRail(VertexHelper mesh, Rect frame, Rect curtain)

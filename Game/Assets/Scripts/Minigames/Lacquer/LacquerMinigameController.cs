@@ -122,11 +122,11 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     Phase phase = Phase.Closed;
     Action exitRequested;
-    AudioSource audioSource;
-    AudioClip redClip;
-    AudioClip greenClip;
-    AudioClip strokeClip;
-    AudioClip missClip;
+    LacquerFoley foley;
+    LacquerBrushGraphic brush;
+    MarkSpec pairContact;
+    int perfectRun;
+    float sweepSpeed;
 
     RectTransform playArea;
     RectTransform noteLayer;
@@ -178,6 +178,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
         UpdateFeedbackFade();
         Keyboard keyboard = Keyboard.current;
+        if (phase == Phase.Ready && HandleCalibration(keyboard)) return;
 
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
         {
@@ -201,6 +202,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
                 break;
 
             case Phase.Result:
+                UpdateFinish();
                 if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
                     BeginCountdown();
                 else if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
@@ -253,6 +255,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             return;
 
         phase = Phase.Closed;
+        ResetPresentation();
         exitRequested = null;
         ClearActiveMarks();
         RestoreCursor();
@@ -269,10 +272,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void OnDestroy()
     {
-        Destroy(redClip);
-        Destroy(greenClip);
-        Destroy(strokeClip);
-        Destroy(missClip);
+        foley?.Dispose();
     }
 
     void RequestExit()
@@ -297,7 +297,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         }
 
         BuildUi();
-        PrepareAudio();
+        foley = new LacquerFoley(gameObject);
         PrepareMusic();
         initialized = true;
     }
@@ -559,7 +559,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             }
         }
         if (judgedCount >= schedule.Count && activeMarks.Count == 0 &&
-            (shortRound || !musicClockActive || songTime >= musicClip.length))
+            (shortRound || !musicClockActive || songTime >= musicClip.length - musicLead))
             FinishRound();
     }
 
@@ -687,6 +687,17 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
     {
         var spec = mark.spec;
         var timing = GetJudgement(Mathf.Abs(songTime - spec.targetTime) / spec.rhythm.Timing);
+        foley.Touch((int)spec.color, spec.type == MarkType.Stroke, spec.paired);
+        if (spec.paired)
+        {
+            if (pairContact != null && pairContact.targetTime == spec.targetTime && pairContact.color != spec.color)
+            {
+                brush.Join(pairContact.start.x, spec.start.x);
+                foley.Pair();
+                pairContact = null;
+            }
+            else pairContact = spec;
+        }
         if (spec.type == MarkType.Tap)
         {
             Judge(mark, timing);
@@ -694,7 +705,18 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         }
         mark.holding = true;
         mark.startJudgement = timing;
-        mark.graphic.SetStrokeProgress(Mathf.InverseLerp(spec.targetTime, spec.endTime, songTime));
+        PaintHeld(mark);
+    }
+
+    void PaintHeld(ActiveMark mark)
+    {
+        var spec = mark.spec;
+        int hand = (int)spec.color;
+        float fraction = Mathf.InverseLerp(spec.targetTime, spec.endTime, songTime);
+        mark.graphic.SetStrokeProgress(fraction);
+        int points = mark.startJudgement == Judgement.Perfect ? 100 : mark.startJudgement == Judgement.Great ? 85 : 65;
+        brush.Brush(hand, new LacquerImprint(spec.start, spec.path, GetPaintColor(spec.color), points, fraction));
+        foley.Brush(hand, sweepSpeed, spec.paired);
     }
 
     void UpdateHeldMarks(Keyboard keyboard)
@@ -717,7 +739,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
                 Judge(mark, mark.startJudgement);
                 continue;
             }
-            mark.graphic.SetStrokeProgress(Mathf.InverseLerp(spec.targetTime, spec.endTime, songTime));
+            PaintHeld(mark);
         }
     }
 
@@ -791,22 +813,16 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
         score += points;
         maxCombo = Mathf.Max(maxCombo, combo);
-        curtainGraphic.SetProgress((judgedCount - missCount) / (float)TotalMarks);
-        curtainGraphic.LeaveMark(mark.spec.start, mark.spec.path, GetPaintColor(mark.spec.color), points);
-
-        if (judgement != Judgement.Miss)
-        {
-            Color paint = GetPaintColor(mark.spec.color);
-            curtainGraphic.PlayBrush(paint);
-            if (mark.spec.type == MarkType.Stroke)
-                PlayClip(strokeClip, 0.62f);
-            else
-                PlayClip(mark.spec.color == PaintColor.Red ? redClip : greenClip, 0.54f);
-        }
-        else
-        {
-            PlayClip(missClip, 0.38f);
-        }
+        bool missed = judgement == Judgement.Miss;
+        bool perfect = judgement == Judgement.Perfect;
+        perfectRun = perfect ? perfectRun + 1 : 0;
+        int hand = (int)spec.color;
+        float amount = missed ? (mark.holding ? mark.graphic.Painted : 0f) : 1f;
+        var print = new LacquerImprint(spec.start, spec.path, GetPaintColor(spec.color), points, amount);
+        foley.EndMark(hand, mark.holding, missed, perfect);
+        brush.Deposit(hand, print, mark.holding, perfectRun);
+        curtainGraphic.SetProgress(score / (TotalMarks * 100f));
+        curtainGraphic.LeaveMark(print);
 
         Recycle(mark);
         UpdateHud();
@@ -832,8 +848,9 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             gameMinutes = gameMinutesCost
         };
 
-        ShowResultDetails(result);
         pendingResult = result;
+        ShowResultDetails(result);
+        BeginFinish();
         Completed?.Invoke(result);
         Debug.Log("刷大漆完成：评级 " + grade + "，准确率 " + (accuracy * 100f).ToString("0.0") +
                   "%；游戏内用时 " + gameMinutesCost + " 分钟。", this);
@@ -854,6 +871,9 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void ResetScore()
     {
+        ResetPresentation();
+        pairContact = null;
+        perfectRun = 0;
         nextSpawnIndex = 0;
         judgedCount = 0;
         score = 0;
@@ -883,6 +903,11 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             return;
 
         float y = ScanYAt(time, out _);
+        float travel = y - scanLine.anchoredPosition.y;
+        float velocity = phase == Phase.Playing
+            ? Mathf.Clamp(travel / (Mathf.Max(.001f, Time.unscaledDeltaTime) * 225f), -1f, 1f) : 0f;
+        sweepSpeed = Mathf.Abs(velocity);
+        brush.Sweep(y, velocity);
         scanLine.anchoredPosition = new Vector2(0f, y);
         scanGlow.anchoredPosition = new Vector2(0f, y);
     }
@@ -929,7 +954,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         feedbackGroup.alpha = 1f;
         feedbackRemaining = FeedbackDuration;
         feedbackText.rectTransform.anchoredPosition = feedbackOrigin;
-        feedbackText.rectTransform.localScale = Vector3.one * 1.22f;
+        feedbackText.rectTransform.localScale = Vector3.one * .91f;
     }
 
     void ClearFeedback()
@@ -946,9 +971,11 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
         feedbackRemaining = Mathf.Max(0f, feedbackRemaining - Time.unscaledDeltaTime);
         float t = 1f - feedbackRemaining / FeedbackDuration;
-        float rise = 1f - (1f-t)*(1f-t);
+        float rise = 1f - (1f - t) * (1f - t);
         feedbackText.rectTransform.anchoredPosition = feedbackOrigin + Vector2.up * (46f * rise);
-        feedbackText.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.22f, 1f, Mathf.SmoothStep(0, 1, t * 4));
+        float pop = Mathf.Clamp01((FeedbackDuration - feedbackRemaining) / .115f);
+        feedbackText.rectTransform.localScale = Vector3.one *
+            (Mathf.Lerp(.91f, 1f, pop) + Mathf.Sin(pop * Mathf.PI) * .095f);
         feedbackGroup.alpha = Mathf.SmoothStep(0, 1, feedbackRemaining / .21f);
         if (feedbackRemaining <= 0f) feedbackText.text = "";
     }
@@ -979,48 +1006,6 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         Cursor.lockState = previousCursorLock;
         Cursor.visible = previousCursorVisible;
         cursorStateStored = false;
-    }
-
-    void PrepareAudio()
-    {
-        audioSource = GetComponent<AudioSource>();
-        if (audioSource == null)
-            audioSource = gameObject.AddComponent<AudioSource>();
-        audioSource.playOnAwake = false;
-        audioSource.spatialBlend = 0f;
-        audioSource.volume = 0.65f;
-
-        redClip = CreateTone("Lacquer_Red", 430f, 0.085f, 0.04f);
-        greenClip = CreateTone("Lacquer_Green", 585f, 0.085f, 0.04f);
-        strokeClip = CreateTone("Lacquer_Stroke", 720f, 0.15f, 0.08f);
-        missClip = CreateTone("Lacquer_Miss", 115f, 0.12f, 0.14f);
-    }
-
-    static AudioClip CreateTone(string name, float frequency, float duration, float noiseAmount)
-    {
-        const int sampleRate = 22050;
-        int sampleCount = Mathf.CeilToInt(sampleRate * duration);
-        float[] samples = new float[sampleCount];
-        var random = new System.Random(name.GetHashCode());
-
-        for (int i = 0; i < sampleCount; i++)
-        {
-            float time = i / (float)sampleRate;
-            float envelope = 1f - i / (float)sampleCount;
-            float tone = Mathf.Sin(Mathf.PI * 2f * frequency * time) * 0.62f;
-            float noise = ((float)random.NextDouble() * 2f - 1f) * noiseAmount;
-            samples[i] = (tone + noise) * envelope;
-        }
-
-        AudioClip clip = AudioClip.Create(name, sampleCount, 1, sampleRate, false);
-        clip.SetData(samples, 0);
-        return clip;
-    }
-
-    void PlayClip(AudioClip clip, float volume)
-    {
-        if (audioSource != null && clip != null)
-            audioSource.PlayOneShot(clip, musicClockActive ? volume * 0.7f : volume);
     }
 
     void ApplyDifficultyPreset()

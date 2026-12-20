@@ -1081,7 +1081,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &113733360
 Transform:
   m_ObjectHideFlags: 0
@@ -12090,13 +12090,12 @@ MonoBehaviour:
   gameMinutesCost: 20
   scanPassDuration: 5.6
   preShowTime: 1.05
-  difficultyPresetVersion: 1
-  perfectWindow: 0.1
-  greatWindow: 0.2
-  goodWindow: 0.32
-  missWindow: 0.48
+  difficultyPresetVersion: 2
+  perfectWindow: 0.05
+  greatWindow: 0.1
+  goodWindow: 0.155
+  missWindow: 0.2
   fallbackStrokeSeconds: 1.7
-  dragCorridor: 66
 --- !u!54 &1557651061
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -12250,7 +12249,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1580485083
 Transform:
   m_ObjectHideFlags: 0
@@ -15384,12 +15383,6 @@ MonoBehaviour:
   knotEvery: 5
   gameMinutesCost: 60
   spawnInterval: 0.46
-  noteTravelTime: 2.2
-  perfectWindow: 0.075
-  greatWindow: 0.145
-  goodWindow: 0.24
-  missWindow: 0.31
-  chordGrace: 0.14
 --- !u!54 &1899857730
 Rigidbody:
   m_ObjectHideFlags: 0

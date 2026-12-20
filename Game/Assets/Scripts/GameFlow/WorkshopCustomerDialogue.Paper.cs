@@ -45,7 +45,7 @@ internal sealed partial class WorkshopCustomerDialogue
         }
     }
 
-    void Sign(WorkshopOrder order, bool batch)
+    internal void Sign(WorkshopOrder order, bool batch)
     {
         if (!order.AcceptPaperBatch(batch)) return;
         view.SetContent($"纸坊签收 · +{(batch ? 350 + order.BatchBonus : 390)} 元",
@@ -151,7 +151,7 @@ internal sealed partial class WorkshopCustomerDialogue
         paper.anchorMax = new Vector2(.95f, stamped || order.PaperStep >= 2 ? .94f : .07f);
     }
 
-    void BeginPull(WorkshopOrder order)
+    internal void BeginPull(WorkshopOrder order)
     {
         PresentPaper(order, false);
         pulling = true;

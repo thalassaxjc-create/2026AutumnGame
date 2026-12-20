@@ -252,6 +252,13 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         view.ShowTool(3, true, $"编帘可获 S+，成品综合 S+ 加价 {order.SPlusPremiumPercent}%。");
     }
 
+    internal void OpenTeaTip()
+    {
+        viewingOfficialTip = true;
+        feedback = null;
+        Refresh();
+    }
+
     void ShowOfficialTip(WorkshopOrder order)
     {
         string description = order.OfficialJobCompleted ? "王老板：府上的纸已经验完了，管事把工钱结清了。"
@@ -282,7 +289,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         view.SetPrimary(action, OpenOfficialInspection, order.CanInspectOfficialPaper);
     }
 
-    void OpenOfficialInspection()
+    internal void OpenOfficialInspection()
     {
         var order = WorkshopOrder.Current;
         var inspection = order?.OpenOfficialInspection();
@@ -300,7 +307,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (order.OfficialTipUnlocked)
             view.SetHeaderAction(order.HasOfficialTip ? "府上差事" : "打听消息",
-                () => { viewingOfficialTip = true; feedback = null; Refresh(); });
+                OpenTeaTip);
     }
 
     void ShowTea(WorkshopOrder order)

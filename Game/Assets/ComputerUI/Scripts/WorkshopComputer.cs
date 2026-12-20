@@ -60,7 +60,7 @@ public sealed class WorkshopComputer : MonoBehaviour
             Open();
     }
 
-    void Open()
+    internal void Open()
     {
         SetPrompt(false);
         if (EventSystem.current == null)

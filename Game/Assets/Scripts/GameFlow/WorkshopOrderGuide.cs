@@ -42,7 +42,8 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void SetRecordingSpawn()
     {
-        if (DayThreeRecordingRequested)
+        if (SegmentPractice.Requested) SegmentPractice.Initialize();
+        else if (DayThreeRecordingRequested)
             SceneTransitionState.PendingSpawnId = SceneTransitionState.SpawnHomeExteriorEast;
     }
 #endif
@@ -61,7 +62,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         if (WorkshopPracticeMode.Enabled)
             return;
 #if UNITY_EDITOR
-        if (UnityEditor.SessionState.GetBool("BambooHarvest.StartPreview", false))
+        if (!SegmentPractice.Active && UnityEditor.SessionState.GetBool("BambooHarvest.StartPreview", false))
             return;
 #endif
         SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -76,6 +77,9 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
         if (WorkshopOrder.Current == null)
         {
+#if UNITY_EDITOR
+            if (SegmentPractice.Active) return;
+#endif
             if (scene.name != SceneTransitionState.WorldSceneName)
                 return;
             var settings = Resources.Load<WorkshopOrderSettings>("WorkshopOrderSettings");
@@ -111,7 +115,11 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         var root = new GameObject("主线订单引导", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),
             typeof(GraphicRaycaster));
         SceneManager.MoveGameObjectToScene(root, scene);
-        root.AddComponent<WorkshopOrderGuide>().Configure(scene, openingAlreadyShown);
+        var guide = root.AddComponent<WorkshopOrderGuide>();
+        guide.Configure(scene, openingAlreadyShown);
+#if UNITY_EDITOR
+        SegmentPractice.OnGuideReady(guide);
+#endif
     }
 
     void Configure(Scene scene, bool openingAlreadyShown)

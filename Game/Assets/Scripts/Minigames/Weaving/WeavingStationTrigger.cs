@@ -100,20 +100,22 @@ public sealed class WeavingStationTrigger : MonoBehaviour
             InteractionPromptUI.Hide();
     }
 
-    void OpenTeaching()
+    void OpenTeaching() => StartTeaching(playerInRange, false);
+
+    internal void StartTeaching(PlayerController teacher, bool fromMenu)
     {
-        if (minigameOpen || playerInRange == null || SceneTransitionState.IsLoading || GameFlowModalState.IsInteractionBlocked)
+        if (minigameOpen || teacher == null || SceneTransitionState.IsLoading || GameFlowModalState.IsInteractionBlocked)
             return;
         ResolveController();
         if (minigameController == null)
             return;
-        directPractice = false;
-        activePlayer = playerInRange;
-        playerWasEnabled = playerInRange.enabled;
+        directPractice = fromMenu;
+        activePlayer = teacher;
+        playerWasEnabled = teacher.enabled;
         minigameOpen = true;
         order = null;
         GameFlowModalState.Acquire(this);
-        playerInRange.enabled = false;
+        teacher.enabled = false;
         minigameController.OpenLesson(CloseMinigame);
     }
 
@@ -129,7 +131,7 @@ public sealed class WeavingStationTrigger : MonoBehaviour
             OpenFor(FindFirstObjectByType<PlayerController>(), true, day, challenge);
     }
 
-    void OpenFor(PlayerController player, bool practiceFromMenu, int practiceDay = 1, bool practiceShort = false)
+    internal void OpenFor(PlayerController player, bool practiceFromMenu, int practiceDay = 1, bool practiceShort = false)
     {
         if (minigameOpen || player == null || SceneTransitionState.IsLoading || GameFlowModalState.IsInteractionBlocked)
             return;

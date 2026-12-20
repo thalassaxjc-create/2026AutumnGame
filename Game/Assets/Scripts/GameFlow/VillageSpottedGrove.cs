@@ -176,6 +176,25 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         }
     }
 
+#if UNITY_EDITOR
+    internal void PreviewResult(PlayerController visitor, bool caught)
+    {
+        PreviewVisit(visitor, false);
+        Resolve(WorkshopOrder.Current, caught);
+    }
+
+    internal void PreviewVisit(PlayerController visitor, bool chop)
+    {
+        player = visitor;
+        SegmentPractice.MoveNear(visitor, entrance.position + transform.right * .8f);
+        BeginSneaking();
+        if (active != this) throw new System.InvalidOperationException("无法开始斑竹地潜行。");
+        if (!chop) return;
+        SegmentPractice.MoveNear(visitor, bamboo.position - transform.right);
+        BeginChop();
+    }
+#endif
+
     void BeginSneaking()
     {
         if (WorkshopOrder.Current?.BeginSpottedBambooAttempt() != true)

@@ -7,11 +7,12 @@ public static class WorkshopPracticeMode
 #if UNITY_EDITOR
     public const string PreferenceKey = "AutumnGame.WorkshopPractice";
     public static bool Enabled { get; private set; }
+    internal static bool IsSandbox => Enabled || SegmentPractice.Active;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void StartSession()
     {
-        Enabled = !WorkshopOrderGuide.DayThreeRecordingRequested &&
+        Enabled = !SegmentPractice.Requested && !WorkshopOrderGuide.DayThreeRecordingRequested &&
             UnityEditor.SessionState.GetBool(PreferenceKey, false);
     }
 
@@ -23,5 +24,6 @@ public static class WorkshopPracticeMode
     }
 #else
     public static bool Enabled => false;
+    internal static bool IsSandbox => false;
 #endif
 }

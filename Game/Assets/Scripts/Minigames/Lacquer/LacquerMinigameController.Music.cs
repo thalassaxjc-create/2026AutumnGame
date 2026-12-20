@@ -27,6 +27,7 @@ public sealed partial class LacquerMinigameController
     AudioSource musicSource;
     int trackIndex = -1;
     double musicDspStart;
+    float musicLead;
     bool musicClockActive;
     bool shortRound;
     bool staged;
@@ -161,11 +162,14 @@ public sealed partial class LacquerMinigameController
             return;
 
         float leadIn = Mathf.Max(0.15f, preShowTime * schedule[0].rhythm.Approach - musicChart.cues[0].start);
+        // Compensate only the playback device. The guide, chart and judgement share the original clock.
+        musicLead = MusicLeadMs * .001f;
+        leadIn += Mathf.Max(0f, musicLead);
         musicDspStart = AudioSettings.dspTime + leadIn;
         songTime = -leadIn;
         musicSource.timeSamples = Mathf.RoundToInt(excerptStart * musicClip.frequency);
         musicClockActive = true;
-        musicSource.PlayScheduled(musicDspStart);
+        musicSource.PlayScheduled(musicDspStart - musicLead);
     }
 
     void StopMusic()
