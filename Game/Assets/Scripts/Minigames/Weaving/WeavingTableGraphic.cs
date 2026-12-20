@@ -29,6 +29,8 @@ public sealed class WeavingTableGraphic : MaskableGraphic
     static readonly Color ThreadShade = new Color32(178, 145, 100, 255);
     static float Scale(float z) => 1f / (1f + z * .085f);
     static Vector2 At(float x, float z) => new Vector2(x, 137f * z) * Scale(z) - new Vector2(0, 48);
+    internal static Vector2 GuidePoint(float z, int side) =>
+        At(side * SocketX, z) + Vector2.up * 116f;
     static Color Alpha(Color c, float a) { c.a = a; return c; }
 
     protected override void Awake()
@@ -177,6 +179,12 @@ public sealed class WeavingTableGraphic : MaskableGraphic
             bool active = target && live;
             Socket(v, z, side, socket, scale, accent, active, latched, flight, hold, pull);
             if (!target) continue;
+            if (active && Table.Highlight(index))
+            {
+                var gold = new Color(1f, .85f, .27f);
+                Halo(v, socket, Vector2.one * (104f * scale), Alpha(gold, .42f));
+                Ring(v, socket, (68f + 5f * Mathf.Sin(Time.unscaledTime * 8f)) * scale, 6f, gold);
+            }
 
             if (row.points != 0 && age < .36f)
                 Impact(v, socket, scale, side, age, row.points > 0, index);

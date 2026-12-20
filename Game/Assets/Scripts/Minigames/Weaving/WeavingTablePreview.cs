@@ -95,6 +95,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
         music.clip = song;
         Ready = true;
         tutorial = false;
+        liveGuide = null;
         ResetRound();
         view.Prepare(number, sprint, lesson, automaticShuttle);
     }
@@ -138,15 +139,21 @@ public sealed class WeavingTablePreview : MonoBehaviour
 
     internal void HideIntro() => view.HideIntro();
 
-    internal bool Begin(bool pupil)
+    FirstCraftGuide liveGuide;
+    internal bool LiveGuideCompleted => liveGuide != null && Next >= Mathf.Min(Rows.Length, Mathf.Max(4, firstPull + 1));
+    internal bool Highlight(int index) => tutorial && index == Next && index < Rows.Length &&
+        (index < 4 || index == firstPull) && Rows[index].beat - Clock <= Rows[index].notice;
+
+    internal bool Begin(bool pupil, bool guided = false)
     {
         music.Stop();
         clicks.Stop();
         Ready = false;
         ResetRound();
-        tutorial = day == 1 && !sprint && !lesson && !TutorialSeen();
+        liveGuide = guided ? new FirstCraftGuide() : null;
+        tutorial = guided || (WorkshopPracticeMode.Enabled && day == 1 && !sprint && !lesson && !TutorialSeen());
         holdHintShown = false;
-        firstPull = lesson || TutorialSeen(HoldTutorialKey)
+        firstPull = !tutorial || (!guided && TutorialSeen(HoldTutorialKey))
             ? -1 : System.Array.FindIndex(Rows, row => row.pullSeconds > 0f);
         view.Play(pupil);
         bool useMusic = music.clip && music.clip.loadState == AudioDataLoadState.Loaded;
@@ -163,7 +170,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
 
     internal bool Tick(Keyboard keyboard, bool timedByMusic, bool pupil)
     {
-        Clock = timedByMusic ? (float)(AudioSettings.dspTime - origin) : Clock + Time.unscaledDeltaTime;
+        if (liveGuide?.Waiting != true) Clock = timedByMusic ? (float)(AudioSettings.dspTime - origin) : Clock + Time.unscaledDeltaTime;
         if (pupil)
             DrivePupil();
         else
@@ -172,7 +179,23 @@ public sealed class WeavingTablePreview : MonoBehaviour
                 (keyboard.jKey.wasPressedThisFrame ? 2 : 0);
             int down = keyboard == null ? 0 : (keyboard.fKey.isPressed && !keyboard.fKey.wasReleasedThisFrame ? 1 : 0) |
                 (keyboard.jKey.isPressed && !keyboard.jKey.wasReleasedThisFrame ? 2 : 0);
-            Evaluate(pressed, down);
+            if (liveGuide != null && Highlight(Next) && !Pulling)
+            {
+                var row = Rows[Next];
+                if (Clock >= row.beat)
+                {
+                    Clock = row.beat;
+                    liveGuide.Wait(timedByMusic ? music : null);
+                }
+                int expected = (int)row.kind;
+                if (row.beat - Clock <= Window && (down & expected) == expected &&
+                    (pressed & expected) != 0)
+                {
+                    liveGuide.Continue(timedByMusic ? music : null, ref origin);
+                    Evaluate(expected, down);
+                }
+            }
+            else Evaluate(pressed, down);
         }
         RefreshTable();
         return Next == Rows.Length && Clock - Rows[^1].resolvedAt >= .48f &&
@@ -313,31 +336,24 @@ public sealed class WeavingTablePreview : MonoBehaviour
     {
         Scroll = Mathf.Min(PositionAt(Clock), Rows.Length - .35f);
         view.Refresh();
-        // Only the first visible red ribbon teaches the gesture. Do not consume
-        // the lesson if the player leaves before reaching that beat.
-        if (firstPull >= Next && Rows[firstPull].beat - Clock <= HoldNotice)
+        hint.enabled = Highlight(Next);
+        if (!hint.enabled) return;
+        if (liveGuide == null && Next == 0 && !TutorialSeen()) RememberTutorial();
+        if (liveGuide == null && Next == firstPull && !holdHintShown)
         {
-            if (!holdHintShown)
-            {
-                holdHintShown = true;
-                RememberTutorial(HoldTutorialKey);
-                hint.text = Rows[firstPull].kind == KeySide.F
-                    ? "红条  ·  木梭入环时长按 F，金线收尽松手"
-                    : "红条  ·  木梭入环时长按 J，金线收尽松手";
-                hint.rectTransform.anchoredPosition = new Vector2(0, -340);
-                hint.enabled = true;
-            }
-            return;
+            holdHintShown = true;
+            RememberTutorial(HoldTutorialKey);
         }
-        bool show = tutorial && Next < 4 && Next < Rows.Length && Rows[Next].beat - Clock < .96f;
-        if (show && !hint.enabled && Next == 0) RememberTutorial();
-        if (hint.enabled != show) hint.enabled = show;
-        if (!show) return;
-        var keys = Rows[Next].kind;
-        hint.text = keys == KeySide.Both ? "线结入环  ·  同按 F + J" :
-            keys == KeySide.F ? "左梭入环  ·  按 F" : "右梭入环  ·  按 J";
-        float x = keys == KeySide.F ? -741f : keys == KeySide.J ? 741f : 0f;
-        hint.rectTransform.anchoredPosition = new Vector2(x, (x == 0 ? 236f : -43f) + 5f*Mathf.Sin(5f*Clock));
+        var row = Rows[Next];
+        bool left = row.kind == KeySide.F;
+        bool chord = row.kind == KeySide.Both;
+        hint.text = chord ? "同时按 F + J" : Pulling ? (left ? "按住 F 不放" : "按住 J 不放") :
+            row.pullSeconds > 0 ? (left ? "长按 F" : "长按 J") : left ? "按 F" : "按 J";
+        hint.color = new Color32(255, 232, 132, 255);
+        hint.fontSize = 60;
+        hint.rectTransform.sizeDelta = new Vector2(500, 100);
+        hint.rectTransform.anchoredPosition = WeavingTableGraphic.GuidePoint(Next - Scroll,
+            chord ? 0 : left ? -1 : 1);
     }
 
     void OnDisable()

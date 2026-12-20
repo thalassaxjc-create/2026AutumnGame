@@ -25,6 +25,26 @@ public class BambooFinishingTests
     }
 
     [Test]
+    public void FirstGateCueLeadsToCleanCrossing()
+    {
+        var model = Ready();
+        Assert.IsTrue(model.Advance());
+        var cue = typeof(BambooCraftProgress).GetProperty("NeedsGuideLift",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        int lifts = 0;
+        for (int i = 0; i < 200 && model.GatesCompleted == 0; i++)
+        {
+            bool tap = !model.InFlight || (bool)cue.GetValue(model);
+            if (tap) lifts++;
+            model.TickFinishing(.016f, tap, false);
+        }
+        Assert.Greater(lifts, 1);
+        Assert.AreEqual(1, model.GatesCompleted);
+        Assert.IsFalse(model.GateDamaged);
+        Assert.IsFalse((bool)cue.GetValue(model));
+    }
+
+    [Test]
     public void FourProcessedPiecesAreRequiredAndReservedOnlyOnce()
     {
         var empty = new BambooCraftProgress(() => 0.5f, () => false);
@@ -299,6 +319,8 @@ public class BambooFinishingTests
         var station = Object.FindFirstObjectByType<BambooWorkbench>();
         MoveToStation();
         yield return Frames(3);
+        // This case deliberately misses all gates, as a returning player.
+        TutorialProgress.MarkCompleted("bamboo.firstGate");
         yield return Press(keyboard, Key.E);
         Assert.That(station.IsOpen, Is.True);
         GreenBambooBag.AddOne();
@@ -321,7 +343,8 @@ public class BambooFinishingTests
         Assert.That(station.Progress.InFlight, Is.True);
         while (station.Progress.IsGateStage)
         {
-            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline));
+            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline),
+                $"open={station.IsOpen}, stage={station.Progress.Stage}, time={station.Progress.FlightTime}, scale={Time.timeScale}");
             yield return null;
         }
         Assert.That(station.Progress.GatesCompleted, Is.EqualTo(6));

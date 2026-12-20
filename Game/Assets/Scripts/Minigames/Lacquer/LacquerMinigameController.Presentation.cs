@@ -21,7 +21,7 @@ public sealed partial class LacquerMinigameController
     Text accuracyText;
     Text feedbackText;
     CanvasGroup feedbackGroup;
-    Text countdownText;
+    Text countdownText, guideText;
     Text resultGrade;
     Text resultAccuracy;
     Text resultCombo;
@@ -88,17 +88,23 @@ public sealed partial class LacquerMinigameController
         DiamondInlay(scanLine, 580f, 0f, 8f, Ink);
         noteLayer = CreateRect(playArea, "LacquerMarks", Vector2.zero, Vector2.zero);
         Stretch(noteLayer);
+        guideText = Label(playArea, "LiveGuide", "", 56, Ivory, 0, 0, 520, 96, TextAnchor.MiddleCenter, true);
+        var outline = guideText.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color32(40, 20, 8, 255);
+        outline.effectDistance = new Vector2(3, -3);
+        guideText.enabled = false;
 
         // The paint pots stay with the title. Leave the full width of the bench to the rhythm.
         var pots = CreateRect(layout, "PaletteTools", new Vector2(-415, 426), new Vector2(293, 94));
         pots.localScale = Vector3.one * .72f;
         pots.gameObject.AddComponent<LacquerToolsGraphic>().SetPaintColors(RedLacquer, GreenLacquer);
-        RectTransform feedbackPlate = Surface(layout, "FeedbackPlate", 0f, -409f, 202f, 51f,
-            new Color32(63, 43, 32, 255), new Color32(91, 66, 46, 255), Brass, 10f);
-        feedbackGroup = feedbackPlate.gameObject.AddComponent<CanvasGroup>();
-        feedbackGroup.alpha = 0f;
+        feedbackText = Label(playArea, "Feedback", "", 52, Ivory, 0, 0, 290, 112, TextAnchor.MiddleCenter, true);
+        var feedbackOutline = feedbackText.gameObject.AddComponent<Outline>();
+        feedbackOutline.effectColor = new Color32(43, 22, 12, 250);
+        feedbackOutline.effectDistance = new Vector2(3, -3);
+        feedbackGroup = feedbackText.gameObject.AddComponent<CanvasGroup>();
+        feedbackGroup.alpha = 0;
         feedbackGroup.blocksRaycasts = false;
-        feedbackText = Label(feedbackPlate, "Feedback", "", 24, Ivory, 0f, 0f, 188f, 41f, TextAnchor.MiddleCenter, true);
 
         Label(layout, "Coverage", "刷漆进度", 24, MutedInk, -505f, -410f, 278f, 40f, TextAnchor.MiddleLeft);
         progressText = Label(layout, "Progress", "", 39, Ink, 450f, -408f, 388f, 53f, TextAnchor.MiddleRight, true);
@@ -113,14 +119,14 @@ public sealed partial class LacquerMinigameController
             Flat(rail, "Measure", (i / 10f - .5f) * 1288f, -9f, 1f, 5f, PaperRule);
         RectTransform intro = PaperCard(layout, "IntroPanel", 0f, -294f, 820f, 207f);
         introPanel = intro.gameObject;
-        Label(intro, "Red", "红漆  ←", 32, new Color32(157, 46, 34, 255), -206, 54, 198, 52, TextAnchor.MiddleCenter, true);
-        Label(intro, "Green", "绿漆  →", 32, new Color32(31, 100, 65, 255), 0, 54, 198, 52, TextAnchor.MiddleCenter, true);
-        Label(intro, "Pair", "双色齐按", 30, Ink, 206, 54, 198, 52, TextAnchor.MiddleCenter);
-        Label(intro, "Gesture", "白线扫到时，圆点轻按，长条按至末端", 26, Ink,
+        Label(intro, "Red", "红漆  ←", 22, new Color32(157, 46, 34, 255), -206, 54, 198, 52, TextAnchor.MiddleCenter, true);
+        Label(intro, "Green", "绿漆  →", 22, new Color32(31, 100, 65, 255), 0, 54, 198, 52, TextAnchor.MiddleCenter, true);
+        Label(intro, "Pair", "双色齐按", 22, Ink, 206, 54, 198, 52, TextAnchor.MiddleCenter);
+        Label(intro, "Gesture", "白线扫到时，圆点轻按，长条按至末端", 20, Ink,
             0f, 3f, 766f, 44f, TextAnchor.MiddleCenter);
-        RectTransform begin = Surface(intro, "Start", 0f, -55f, 245f, 51f,
+        RectTransform begin = Surface(intro, "Start", 0f, -51f, 390f, 72f,
             new Color32(65, 44, 31, 255), new Color32(106, 71, 45, 255), Brass, 8f);
-        Label(begin, "Label", "空格 · 开始", 26, Ivory, 0f, 0f, 220f, 46f, TextAnchor.MiddleCenter, true);
+        Label(begin, "Label", "按空格开始", 52, Ivory, 0f, 0f, 360f, 68f, TextAnchor.MiddleCenter, true);
         Label(intro, "Exit", "Esc  返回工位", 20, MutedInk, 645f, -157f, 320f, 41f, TextAnchor.MiddleRight);
 
         RectTransform count = PaperCard(playArea, "Countdown", 0f, 12f, 302f, 173f);

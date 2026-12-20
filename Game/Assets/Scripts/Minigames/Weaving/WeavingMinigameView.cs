@@ -76,7 +76,10 @@ internal sealed class WeavingMinigameView
         Rule(right, 307, 252);
         Label("连击", "连  击", right, 253, 23, Muted);
         chain = Label("连击数", "", right, 197, 50, Gold);
-        feedback = Label("落梭", "", right, 122, 33, Gold, 340, true);
+        feedback = Label("落梭", "", 0, 0, 60, Gold, 460, true);
+        var judgementOutline = feedback.gameObject.AddComponent<Outline>();
+        judgementOutline.effectColor = new Color32(35, 19, 11, 250);
+        judgementOutline.effectDistance = new Vector2(3, -3);
         Label("进度", "已 编 道 数", left, -255, 22, Muted);
         count = Label("道数", "", left, -312, 39, Silk);
         Rule(left, -365, 206);
@@ -94,11 +97,11 @@ internal sealed class WeavingMinigameView
         intro = panel.gameObject;
         intro.AddComponent<WeavingSurfaceGraphic>().Configure(
             new Color32(24, 15, 11, 241), new Color32(51, 33, 19, 247), Gold, 18f);
-        Label("时机", "木梭入环时按键", 0, 53, 23, Gold, 620);
-        Label("按键", "左梭  F      右梭  J      线结  F + J", 0, 12, 30, Silk, 660, true);
-        Rule(-200, -46, 156);
-        Rule(200, -46, 156);
-        Label("起梭", "空格  ·  开始", 0, -46, 32, Gold, 308, true);
+        Label("时机", "木梭入环时按键", 0, 62, 20, Gold, 620);
+        Label("按键", "左梭  F      右梭  J      线结  F + J", 0, 30, 22, Silk, 660, true);
+        Rule(-254, -32, 112);
+        Rule(254, -32, 112);
+        Label("起梭", "按空格开始", 0, -32, 53, Gold, 390, true);
         upgrade = Label("木梭", "", 0, -85, 21, Muted, 630);
         panel = Rect(stage, "收帘", 0, 12, 690, 574);
         summary = panel.gameObject;
@@ -171,6 +174,8 @@ internal sealed class WeavingMinigameView
             pulled ? "收线" : row.finale ? "金结收帘" : row.returning ? "回梭" :
             row.sustain ? "换梭" : value == 100 ? "严丝合缝" : "合拍";
         feedback.color = value == 100 ? Gold : value > 0 ? Jade : Miss;
+        feedback.canvasRenderer.SetAlpha(1f);
+        feedback.rectTransform.localScale = Vector3.one * 1.17f;
         feedback.enabled = true;
     }
 
@@ -189,6 +194,7 @@ internal sealed class WeavingMinigameView
         if (feedback.enabled)
         {
             feedback.enabled = elapsed < .48f;
+            feedback.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.17f, 1f, Mathf.Clamp01(elapsed / .12f));
             feedback.canvasRenderer.SetAlpha(Mathf.Clamp01((.48f - elapsed) / .16f));
         }
     }

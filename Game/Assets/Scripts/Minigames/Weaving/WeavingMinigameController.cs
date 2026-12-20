@@ -145,7 +145,10 @@ public sealed class WeavingMinigameController : MonoBehaviour
         }
     }
 
-    public void Open(Action onExitRequested, int day = 1, bool useAutomaticShuttle = false, bool challenge = false)
+    bool guide;
+    const string GuideKey = "weaving.liveGuide";
+
+    public void Open(Action onExitRequested, int day = 1, bool useAutomaticShuttle = false, bool challenge = false, bool story = false)
     {
         if (IsOpen) return;
         ResolveCanvas();
@@ -158,6 +161,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
         }
 
         shortRound = challenge && !lessonMode;
+        guide = story && day == 1 && !challenge && !lessonMode && !TutorialProgress.IsCompleted(GuideKey);
         automaticShuttle = useAutomaticShuttle;
         exitRequested = onExitRequested;
         phase = Phase.Ready;
@@ -242,14 +246,23 @@ public sealed class WeavingMinigameController : MonoBehaviour
             }
         }
         if (phase == Phase.Loading && table.AudioReady) StartRound();
-        if (phase == Phase.Playing && table.Tick(keyboard, musicClockActive, lessonPupil))
-            FinishRound();
+        if (phase == Phase.Playing)
+        {
+            bool finished = table.Tick(keyboard, musicClockActive, lessonPupil);
+            if (guide && table.LiveGuideCompleted)
+            {
+                TutorialProgress.MarkCompleted(GuideKey);
+                guide = false;
+            }
+            if (finished) FinishRound();
+        }
     }
 
     void StartRound()
     {
         phase = Phase.Playing;
-        musicClockActive = table.Begin(lessonPupil);
+        musicClockActive = table.Begin(lessonPupil, guide);
+
     }
 
     void FinishRound()
