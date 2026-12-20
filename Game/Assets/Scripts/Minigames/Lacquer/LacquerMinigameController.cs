@@ -50,6 +50,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         Stroke
     }
 
+    const Key RedKey = Key.F, GreenKey = Key.J;
+
     enum PaintColor
     {
         Red,
@@ -498,9 +500,9 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
         if (keyboard != null)
         {
-            bool left = keyboard.leftArrowKey.wasPressedThisFrame;
-            bool right = keyboard.rightArrowKey.wasPressedThisFrame;
-            if (left || right) HandleKeys(left, right);
+            bool redPressed = keyboard[RedKey].wasPressedThisFrame;
+            bool greenPressed = keyboard[GreenKey].wasPressedThisFrame;
+            if (redPressed || greenPressed) HandleKeys(redPressed, greenPressed);
         }
         if (judgedCount >= schedule.Count && activeMarks.Count == 0 &&
             (shortRound || !musicClockActive || songTime >= musicClip.length))
@@ -564,14 +566,14 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         }
     }
 
-    void HandleKeys(bool left, bool right)
+    void HandleKeys(bool redPressed, bool greenPressed)
     {
-        ActiveMark red = left ? Nearest(PaintColor.Red) : null;
-        ActiveMark green = right ? Nearest(PaintColor.Green) : null;
+        ActiveMark red = redPressed ? Nearest(PaintColor.Red) : null;
+        ActiveMark green = greenPressed ? Nearest(PaintColor.Green) : null;
         if (red == null && green == null)
         {
             // An early press must not consume the upcoming note.
-            var other = Nearest(left ? PaintColor.Green : PaintColor.Red);
+            var other = Nearest(redPressed ? PaintColor.Green : PaintColor.Red);
             if (other != null) Judge(other, Judgement.Miss);
             return;
         }
@@ -583,7 +585,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
                 green = null;
             else red = null;
         }
-        if (left && right && (red == null || green == null))
+        if (redPressed && greenPressed && (red == null || green == null))
         {
             var single = red ?? green;
             if (!single.spec.paired)
@@ -632,7 +634,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
             var mark = activeMarks[i];
             if (!mark.holding) continue;
             var spec = mark.spec;
-            var key = spec.color == PaintColor.Red ? keyboard?.leftArrowKey : keyboard?.rightArrowKey;
+            var key = keyboard?[spec.color == PaintColor.Red ? RedKey : GreenKey];
             bool interrupted = key == null || !key.isPressed || key.wasReleasedThisFrame;
             float remaining = spec.endTime - songTime;
             if (interrupted && remaining > EarlyStrokeRelease * spec.rhythm.Timing)

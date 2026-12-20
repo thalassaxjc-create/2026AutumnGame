@@ -6,12 +6,14 @@ using static BambooBenchArt;
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class BambooBenchGraphic : MaskableGraphic
 {
-    bool drawing;
+    bool drawing, gates;
 
-    internal void SetDrawing(bool value)
+    internal void SetFinishing(bool finishing, bool gateStage)
     {
-        if (drawing == value) return;
-        drawing = value;
+        bool drawStage = finishing && !gateStage;
+        if (drawing == drawStage && gates == gateStage) return;
+        drawing = drawStage;
+        gates = gateStage;
         SetVerticesDirty();
     }
 
@@ -45,6 +47,11 @@ public sealed class BambooBenchGraphic : MaskableGraphic
         }
         Sprig(mesh, At(r, .004f, .98f), 1);
         Sprig(mesh, At(r, .996f, .95f), -1);
+        if (gates)
+        {
+            GateRack(mesh, r);
+            return;
+        }
         float deck = drawing ? .41f : .21f;
         Rect top = new Rect(r.x, r.y, r.width, r.height * deck);
         Wash(mesh, top, new Color32(67, 49, 36, 255), new Color32(166, 118, 70, 255));
@@ -73,6 +80,83 @@ public sealed class BambooBenchGraphic : MaskableGraphic
         }
         Box(mesh, new Rect(r.x, r.yMax - 3, r.width, 3), Umber);
         Box(mesh, new Rect(r.x, r.y, r.width, 4), Umber);
+    }
+
+    // 刀架和窗景固定在工作台上，运动的只有柱座和手里的篾片。
+    internal const float RailHeight = 24f;
+
+    static void GateBench(VertexHelper m, Rect r)
+    {
+        // 木窗和案面固定不动。下方的篾料留在刀架背后。
+        Color shade = new Color32(100, 71, 45, 255);
+        Color timber = new Color32(161, 116, 73, 255);
+        float sill = r.yMin + 83;
+        for (int side = 0; side < 2; side++)
+        {
+            float x = side == 0 ? r.xMin : r.xMax - 22;
+            Wash(m, new Rect(x, sill, 22, r.yMax - sill), shade, timber);
+            Box(m, new Rect(x + 4, sill, 2, r.yMax - sill), BronzeWood);
+            Box(m, new Rect(x + 16, sill, 6, r.yMax - sill), Cast);
+        }
+        Box(m, new Rect(r.xMin, sill, r.width, 11), shade);
+        Box(m, new Rect(r.xMin, sill + 7, r.width, 3), new Color32(209, 162, 100, 255));
+        Rect board = new Rect(r.xMin, r.yMin + RailHeight, r.width, sill - r.yMin - RailHeight);
+        Wash(m, board, new Color32(148, 100, 60, 255), new Color32(226, 182, 120, 255));
+        for (int j = 0; j < 126; j++)
+        {
+            var a = At(board, Noise(j+16) * .95f, Noise(j*23));
+            Stroke(m, a, a + new Vector2(9+Noise(j)*41,.3f), 1,
+                j % 2 == 0 ? new Color(.28f,.16f,.07f,.24f) : new Color(1,.85f,.53f,.33f));
+        }
+        for (int j = 1; j < 3; j++)
+        {
+            Vector2 a = At(board, 0, j * .33f);
+            Stroke(m, a, a + Vector2.right * board.width, 1.5f, Cast);
+        }
+        // 靠窗码好的篾片，压暗边缘使其和正在加工的篾尖区分开。
+        Vector2 left = At(board, .655f, .40f);
+        Vector2 right = At(board, .866f, .64f);
+        Stroke(m, left + Vector2.down * 4, right + Vector2.down * 4, 20, Cast);
+        for (int i = 0; i < 5; i++)
+        {
+            Vector2 a = left + new Vector2(Noise(i)*38 - 18, i*4);
+            Vector2 b = right + new Vector2(Noise(i+8)*44 - 22, i*3);
+            Stroke(m, a, b, 5, shade);
+            Stroke(m, a + Vector2.up, b + Vector2.up, 2.5f, new Color32(223, 179, 99, 255));
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            Vector2 p = Vector2.Lerp(left, right, .16f + i * .67f);
+            Stroke(m, p + new Vector2(3,-4), p + new Vector2(-4,19), 8, shade);
+            Stroke(m, p + new Vector2(5,-4), p + new Vector2(-2,19), 1.3f, BronzeWood);
+        }
+    }
+
+    static void GateRack(VertexHelper mesh, Rect r)
+    {
+        GateBench(mesh, r);
+        // 浅色窗纱压低远山对比，让篾尖的深色轮廓始终可读。
+        Wash(mesh, r, new Color(1, .87f, .59f, .36f), new Color(1, .96f, .79f, .13f));
+        for (int side = 0; side < 2; side++)
+        {
+            bool top = side == 1;
+            float y = top ? r.yMax - RailHeight : r.yMin;
+            var beam = new Rect(r.xMin, y, r.width, RailHeight);
+            Box(mesh, new Rect(r.xMin, y - 3, r.width, RailHeight + 3), Cast);
+            Wash(mesh, beam, Walnut, new Color32(176, 115, 62, 255));
+            for (int i = 0; i < 80; i++)
+            {
+                int seed = i + side * 113;
+                Vector2 a = At(beam, Noise(seed) * .96f, .06f + .88f * Noise(seed + 14));
+                Stroke(mesh, a, a + new Vector2(7 + 31 * Noise(seed + 8), .45f), 1,
+                    i % 3 == 0 ? Cast : new Color(1, .85f, .52f, .25f));
+            }
+            float groove = top ? y + 5 : beam.yMax - 10;
+            Box(mesh, new Rect(r.xMin, groove, r.width, 5), Umber);
+            Box(mesh, new Rect(r.xMin, groove - 1.5f, r.width, 1.5f), BronzeWood);
+            Box(mesh, new Rect(r.xMin, y, r.width, 2), Umber);
+            Box(mesh, new Rect(r.xMin, beam.yMax - 2, r.width, 2), top ? Umber : Honey);
+        }
     }
 
     static void Sprig(VertexHelper mesh, Vector2 start, int dir)

@@ -169,7 +169,7 @@ public class BambooWorkbench : MonoBehaviour
             bool pulling = Progress.Stage == BambooCraftProgress.Step.Drawing && keyboard?.spaceKey.isPressed == true;
             Progress.TickFinishing(Time.deltaTime, tap, pulling);
             WorkshopOrder.Current?.ObserveBamboo(Progress);
-            view.FinishingInput(pulling, tap);
+            view.FinishingInput(pulling);
             return;
         }
         StrokeFromPointer();

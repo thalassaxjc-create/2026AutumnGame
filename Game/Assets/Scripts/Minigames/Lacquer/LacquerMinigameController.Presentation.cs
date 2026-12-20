@@ -113,8 +113,8 @@ public sealed partial class LacquerMinigameController
             Flat(rail, "Measure", (i / 10f - .5f) * 1288f, -9f, 1f, 5f, PaperRule);
         RectTransform intro = PaperCard(layout, "IntroPanel", 0f, -294f, 820f, 207f);
         introPanel = intro.gameObject;
-        Label(intro, "Red", "红漆  ←", 32, new Color32(157, 46, 34, 255), -206, 54, 198, 52, TextAnchor.MiddleCenter, true);
-        Label(intro, "Green", "绿漆  →", 32, new Color32(31, 100, 65, 255), 0, 54, 198, 52, TextAnchor.MiddleCenter, true);
+        Label(intro, "Red", $"红漆  {RedKey}", 32, new Color32(157, 46, 34, 255), -206, 54, 198, 52, TextAnchor.MiddleCenter, true);
+        Label(intro, "Green", $"绿漆  {GreenKey}", 32, new Color32(31, 100, 65, 255), 0, 54, 198, 52, TextAnchor.MiddleCenter, true);
         Label(intro, "Pair", "双色齐按", 30, Ink, 206, 54, 198, 52, TextAnchor.MiddleCenter);
         Label(intro, "Gesture", "白线扫到时，圆点轻按，长条按至末端", 26, Ink,
             0f, 3f, 766f, 44f, TextAnchor.MiddleCenter);

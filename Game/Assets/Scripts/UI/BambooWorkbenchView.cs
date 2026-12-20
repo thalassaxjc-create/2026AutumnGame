@@ -21,7 +21,7 @@ public class BambooWorkbenchView : MonoBehaviour
     float nextKnock;
     int steadyCuts;
     bool readyToRelease;
-    Text workHint, finishingNote, gateCallout;
+    Text workHint, finishingNote;
     Text emptyAlternate;
     Text instruction, stage, stats, quality, detail, prompt, action, speedLabel, inventory;
     readonly Text[] processLabels = new Text[4];
@@ -128,9 +128,6 @@ public class BambooWorkbenchView : MonoBehaviour
         Label(empty.transform, "空格  放上青竹", new Vector2(-345, 4), new Vector2(620, 60), 36, Ink);
         emptyAlternate = Label(empty.transform, "V  放上斑竹", new Vector2(-345, -54), new Vector2(620, 44), 27, Ink);
         workHint = Label(workRoot, "", new Vector2(-650, -181), new Vector2(985, 45), 25, Ink);
-        gateCallout = Label(workRoot, "", new Vector2(-38, 148), new Vector2(366, 52), 33, Ink);
-        gateCallout.alignment = TextAnchor.MiddleRight;
-        gateCallout.enabled = false;
         var field = new GameObject("BladeWindow", typeof(RectTransform), typeof(RectMask2D)).GetComponent<RectTransform>();
         field.SetParent(workRoot, false);
         field.anchoredPosition = new Vector2(-145, -18);
@@ -195,8 +192,6 @@ public class BambooWorkbenchView : MonoBehaviour
         seenGates = progress.GatesCompleted;
         seenDraws = progress.DrawingGroupsCompleted;
         seenDamage = progress.Damage;
-        gateCallout.text = "";
-        gateCallout.enabled = false;
         knifeFast = false;
         scarUntil = nextKnock = 0;
         nearDanger = readyToRelease = false;
@@ -296,9 +291,8 @@ public class BambooWorkbenchView : MonoBehaviour
         blade.localRotation = Quaternion.Euler(0, 0, -33);
     }
 
-    public void FinishingInput(bool pulling, bool tap = false)
+    public void FinishingInput(bool pulling)
     {
-        if (tap) cutSource.PlayOneShot(liftClip, .24f);
         bool active = pulling && progress.Stage == BambooCraftProgress.Step.Drawing && !progress.DrawNeedsRelease;
         finishingSurface.Pulling = active;
         bool alarm = progress.Stage == BambooCraftProgress.Step.Drawing && progress.DangerWarning;
@@ -355,8 +349,8 @@ public class BambooWorkbenchView : MonoBehaviour
         }
         bool waiting = step == BambooCraftProgress.Step.PlaceBamboo;
         bool finishing = progress.IsFinishingStage;
-        bench.gameObject.SetActive(!waiting && !progress.IsGateStage);
-        bench.SetDrawing(finishing && !progress.IsGateStage);
+        bench.gameObject.SetActive(!waiting);
+        bench.SetFinishing(finishing, progress.IsGateStage);
         surface.gameObject.SetActive(!waiting && !finishing);
         empty.SetActive(waiting);
         emptyAlternate.gameObject.SetActive(spotted.HasValue);
@@ -430,17 +424,24 @@ public class BambooWorkbenchView : MonoBehaviour
         {
             int done = progress.GatesCompleted, count = progress.GatePassCount;
             bool result = step == BambooCraftProgress.Step.GateResult;
-            stage.text = result ? "剑门已过" : progress.WideBlade ? "过剑门  ·  宽刃" : "过剑门";
+            stage.text = result ? "竹条已理齐" : progress.WideBlade ? "过剑门  ·  宽刃" : "过剑门";
             workHint.text = result ? $"合格 {progress.RodCount} 根    残次 {progress.DefectiveRodCount} 根"
-                : !progress.InFlight ? (progress.FlightTime == 0 ? "轻点空格起步" : "轻点空格继续")
-                : "让竹尖的金点穿过刀口，贴近菱心更准";
-            stats.text = $"进度  {done} / {count}";
+                : !progress.InFlight ? (progress.FlightTime == 0 ? "轻点空格，开始送篾" : "轻点空格，继续送篾")
+                : "顺着竹纹送篾，让两边削得匀些";
+            quality.text = progress.IsSpottedBatch ? "斑竹条" : "青竹条";
+            stats.text = $"已过 {done} 道，共 {count} 道";
             coverageFill.sizeDelta = new Vector2(246 * Mathf.Clamp01(progress.GateTravel / count), 9);
-            detail.text = $"正中  {progress.CenterHits} 道\n擦边  {progress.Grazes}    撞刃  {done - progress.PerfectGates - progress.Grazes}";
-            speedLabel.text = $"连续穿过  {progress.GateStreak} 道";
-            finishingNote.text = $"已出条 {progress.RodCount + progress.DefectiveRodCount}\n带入残次 {progress.InheritedDefectivePieces} 片";
-            prompt.text = result ? "收好竹条，准备抽丝" : "看准下一道门的高度，连点可以飞得更高";
-            action.text = result ? "松开空格" : "点按空格  抬高竹尖\n停止点按  自然下落";
+            detail.text = $"合格  {progress.RodCount} 根\n残次  {progress.DefectiveRodCount} 根";
+            speedLabel.text = done == 0 ? "待进刀" : progress.LastHit switch
+            {
+                BambooCraftProgress.GateHit.Graze => "篾边有毛刺",
+                BambooCraftProgress.GateHit.Miss => "篾边有缺口",
+                _ => "篾边平整"
+            };
+            speedLabel.color = progress.GateDamaged ? Cinnabar : Ink;
+            finishingNote.text = $"已出条 {progress.RodCount + progress.DefectiveRodCount} 根\n带入残次 {progress.InheritedDefectivePieces} 片";
+            prompt.text = result ? "收好竹条，准备抽丝" : "看准两根木柱间的刀口，让篾尖从中间穿过";
+            action.text = result ? "松开空格" : "轻点空格  托起篾尖\n停手  篾尖缓缓回落";
             return;
         }
         bool complete = step == BambooCraftProgress.Step.CraftFinished;
@@ -472,22 +473,12 @@ public class BambooWorkbenchView : MonoBehaviour
         lastFeedbackSerial = progress.FinishingFeedbackSerial;
         if (progress.IsGateStage && progress.GatesCompleted > seenGates)
         {
-            bool center = progress.LastHit == BambooCraftProgress.GateHit.Center;
-            gateCallout.color = progress.GateDamaged ? Cinnabar : Ink;
-            string loss = progress.LastDamagedRods > 0 ? $"   残次 +{progress.LastDamagedRods}" : "";
-            gateCallout.text = progress.LastHit switch
-            {
-                BambooCraftProgress.GateHit.Center => "正中",
-                BambooCraftProgress.GateHit.Clean => "穿过",
-                BambooCraftProgress.GateHit.Graze => "擦边" + loss,
-                _ => "撞刃" + loss
-            };
-            if (!progress.GateDamaged)
-                cutSource.PlayOneShot(center ? chimeClip : cutClip, center ? .6f : .43f);
+            if (progress.GateDamaged)
+                cutSource.PlayOneShot(cutClip, .36f);
             nextFinishingTextTime = 0;
         }
         seenGates = progress.GatesCompleted;
-        if (newContact)
+        if (newContact && !progress.IsGateStage)
         {
             cutSource.PlayOneShot(metalClip, .33f);
             nextFinishingTextTime = 0;
@@ -495,12 +486,6 @@ public class BambooWorkbenchView : MonoBehaviour
         if (progress.DrawingGroupsCompleted > seenDraws)
             cutSource.PlayOneShot(chimeClip, .42f);
         seenDraws = progress.DrawingGroupsCompleted;
-        bool show = progress.IsGateStage && progress.HitAge < .74f && gateCallout.text.Length != 0;
-        if (gateCallout.enabled != show) gateCallout.enabled = show;
-        if (!show) return;
-        float age = progress.HitAge;
-        gateCallout.canvasRenderer.SetAlpha(Mathf.Clamp01((.74f-age)/.22f));
-        gateCallout.rectTransform.anchoredPosition = new Vector2(-38, 145 + 12 * Mathf.Clamp01(age/.28f));
     }
 
     void Update()

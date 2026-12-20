@@ -7,8 +7,9 @@ public sealed partial class BambooCraftProgress
     public const int StandardGates = 6, WideGates = 5;
     public const float TipX = .29f, TipRadius = .02f;
     public const int GrazeCost = 3;
-    const float GateSpacing = .342f;
-    const float Lift = .90f, Gravity = 2.95f;
+    // 初始两道柱座完整落在木窗内，过刀时刻仍由 GateTravel 决定。
+    const float GateSpacing = .302f;
+    const float Lift = .90f, Gravity = 2.95f, SettleSpeed = .68f;
     const float Floor = .045f, Ceiling = 1f - Floor;
     readonly float[] openings = new float[StandardGates];
     float flightTime, velocity;
@@ -58,7 +59,7 @@ public sealed partial class BambooCraftProgress
         }
         GateHeight = openings[0];
         Stage = Step.GatePassing;
-        Say("轻点空格起步，每点一次抬起竹尖，穿过刀口");
+        Say("轻点空格托起篾尖，让篾片从两刃之间穿过");
     }
 
     internal void PauseFlight()
@@ -76,14 +77,16 @@ public sealed partial class BambooCraftProgress
 
     void AdvanceTip(float dt)
     {
-        PieceY += velocity * dt - .5f * Gravity * dt * dt;
-        velocity -= Gravity * dt;
+        // 手仍托着篾片。保留点按的抬升幅度，回落时限制下沉速度。
+        float next = Mathf.Max(-SettleSpeed, velocity - Gravity * dt);
+        PieceY += (velocity + next) * .5f * dt;
+        velocity = next;
         if (PieceY <= Floor || PieceY >= Ceiling)
         {
             PieceY = Mathf.Clamp(PieceY, Floor, Ceiling);
             velocity = 0;
         }
-        PieceTilt = Mathf.MoveTowards(PieceTilt, Mathf.Clamp(velocity * 23f, -27f, 22f), 260f * dt);
+        PieceTilt = Mathf.MoveTowards(PieceTilt, Mathf.Clamp(velocity * 10f, -7f, 8f), 95f * dt);
     }
 
     void TickGate(float dt)

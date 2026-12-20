@@ -12,6 +12,8 @@ public sealed class WeavingTablePreview : MonoBehaviour
     const string TutorialKey = "weaving.firstSwing";
     const string HoldTutorialKey = "weaving.firstPull";
     const float ChordGrace = .085f;
+    const float MusicLevel = .62f, UnderKnock = .43f;
+    const float KnockAttack = .04f, MusicRecovery = .115f;
     internal enum KeySide { F = 1, J = 2, Both = 3 }
     internal struct Row
     {
@@ -41,7 +43,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
     int pullPoints;
     int firstPull = -1;
     bool holdHintShown;
-    float firstKeyTime, excerptStart;
+    float firstKeyTime, excerptStart, duckRemaining;
     bool sprint, lesson, tutorial;
     int day, score, combo, best, woven;
     double origin;
@@ -87,8 +89,8 @@ public sealed class WeavingTablePreview : MonoBehaviour
             music = gameObject.AddComponent<AudioSource>();
             clicks = gameObject.AddComponent<AudioSource>();
             music.playOnAwake = clicks.playOnAwake = false;
-            music.volume = .62f;
             music.priority = 32;
+            clicks.priority = 16;
             taps = new[] { WoodSound(422), WoodSound(553), WoodSound(463, true), WoodSound(774), WoodSound(212) };
             view = new WeavingMinigameView(this, out hint);
         }
@@ -125,8 +127,21 @@ public sealed class WeavingTablePreview : MonoBehaviour
         return clip;
     }
 
+    // 落梭声只跟手上的动作走，不受后半曲收窄的判定窗口影响。
+    void PlayWood(AudioClip clip, float gain)
+    {
+        if (music.clip)
+        {
+            music.volume = UnderKnock;
+            duckRemaining = KnockAttack + MusicRecovery;
+        }
+        clicks.PlayOneShot(clip, gain);
+    }
+
     void ResetRound()
     {
+        music.volume = MusicLevel;
+        duckRemaining = 0f;
         Next = Partial = pullPoints = score = combo = best = woven = 0;
         for (int i = 0; i < Rows.Length; i++) Rows[i].points = 0;
         Clock = Rows[0].beat - 1.25f;
@@ -164,6 +179,11 @@ public sealed class WeavingTablePreview : MonoBehaviour
     internal bool Tick(Keyboard keyboard, bool timedByMusic, bool pupil)
     {
         Clock = timedByMusic ? (float)(AudioSettings.dspTime - origin) : Clock + Time.unscaledDeltaTime;
+        if (duckRemaining > 0f)
+        {
+            duckRemaining = Mathf.Max(0f, duckRemaining - Time.unscaledDeltaTime);
+            music.volume = Mathf.SmoothStep(MusicLevel, UnderKnock, duckRemaining / MusicRecovery);
+        }
         if (pupil)
             DrivePupil();
         else
@@ -183,7 +203,12 @@ public sealed class WeavingTablePreview : MonoBehaviour
     {
         // Ailin hesitates on the second stroke of each phrase, but ties the knots herself.
         while (Next < Rows.Length && Clock >= Rows[Next].beat)
-            Resolve(Next % 4 == 1 && Rows[Next].kind != KeySide.Both ? 0 : 100);
+        {
+            var side = Rows[Next].kind;
+            bool miss = Next % 4 == 1 && side != KeySide.Both;
+            if (!miss) PlayWood(taps[(int)side - 1], .9f);
+            Resolve(miss ? 0 : 100);
+        }
     }
 
     internal void End()
@@ -212,13 +237,22 @@ public sealed class WeavingTablePreview : MonoBehaviour
             Resolve(released && remaining > .055f ? 0 : pullPoints);
         }
 
+        bool struck = buttons != 0 && Next < Rows.Length;
         while (Next < Rows.Length && (Clock - Rows[Next].beat > Window ||
             (Partial != 0 && Clock - firstKeyTime > ChordGrace)))
-            Resolve(0);
-        if (buttons == 0 || Next == Rows.Length) return;
+            Resolve(0, playMiss: !struck);
+        if (!struck) return;
+
+        // F、J 各有木声，同帧双按用错开两个敲击的双梭音。过早或过晚只轻响，不给分。
+        if (Next == Rows.Length || Mathf.Abs(Clock - Rows[Next].beat) > Window)
+        {
+            PlayWood(taps[buttons - 1], .58f);
+            return;
+        }
         Row row = Rows[Next];
         float error = Mathf.Abs(Clock - row.beat);
-        if (error > Window) return;
+        bool matches = row.kind == KeySide.Both || buttons == (int)row.kind;
+        PlayWood(taps[buttons - 1], matches ? .9f : .58f);
         if (row.kind == KeySide.Both)
         {
             if (Partial == 0 && buttons != 3)
@@ -230,24 +264,23 @@ public sealed class WeavingTablePreview : MonoBehaviour
             if ((Partial | buttons) != 3) return;
             if (Partial != 0) error = Mathf.Max(error, Mathf.Abs(firstKeyTime - row.beat));
         }
-        else if (buttons != (int)row.kind)
+        else if (!matches)
         {
-            Resolve(0);
+            Resolve(0, playMiss: false);
             return;
         }
         int value = error <= .063f ? 100 : error <= .108f ? 85 : 65;
         if (row.pullSeconds > 0f)
         {
             pullPoints = value;
-            clicks.PlayOneShot(taps[(int)row.kind - 1], .6f);
             view.ClearFeedback();
-            if ((down & (int)row.kind) == 0) Resolve(0);
+            if ((down & (int)row.kind) == 0) Resolve(0, playMiss: false);
             return;
         }
         Resolve(value);
     }
 
-    void Resolve(int value)
+    void Resolve(int value, bool playMiss = true)
     {
         ref var row = ref Rows[Next];
         bool pulled = Pulling;
@@ -260,9 +293,9 @@ public sealed class WeavingTablePreview : MonoBehaviour
         combo = value == 0 ? 0 : combo + 1;
         best = Mathf.Max(combo, best);
         view.Feedback(row, pulled, Clock);
-        if (value > 0)
-            clicks.PlayOneShot(taps[row.pullSeconds > 0f ? 3 : (int)row.kind - 1], .68f);
-        else if (Clock - row.beat < .4f || row.pullSeconds > 0f)
+        if (pulled && value > 0)
+            PlayWood(taps[3], .84f);
+        else if (value == 0 && playMiss && (Clock - row.beat < .4f || row.pullSeconds > 0f))
             clicks.PlayOneShot(taps[4], .25f);
         UpdateScore();
     }

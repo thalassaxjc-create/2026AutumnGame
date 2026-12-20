@@ -320,7 +320,7 @@ public sealed class WorkshopOrderSceneTests
             object first = schedule[0];
             Assert.That(LacquerField<object>(first, "type").ToString(), Is.EqualTo("Tap"));
             float beat = LacquerField<float>(first, "targetTime");
-            Key button = LacquerField<object>(first, "color").ToString() == "Red" ? Key.LeftArrow : Key.RightArrow;
+            Key button = LacquerField<object>(first, "color").ToString() == "Red" ? Key.F : Key.J;
             float earlyClick = beat - (LacquerField<float>(controller, "goodWindow") + LacquerField<float>(controller, "missWindow")) * .5f;
             while (LacquerField<float>(controller, "songTime") < earlyClick - .02f)
             {
@@ -408,7 +408,7 @@ public sealed class WorkshopOrderSceneTests
                 yield return Frames(2);
                 yield return Until(start - .055f);
                 int scoreBefore = LacquerField<int>(controller, "score");
-                yield return SetKeys(keyboard, Key.LeftArrow, Key.RightArrow);
+                yield return SetKeys(keyboard, Key.F, Key.J);
                 bool releaseOne = target == stroke && suffix == " · 第二天";
                 if (target == stroke)
                 {
@@ -427,7 +427,7 @@ public sealed class WorkshopOrderSceneTests
                     if (releaseOne)
                     {
                         int misses = LacquerField<int>(controller, "missCount");
-                        yield return SetKeys(keyboard, Key.RightArrow);
+                        yield return SetKeys(keyboard, Key.J);
                         Assert.That(LacquerField<int>(controller, "missCount"), Is.EqualTo(misses + 1));
                         Assert.That(active.Cast<object>().Count(m => LacquerField<bool>(m, "holding")), Is.EqualTo(1));
                     }

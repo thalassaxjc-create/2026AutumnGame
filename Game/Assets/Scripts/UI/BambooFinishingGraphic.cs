@@ -26,170 +26,216 @@ public class BambooFinishingGraphic : MaskableGraphic
     static readonly Color Paper = new Color32(255, 244, 199, 255);
     static readonly Color Bronze = new Color32(137, 90, 43, 255);
 
-    void DrawGate(VertexHelper vh, Rect r)
+    void DrawGate(VertexHelper mesh, Rect r)
     {
-        // Ink hills and flecks move at different rates behind the blade rack.
-        Gradient(vh, r, new Color32(116, 150, 117, 255), new Color32(251, 235, 192, 255));
-        Ring(vh, Point(r, .77f, .72f), 36, 0, new Color(1, .94f, .71f, .68f));
-        for (int layer = 0; layer < 3; layer++)
-        {
-            float offset = Progress.GateTravel * (.45f + layer * .4f);
-            float last = Horizon(0, offset, layer);
-            Color ridge = layer == 0 ? new Color(.26f,.42f,.38f,.18f)
-                : layer == 1 ? new Color(.19f,.38f,.33f,.26f) : new Color(.15f,.33f,.29f,.44f);
-            for (int j = 1; j <= 64; j++)
-            {
-                float x = j / 64f, y = Horizon(x, offset, layer);
-                Vector2 p = Point(r, x - 1f / 64, 0), q = Point(r, x, 0);
-                Vector2 a = p + Vector2.up * (last * r.height), b = q + Vector2.up * (y * r.height);
-                Triangle(vh, p, a, b, ridge);
-                Triangle(vh, b, q, p, ridge);
-                last = y;
-            }
-        }
-        for (int i = 0; i < 42; i++)
-        {
-            float t = Mathf.Repeat(i * .618f - Progress.GateTravel * (.13f + (i % 4) * .07f), 1);
-            var from = Point(r, t, .04f + ((i * 31) % 41) * .022f);
-            Line(vh, from, from + new Vector2(4 + i % 7 * 3, .7f), 1.3f, new Color(1,.95f,.75f,.4f));
-        }
-
+        float rail = BambooBenchGraphic.RailHeight;
+        var window = new Rect(r.x, r.y + rail, r.width, r.height - 2 * rail);
         for (int i = 0; i < Progress.GatePassCount; i++)
         {
             float x = Progress.OpeningX(i);
-            if (x < -.035f || x > 1.035f) continue;
-            float y = Progress.OpeningHeight(i);
-            float h = Progress.OpeningRadius(i);
-            bool target = i == Progress.GatesCompleted;
-            bool last = i == Progress.GatesCompleted - 1 && Progress.HitAge < .36f;
-            Color edge = last ? (Progress.GateDamaged ? Red : Gold) : target ? Paper : Steel;
-            Vector2 center = Point(r, x, y);
-            if (target)
+            if (x < -.09f || x > 1.01f) continue;
+            Vector2 middle = At(window, x, Progress.OpeningHeight(i));
+            float gap = window.height * Progress.OpeningRadius(i);
+            Vector2 lower = middle - Vector2.up * gap;
+            Vector2 upper = middle + Vector2.up * gap;
+            if (i < Progress.GatesCompleted)
             {
-                Quad(vh, Area(r, x-.023f, y-h, .046f, 2*h), new Color(1, .94f, .63f, .27f));
-                for (float d = 20; d < (x - BambooCraftProgress.TipX) * r.width - 12; d += 19)
-                {
-                    Vector2 tick = center - Vector2.right * d;
-                    Line(vh, tick, tick - Vector2.right * 8, 2, new Color(.12f,.25f,.2f,.54f));
-                }
-                Diamond(vh, center, 8, Ink);
-                Diamond(vh, center, 5.5f, Paper);
-                Diamond(vh, center, 3, Gold);
+                // 刃口通过篾尖后退回柱座，让整根篾片能平直抬落。
+                float rest = Mathf.Clamp01((BambooCraftProgress.TipX - x) / .155f);
+                float release = rest * (2f - rest);
+                lower.y = Mathf.Lerp(lower.y, window.yMin + 10, release);
+                upper.y = Mathf.Lerp(upper.y, window.yMax - 10, release);
             }
-            Blade(vh, Point(r, x, y-h), r.yMin, -1, edge, target);
-            Blade(vh, Point(r, x, y+h), r.yMax, 1, edge, target);
+            Post(mesh, lower, window.yMin, -1, i);
+            Post(mesh, upper, window.yMax, 1, i);
         }
 
-        Vector2 tip = Point(r, BambooCraftProgress.TipX, Progress.PieceY);
-        DrawSliver(vh, tip, r);
-        if (Progress.HitAge < .4f) Burst(vh, r);
-        Quad(vh, new Rect(r.xMin, r.yMin, r.width, 3), Ink);
-        Quad(vh, new Rect(r.xMin, r.yMax - 3, r.width, 3), Ink);
+        FeedSliver(mesh, window);
+        if (Progress.GatesCompleted > 0 && Progress.HitAge < .54f)
+            Shaving(mesh, window);
     }
 
-    static float Horizon(float x, float offset, int layer)
+    // 两柱共用局部坐标。原点是迎向篾尖的刃口，向后斜收，最窄处与判定位置重合。
+    void Post(VertexHelper m, Vector2 lip, float rail, int side, int index)
     {
-        float t = x * 17 + offset + layer * 3;
-        return .50f - .175f * layer + (.125f - layer * .041f) *
-            (Mathf.Sin(t) + .43f * Mathf.Sin(2.7f * t) + .18f * Mathf.Sin(5.3f * t));
-    }
+        float h = Mathf.Abs(rail - lip.y);
+        Vector2 P(float x, float y) => lip + new Vector2(x, side * y);
+        Rect Block(float x, float y, float width, float height) =>
+            new Rect(lip.x + x, lip.y + side * y - (side < 0 ? height : 0), width, height);
 
-    static void Blade(VertexHelper vh, Vector2 lip, float rail, int sign, Color edge, bool active)
-    {
-        float x = lip.x, y = lip.y;
-        float h = Mathf.Abs(rail - y);
-        Color metal = active ? new Color32(109, 149, 132, 255) : new Color32(103, 125, 110, 255);
-        Rect Strip(float x0, float w, float start, float length) =>
-            new Rect(x + x0, y + sign * start - (sign < 0 ? length : 0), w, length);
-        Quad(vh, Strip(-18, 36, 0, h), Ink);
-        Quad(vh, Strip(-15, 30, 3, h-3), SteelDark);
-        Quad(vh, Strip(-12, 18, 3, h-3), metal);
-        Quad(vh, Strip(-12, 2, 3, h-3), new Color(.9f, .96f, .8f, .48f));
-        Quad(vh, Strip(10, 2, 4, h-4), new Color(.71f, .79f,.66f,.32f));
-        if (h > 44)
+        Color edge = new Color32(45, 43, 36, 255);
+        Color face = new Color32(175, 114, 64, 255);
+        // 旧榉木柱的正面、背光侧、竖纹及榫座
+        float baseY = Mathf.Max(11, h - 8);
+        Box(m, Block(12, 9, 55, baseY + 1), Cast);
+        Box(m, Block(9, 7, 53, baseY), edge);
+        Box(m, Block(12, 8, 46, baseY), Walnut);
+        Facet(m, P(12, 9), P(48, 9), P(48, baseY + 5), P(12, baseY + 5), face, Oak);
+        Box(m, Block(12, 9, 3, baseY - 6), BronzeWood);
+        Box(m, Block(47, 10, 2, baseY - 7), Cast);
+        for (int j = 0; j < 22 && h > 41; j++)
         {
-            Quad(vh, Strip(-20, 40, 21, 13), Ink);
-            Quad(vh, Strip(-19, 38, 23, 9), Bronze);
-            Quad(vh, Strip(-19, 38, 24, 2), Bamboo);
-            Diamond(vh, lip + Vector2.up * (sign * 28), 3, Gold);
+            int seed = 83 * index + side * 27 + j;
+            float x = 14 + Noise(seed) * 42;
+            float y = 18 + Noise(seed + 23) * (baseY - 23);
+            Stroke(m, P(x, y), P(x + .8f, Mathf.Min(baseY, y + 9 + Noise(seed * 3) * 53)),
+                j % 4 == 0 ? 1.6f : .8f, j % 3 == 0 ? new Color(1,.82f,.46f,.28f) : Cast);
         }
-        if (h > 84)
-        {
-            Vector2 rivet = new Vector2(x, rail - 18 * sign);
-            Ring(vh, rivet, 6, 0, Ink);
-            Ring(vh, rivet, 4, 0, Bamboo);
-        }
-        Quad(vh, Strip(-22, 44, 0, 12), Ink);
-        Quad(vh, Strip(-20, 40, 2, 8), Steel);
-        Triangle(vh, lip + new Vector2(-20, sign*10), lip + new Vector2(20, sign*10),
-            lip + new Vector2(20, sign*2), SteelDark);
-        Quad(vh, Strip(-20, 40, 1, 3.2f), edge);
-    }
+        Box(m, Block(2, baseY - 1, 68, 18), edge);
+        Wash(m, Block(4, baseY + 1, 64, 14), Walnut, face);
+        Box(m, Block(4, baseY + 1, 53, 2), BronzeWood);
+        Box(m, Block(57, baseY + 1, 11, 14), Walnut);
+        Pin(m, P(14, baseY + 8), 5);
+        Pin(m, P(47, baseY + 8), 5);
 
-    void DrawSliver(VertexHelper vh, Vector2 tip, Rect r)
-    {
-        float slope = Mathf.Sin(Progress.PieceTilt * Mathf.Deg2Rad);
-        Vector2 Along(float t)
+        // 刀跟缠藤，宽刃刀加黄铜护箍。
+        if (baseY > 35)
         {
-            float y = tip.y - slope * 118 * t * (1.17f - .4f * t) - 4 * t * (1-t);
-            return new Vector2(tip.x - 119 * t, Mathf.Clamp(y, r.yMin+11, r.yMax-11));
-        }
-        Color skin = Progress.IsSpottedBatch ? new Color32(112, 79, 125, 255) : new Color32(81, 121, 69, 255);
-        Vector2 tail = Along(1);
-        for (int i = 0; i < 3; i++)
-        {
-            float sweep = Mathf.Sin(Progress.FlightTime * 19 + i * 3.9f);
-            Vector2 start = tail + Vector2.up * (i-1) * 5;
-            Line(vh, start, start + new Vector2(-32 - 9*i + 6*sweep, 3*sweep), 2-i*.4f, Paper);
-        }
-        for (int i = 0; i < 12; i++)
-            Line(vh, Along(i / 12f) + Vector2.right, Along((i+1)/12f) - Vector2.right,
-                Mathf.Min(15, 6 + i*3) + 4, Ink);
-        for (int i = 0; i < 12; i++)
-        {
-            Vector2 a = Along(i / 12f), b = Along((i+1)/12f);
-            float thick = Mathf.Min(15, 6 + i*3);
-            Line(vh, a, b, thick, skin);
-            Line(vh, a + Vector2.up * 1.5f, b + Vector2.up * 1.5f, thick - 4, Gold);
-            Line(vh, a + Vector2.up * 2, b + Vector2.up * 2, 2, Paper);
-            if (i == 4 || i == 10)
-                Line(vh, a - Vector2.up*7, a + Vector2.up*7, 4, Bronze);
-        }
-        // The gold point alone collides. The trailing split ends can flex past a blade.
-        float radius = r.height * BambooCraftProgress.TipRadius;
-        Ring(vh, tip, radius+7, 0, new Color(1,.86f,.42f,.32f));
-        Ring(vh, tip, radius+2, 0, Ink);
-        Ring(vh, tip, radius, 0, Gold);
-        Ring(vh, tip, radius*.6f, 0, Paper);
-        if (Progress.VerticalSpeed > .5f)
-        {
-            float f = Mathf.InverseLerp(.5f, .90f, Progress.VerticalSpeed);
-            for (int i = -1; i <= 1; i++)
+            Box(m, Block(6, 20, 59, 14), Walnut);
+            for (int j = 0; j < 3; j++)
             {
-                Vector2 spark = Along(.26f) + new Vector2(12*i, -11-12*(1-f));
-                Line(vh, spark, spark + new Vector2(6*i, -12) * f, 2, Paper);
+                float y = 22 + 4 * j;
+                Stroke(m, P(6, y), P(64, y + 2), 3.4f, Progress.WideBlade ? BronzeWood : face);
+                Stroke(m, P(7, y + 1), P(49, y + 2.5f), 1.25f, Progress.WideBlade ? Honey : Bamboo);
             }
+            Stroke(m, P(37, 35), P(42, 20), 4, Walnut);
+            Stroke(m, P(36, 34), P(41, 20), 2.5f, Bamboo);
+        }
+        float k = Mathf.Min(1, h / 23);
+        Facet(m, P(0, 0), P(6, 22*k), P(64, 22*k), P(64, 8*k), Ink);
+        Facet(m, P(3, 2*k), P(8, 19*k), P(61, 19*k), P(61, 9*k), SteelDark, Steel);
+        Facet(m, P(0, 0), P(6, 8*k), P(57, 12*k), P(63, 8*k), Paper, Steel);
+        Stroke(m, P(0, 0), P(62, 8*k), 1.8f, edge);
+        Stroke(m, P(2, 1.6f*k), P(28, 5*k), 1.5f, Color.white);
+        if (k > .85f) Pin(m, P(45, 15*k), 3.6f);
+    }
+
+    void FeedSliver(VertexHelper m, Rect w)
+    {
+        Vector2 tip = At(w, BambooCraftProgress.TipX, Progress.PieceY);
+        float radius = w.height * BambooCraftProgress.TipRadius;
+        // 整片随手腕抬落。用同一条直轴定住长度和篾尖，不再逐段追随上一道刀口。
+        float length = tip.x - (w.xMin + 73f);
+        float tilt = Mathf.Clamp(Progress.PieceTilt, -7f, 8f);
+        float rise = (tip.y - w.center.y) * .24f + tilt * .65f;
+        Vector2 grip = tip - new Vector2(Mathf.Sqrt(length * length - rise * rise), rise);
+        int last = Progress.GatesCompleted - 1;
+        SupportingFingers(m, grip);
+        bool spotted = Progress.IsSpottedBatch;
+        Color rind = spotted ? new Color32(99, 70, 97, 255) : new Color32(88, 107, 55, 255);
+        Color flesh = new Color32(213, 161, 80, 255);
+        const int slices = 44;
+        Vector2 a = grip;
+        float ha = radius * 2;
+        for (int j = 1; j <= slices; j++)
+        {
+            float f = j / (float)slices;
+            Vector2 b = Vector2.Lerp(grip, tip, f);
+            float hb = radius * (2 - Mathf.SmoothStep(0, 1, (f - .72f) / .28f));
+            Vector2 u = Vector2.up * ha, v = Vector2.up * hb;
+            Vector2 drop = new Vector2(1, -4);
+            Facet(m, a-u+drop, a+drop, b+drop, b-v+drop, Cast);
+            Facet(m, a-u, a+u, b+v, b-v, rind);
+            Facet(m, a-.54f*u, a+.84f*u, b+.84f*v, b-.54f*v, flesh, Flax);
+            Stroke(m, a-u, b-v, 2, Ink);
+            Stroke(m, a+u, b+v, 1.8f, Walnut);
+            Stroke(m, a+.54f*u, b+.54f*v, 1.35f, Flax);
+            if (j % 9 > 1) Stroke(m, a-.14f*u, b-.14f*v, 1, BronzeWood);
+            if (j % 11 < 7) Stroke(m, a+.12f*u, b+.12f*v, .9f, Flax);
+            if (j == 16 || j == 34)
+            {
+                Stroke(m, a-u, b+v, 5, rind);
+                Stroke(m, a-u, b+v, 1.7f, Bamboo);
+            }
+            if (spotted && Noise(j) < .49f)
+                Oval(m, a - .27f*u, 1 + 3*Noise(3*j), 1 + Noise(j+8)*3, rind, 8);
+            a = b;
+            ha = hb;
+        }
+        // 平削的端面就是判定点。
+        Stroke(m, tip - Vector2.up * radius, tip + Vector2.up * radius, 2.3f, Walnut);
+        Stroke(m, Vector2.Lerp(tip, grip, 17f / length) + Vector2.up * 3, tip + new Vector2(-1, 2), 2, Flax);
+        if (last >= 0 && Progress.GateDamaged)
+        {
+            float side = Progress.ImpactY > Progress.OpeningHeight(last) ? 1 : -1;
+            Vector2 torn = Vector2.Lerp(tip, grip, 31f / length) + Vector2.up * (side * radius);
+            Stroke(m, torn, torn + new Vector2(21, side * 7), 2.3f, Walnut);
+            Stroke(m, torn, torn + new Vector2(23, side * 9), 1.6f, Bamboo);
+            Stroke(m, torn, torn + new Vector2(12, side * 8), 1.4f, BronzeWood);
+        }
+        GuideHand(m, grip);
+    }
+
+    void Shaving(VertexHelper m, Rect w)
+    {
+        int i = Progress.GatesCompleted - 1;
+        float side = Progress.ImpactY > Progress.OpeningHeight(i) ? 1 : -1;
+        Vector2 root = At(w, Progress.OpeningX(i), Progress.OpeningHeight(i) + side * Progress.OpeningRadius(i));
+        float age = Progress.HitAge / .54f;
+        float length = Mathf.Clamp01(age * 3);
+        float fall = Mathf.Max(0, age - .36f);
+        root += new Vector2(-14 * fall, -140 * fall * fall);
+        Color cut = Progress.GateDamaged ? BronzeWood : Bamboo;
+        cut.a = Mathf.Clamp01((1-age)*4);
+        Vector2 a = root;
+        for (int j = 1; j <= 18; j++)
+        {
+            float t = length * j/18, angle = 6.8f*t;
+            Vector2 b = root + new Vector2(-22*t - 7*Mathf.Sin(angle), side * (12*t + 6*(1-Mathf.Cos(angle))));
+            Stroke(m, a, b, 3.6f - t*2, cut);
+            a = b;
         }
     }
-    void Burst(VertexHelper vh, Rect r)
+
+    static readonly Color SkinShade = new Color32(168, 96, 58, 255);
+    static readonly Color Skin = new Color32(224, 157, 100, 255);
+    static readonly Color SkinLight = new Color32(255, 208, 151, 255);
+
+    // 食指和其余三指在篾片后方承托，拇指从上面压住。
+    static void SupportingFingers(VertexHelper m, Vector2 hand)
     {
-        float t = Progress.HitAge / .4f;
-        Vector2 hit = Point(r, BambooCraftProgress.TipX, Progress.ImpactY);
-        bool perfect = Progress.LastHit == BambooCraftProgress.GateHit.Center;
-        Color flash = Progress.GateDamaged ? Red : Paper;
-        flash.a = 1-t;
-        float radius = 7 + (perfect ? 52 : 31) * t;
-        Ring(vh, hit, radius, radius - 3 * (1-t), flash);
-        int count = perfect ? 21 : 10;
-        for (int i = 0; i < count; i++)
+        Vector2 P(float x, float y) => hand + new Vector2(x, y) * 1.18f;
+        Oval(m, P(-24, -4), 59, 35, SkinShade);
+        Oval(m, P(-24, -2), 59, 34, Skin);
+        for (int j = 0; j < 3; j++)
         {
-            float a = 2 * Mathf.PI * i / count + .4f;
-            Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-            Vector2 pos = hit + dir * ((62 + (i*17)%54) * t) - new Vector2(43*t, 78*t*t);
-            Color c = i%3 == 0 ? flash : i%3 == 1 ? Gold : Bronze;
-            c.a = 1 - t*t;
-            Line(vh, pos, pos + dir * ((1-t)*10+2), (i%3)+1.5f, c);
+            Vector2 knuckle = P(-16 + j * 14, -24 + j * 2);
+            Vector2 pad = knuckle + new Vector2(12, 14);
+            Stroke(m, knuckle, pad, 23, SkinShade);
+            Oval(m, knuckle, 11.6f, 11.6f, SkinShade);
+            Oval(m, knuckle + Vector2.up * 2, 10.5f, 10.4f, Skin);
+            Stroke(m, knuckle + Vector2.up * 2, pad, 20, Skin);
+            Stroke(m, knuckle + new Vector2(1, -6), knuckle + new Vector2(6, -3), 1.7f, SkinLight);
         }
+        Facet(m, P(8, -23), P(7, 5), P(45, 1), P(46, -17), SkinShade, Skin);
+        Oval(m, P(44, -7), 12, 11, SkinShade);
+        Oval(m, P(44, -6), 11, 10, Skin);
+        Stroke(m, P(20, -13), P(45, -12), 7, Skin);
+        Stroke(m, P(30, -16), P(32, -11), 1.3f, SkinShade);
+    }
+
+    static void GuideHand(VertexHelper m, Vector2 hand)
+    {
+        Vector2 P(float x, float y) => hand + new Vector2(x, y) * 1.18f;
+        // 拇指的指腹、指甲和关节
+        Oval(m, P(19, 2), 32, 12, Cast);
+        Oval(m, P(-13, 9), 37, 27, SkinShade);
+        Oval(m, P(-13, 11), 37, 25, Skin);
+        Facet(m, P(-15,-8), P(-11,33), P(34,20), P(32,-6), Skin, SkinLight);
+        Oval(m, P(32,7), 17, 15, Skin);
+        Facet(m, P(2,4), P(2,29), P(34,20), P(34,4), Skin, SkinLight);
+        Stroke(m, P(5,15), P(10,24), 1.3f, SkinShade);
+        Stroke(m, P(9,17), P(12,22), 1.1f, SkinShade);
+        Oval(m, P(31,12), 11, 7, SkinShade);
+        Oval(m, P(32,13), 11, 6, new Color32(255,214,174,255));
+        Stroke(m, P(29,16), P(38,14), 1.7f, Flax);
+        // 挽起的青灰布袖，口沿留两道压线。
+        Facet(m, P(-67,-34), P(-67,37), P(-18,27), P(-34,-27), SteelDark, Green);
+        Facet(m, P(-45,-32), P(-29,32), P(-14,29), P(-30,-35), Ink, SteelDark);
+        Stroke(m, P(-34,-32), P(-18,29), 1.7f, Steel);
+        Stroke(m, P(-39,-32), P(-23,30), 1, Steel);
+        Stroke(m, P(-65,-14), P(-37,-4), 4, SteelDark);
+        Stroke(m, P(-66,22), P(-33,10), 2, SteelDark);
     }
 
     static void Diamond(VertexHelper vh, Vector2 p, float size, Color c)

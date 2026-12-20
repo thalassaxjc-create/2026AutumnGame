@@ -21,7 +21,6 @@ public sealed class WeavingTableGraphic : MaskableGraphic
     static readonly Color Edge = new Color32(243, 206, 135, 255);
     static readonly Color Rough = new Color32(96, 59, 29, 255);
     static readonly Color Cream = new Color32(255, 249, 222, 255);
-    static readonly Color Jade = new Color32(145, 216, 183, 255);
     static readonly Color Lotus = new Color32(211, 88, 64, 255);
     static readonly Color Vermilion = new Color32(244, 70, 39, 255);
     static readonly Color Lacquer = new Color32(127, 24, 16, 255);
@@ -172,10 +171,9 @@ public sealed class WeavingTableGraphic : MaskableGraphic
             var key = side == -1 ? Side.F : Side.J;
             bool target = twin || row.kind == key;
             bool latched = pulling || (index == Table.Next && (Table.Partial & (int)key) != 0);
-            Color accent = side < 0 ? Edge : Jade;
             Vector2 socket = At(side * SocketX, z);
             bool active = target && live;
-            Socket(v, z, side, socket, scale, accent, active, latched, flight, hold, pull);
+            Socket(v, z, side, socket, scale, active, latched, flight, hold, pull);
             if (!target) continue;
 
             if (row.points != 0 && age < .36f)
@@ -229,7 +227,7 @@ public sealed class WeavingTableGraphic : MaskableGraphic
         }
     }
 
-    static void Socket(VertexHelper v, float z, int side, Vector2 point, float scale, Color accent,
+    static void Socket(VertexHelper v, float z, int side, Vector2 point, float scale,
         bool active, bool latched, float flight, bool hold, float pull)
     {
         Line(v, At(side*432,z), point, 24*scale, Deep);
@@ -238,11 +236,9 @@ public sealed class WeavingTableGraphic : MaskableGraphic
         var peg = At(side*414,z);
         Disc(v,peg,Vector2.one*(11*scale),Deep,Brass);
         Disc(v,peg,Vector2.one*(6*scale),Rough,Edge);
+        Color accent = active && hold ? Vermilion : Edge;
         if (active && hold)
-        {
-            accent = Vermilion;
             HoldRibbon(v, point, side, scale, latched, pull);
-        }
         float depth = Mathf.Clamp01(1f - Mathf.Abs(z) * .068f);
         Color rim = Color.Lerp(Rough, accent, (active ? .68f + .32f*flight : .34f) * depth);
         float size = active ? 43f : 36f;
