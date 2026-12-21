@@ -40,7 +40,7 @@ public sealed class VillageSpottedGroveTests
     }
 
     [Test]
-    public void BeingCaughtDeductsOncePerAttemptAndAllowsImmediateRetry()
+    public void BeingCaughtDeductsOnceAndClosesTheAttempt()
     {
         var settings = ScriptableObject.CreateInstance<WorkshopOrderSettings>();
         try
@@ -51,10 +51,10 @@ public sealed class VillageSpottedGroveTests
             Assert.That(order.TryResolveSpottedBambooTheft(true), Is.False);
             Assert.That(order.TryResolveSpottedBambooTheft(false), Is.False);
             Assert.That((order.Funds, order.SpottedBamboo), Is.EqualTo((-100, 0)));
-            Assert.That(order.CanStealSpottedBamboo, Is.True);
-            Assert.That(order.BeginSpottedBambooAttempt(), Is.True);
-            Assert.That(order.TryResolveSpottedBambooTheft(false), Is.True);
-            Assert.That((order.Funds, order.SpottedBamboo), Is.EqualTo((-100, 2)));
+            Assert.That(order.CanStealSpottedBamboo, Is.False);
+            Assert.That(order.BeginSpottedBambooAttempt(), Is.False);
+            Assert.That(order.TryResolveSpottedBambooTheft(false), Is.False);
+            Assert.That((order.Funds, order.SpottedBamboo), Is.EqualTo((-100, 0)));
         }
         finally { Object.DestroyImmediate(settings); }
     }

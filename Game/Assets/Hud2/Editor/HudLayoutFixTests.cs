@@ -14,7 +14,7 @@ public sealed class HudLayoutFixTests
  int recordedChoice;
  void RecordChoice(int value)=>recordedChoice=value;
  [UnityTearDown] public IEnumerator Cleanup(){if(Application.isPlaying)yield return new ExitPlayMode();}
- [UnityTest] public IEnumerator LongDialogueAndEightChoicesKeepFooterClear()
+ [UnityTest] public IEnumerator LongDialogueAndEightChoicesStayInsideBottomBar()
  {
   EditorSceneManager.OpenScene("Assets/Scenes/WorkshopScene.unity");yield return new EnterPlayMode();
   var root=new GameObject("长对话布局验证",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
@@ -28,20 +28,22 @@ public sealed class HudLayoutFixTests
   yield return null;Canvas.ForceUpdateCanvases();
   var scroll=root.GetComponentInChildren<ScrollRect>();Assert.That(scroll.content.rect.height,Is.GreaterThan(scroll.viewport.rect.height));
   var bg=panel.transform.Find("对话背景").GetComponent<RectTransform>();
-  // The backdrop continues behind the footer. Keep the actual text, hint and choices above it.
+  // The footer is hidden during a conversation. Keep every control inside the ink strip.
   var canvasRect=(RectTransform)root.transform;
   float Bottom(RectTransform rect) => canvasRect.InverseTransformPoint(rect.TransformPoint(rect.rect.min)).y - canvasRect.rect.yMin;
-  Assert.That(Bottom(bg),Is.EqualTo(0f).Within(.1f));
-  Assert.That(bg.GetComponent<Image>().raycastTarget,Is.False);
-  Assert.That(Bottom(scroll.viewport),Is.GreaterThanOrEqualTo(145.1f));
-  Assert.That(Bottom((RectTransform)panel.transform.Find("推进提示")),Is.GreaterThanOrEqualTo(145.1f));
+  Assert.That(Bottom(bg)/canvasRect.rect.height,Is.InRange(.03f,.06f));
+  Assert.That(bg.GetComponent<DialogueInk>().raycastTarget,Is.False);
+  Assert.That(Bottom(scroll.viewport),Is.GreaterThan(Bottom(bg)));
+  Assert.That(Bottom((RectTransform)panel.transform.Find("推进提示")),Is.GreaterThan(Bottom(bg)));
   Render(canvas,new Vector2Int(1920,1080),"-long-dialogue");
   recordedChoice=-1;view.Display(new[]{"舅舅：请选择。"},0,true,Enumerable.Range(1,8).Select(n=>"选项 "+n).ToArray(),0,"",RecordChoice);
   yield return null;Assert.That(root.GetComponentsInChildren<Button>().Length,Is.EqualTo(8));
   foreach(var b in root.GetComponentsInChildren<Button>()){
    var rect=(RectTransform)b.transform;
-   Assert.That(rect.anchorMin.y,Is.GreaterThan(.2f));
-   Assert.That(Bottom(rect),Is.GreaterThanOrEqualTo(145.1f));
+   Assert.That(rect.anchorMin.y,Is.GreaterThan(.17f));
+   Assert.That(rect.anchorMax.x,Is.LessThan(1));
+   Assert.That(Bottom(rect),Is.GreaterThan(Bottom(bg)));
+   Assert.That(rect.rect.height,Is.GreaterThan(25));
   }
   Render(canvas,new Vector2Int(1920,1080),"-eight-choices");
   root.GetComponentsInChildren<Button>().Single(b=>b.name=="剧情选项 7").onClick.Invoke();Assert.That(recordedChoice,Is.EqualTo(7));

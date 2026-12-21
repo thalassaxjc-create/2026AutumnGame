@@ -142,7 +142,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             NorthStreetDialogue.Populate(order);
             elder = ConfigureDialogue("村口大爷", WorkshopOrder.Phase.Village,
                 new[] { "村口大爷：哟，大学生回来啦？你舅舅最近可是接到了政府的支持款，非遗传承人有指望咯！",
-                    "村口大爷：过桥下了集市的长阶，沿宽石路往南。到南街往西拐，进了院门就能见到你舅舅。" },
+                    "村口大爷：过桥下长阶，沿石路往南。到<color=#FFD589>南街往西拐</color>，进院就能见到你舅舅。" },
                 new[] { "我就是回来休息一下", "我回来看看舅舅需要帮忙不" });
 
             uncle = ConfigureDialogue("舅舅", WorkshopOrder.Phase.Home, UncleLines(order.Days),
@@ -209,34 +209,34 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     {
         2 => new[]
         {
-            "舅舅：纸坊要一张龟纹帘、一张单丝路帘。两张样稿都放在工坊电脑的订单里了。",
-            "舅舅：用左右方向键走梭。到交叉口，样稿写「下」就按住空格，从底下穿。写「上」就松开空格，从上面跨。",
+            "舅舅：纸坊要<color=#FFD589>龟纹帘、单丝路帘各一张</color>。样稿在工坊电脑的订单里。",
+            "舅舅：左右键走梭。样稿写「下」就<color=#FFD589>按住空格</color>，写「上」就松开。",
             "舅舅：有阴干素帘就去纹样台选样。先做哪张都行，交帘前看清订单。",
         },
         3 => new[]
         {
-            "舅舅：镇上体验馆要一张朱边青、一张深褐。朱边青配红边，深褐用浅竹黄帘面和靛蓝边。",
+            "舅舅：体验馆要<color=#FFD589>朱边青、深褐各一张</color>。朱边青包红边，深褐用浅竹黄帘面配靛蓝边。",
             "舅舅：从晾晒架收帘后拿到大漆台旁的上漆边台选样。推滚轮沿边走一圈，过角沿着弧线收边。",
             "小皮：我去把晾干的帘子拿来！"
         },
         4 => new[]
         {
-            "舅舅：今天一新两旧。先看电脑订单，重新编一张素帘，刷漆阴干，拿回院子。",
-            "舅舅：老周要试捞。薄角跟着帘转就拉平松边，留在原处就调夹架。",
+            "舅舅：今天<color=#FFD589>一新两旧</color>。看完订单先做新帘，刷漆阴干后拿回院子。",
+            "舅舅：老周要试捞。薄角跟着帘转就<color=#FFD589>拉平松边</color>，留在原处就<color=#FFD589>调夹架</color>。",
             "舅舅：试好再领两张旧帘，只修断线、翘边。分开算还是三张一起按样验，听你的。"
         },
         5 => new[]
         {
-            "舅舅：艾琳从外乡来，想要一张按咱们的做法、自己捞起来的纸。去院里挑张样帘给她看吧。"
+            "舅舅：艾琳大老远来，想亲手捞张纸。你去院里<color=#FFD589>挑张样帘</color>给她看吧。"
         },
         _ =>
                 new[]
                 {
-                    "舅舅：咳咳……既然回来了，正好。我这身体，怕是做不了几年了。政府的非遗补助金下来了，还有我这套宅子和手艺，总得留给一个人。",
-                    "舅舅：这五天，我每天发给你们三个同样的订单。交帘和赶集挣的钱都算，最后谁攒得最多，谁就继承这门手艺。",
-                    "主角：三个。。？",
+                    "舅舅：咳咳……你回来得正好。我这身子骨，怕是做不了几年了。补助金、宅子和这门手艺，总得有人接。",
+                    "舅舅：往后<color=#FFD589>五天</color>，你们三个每天接一样的单。交帘、赶集都算，<color=#FFD589>谁攒得最多</color>，谁就接我的班。",
+                    "主角：三个……？",
                     "七坨：汪！",
-                    "【主线任务开启：继承权争夺战】\n第一天订单：普通宣纸帘两张（小尺寸、无纹样）。想收工的时候，点左上角进入下一天。"
+                    "【主线任务开启：继承权争夺战】\n去工坊电脑接单，做<color=#FFD589>两张小号素帘</color>。\n收工时点左上角的时钟。"
                 }
     };
 
@@ -392,7 +392,6 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             nightTraderHint.rectTransform.anchoredPosition = new Vector2(46, -top);
             top += 63;
         }
-        hudView.LayoutGains(top);
         if (!showNightTrader)
             return;
 
@@ -597,7 +596,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             dialogue.ConfigureStory(phase, lines, choices);
             if (phase == WorkshopOrder.Phase.Home)
                 dialogue.ConfigureReminder(WorkshopOrder.Phase.Village,
-                    "舅舅：回来啦？先去村口和大爷打声招呼，再回来找我聊订单。\n\n到村口找大爷，按 E 交谈。");
+                    "舅舅：回来啦？先去<color=#FFD589>村口找大爷</color>打声招呼，再回来聊订单。");
             if (casualLines != null && casualLines.Length > 0)
                 dialogue.ConfigureCasual(casualLines);
             interaction.Configure(dialogue, "按 E 交谈", interaction.InteractionRadius);

@@ -156,7 +156,7 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.Funds, Is.EqualTo(initial+15));
         yield return Leave();
         yield return Talk("补贴登记员");
-        foreach (string text in new[] { "接飞盘", "写论文", "暂时还没想好", "毕业设计_最终版_真的最终版_修改8.pdf" })
+        foreach (string text in new[] { "写论文", "暂时还没想好", "毕业设计_最终版_真的最终版_修改8.pdf" })
             yield return ClickAfterLayout(GameObject.Find(text));
         Assert.That(order.Funds, Is.EqualTo(initial+35));
         yield return CaptureFrame(GameObject.Find("北街记事").GetComponentInParent<Canvas>(), "street-grant.png");
@@ -164,10 +164,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Talk("北街阿旺");
         yield return ClickAfterLayout(GameObject.Find("上前理论"));
         yield return CaptureFrame(GameObject.Find("北街过招").GetComponentInParent<Canvas>(), "street-scuffle.png", AssertScuffleActorsVisible);
-        yield return Press(keyboard, Key.Escape);
         Assert.That(order.Funds, Is.EqualTo(initial+35));
-        yield return Talk("北街阿旺");
-        yield return ClickAfterLayout(GameObject.Find("上前理论"));
         var deadline = EditorApplication.timeSinceStartup + 48;
         while (GameObject.Find("北街过招"))
         {
@@ -258,11 +255,13 @@ public sealed class WorkshopOrderSceneTests
                         Assert.That(LacquerField<int>(loom, "combo"), Is.EqualTo(row + 1));
                     }
                     yield return Press(keyboard, Key.R);
+                    Assert.That(LacquerField<double>(loom, "origin"), Is.EqualTo(origin), "R 不能重置编帘");
+                    Assert.That(LacquerField<int>(loom, "best"), Is.EqualTo(5));
                 }
                 double until = EditorApplication.timeSinceStartup + .6d;
                 while (EditorApplication.timeSinceStartup < until) yield return null;
                 Assert.That(hint.enabled, Is.False);
-                Assert.That(LacquerField<int>(loom, "combo"), Is.Zero);
+                Assert.That(LacquerField<int>(loom, "best"), Is.EqualTo(day == "第一天" ? 5 : 0));
                 yield return Press(keyboard, Key.Escape);
                 yield return Frames(2);
                 Assert.That(Object.FindFirstObjectByType<WeavingTablePreview>(), Is.Null);
@@ -724,10 +723,9 @@ public sealed class WorkshopOrderSceneTests
         var keyboard = InputSystem.AddDevice<Keyboard>();
         InputSystem.AddDevice<Mouse>();
 
-        yield return TalkToMarketNpc(VillageMarketDialogue.Role.XiaoPiBucket, keyboard);
-        Assert.That(GameObject.Find("说明").GetComponent<Text>().text, Does.Contain("从村口开始正式游戏"));
+        Assert.That(MarketNpc(VillageMarketDialogue.Role.XiaoPiBucket).IsDialogueAvailable, Is.False,
+            "还没编第一张帘时，水桶不会抢走编帘台的互动");
         Assert.That(GameObject.Find("偷偷倒入 1 瓶"), Is.Null);
-        yield return Press(keyboard, Key.Escape);
 
         yield return SceneManager.LoadSceneAsync(SceneTransitionState.WorldSceneName);
         var order = WorkshopOrder.Current;
@@ -740,11 +738,16 @@ public sealed class WorkshopOrderSceneTests
             "从工坊返回时仍应在接受支线前隐藏详细目标");
         int initialMinutes = order.ElapsedGameMinutes;
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
+        Assert.That(order.TeaNoticeAccepted, Is.False, "接单前第一次见面只打招呼");
+        yield return Press(keyboard, Key.Escape);
+        order.CloseIntroduction(WorkshopOrder.Phase.Village);
+        order.CloseIntroduction(WorkshopOrder.Phase.Home);
+        yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
         Assert.That(order.TeaNoticeAccepted, Is.True);
         foreach (string word in new[] { "请乡亲们", "留意", "以鉴宝为由", "骗走旧物的人" })
             Click(GameObject.Find(word));
         Click(GameObject.Find("贴告示"));
-        Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Village), "支线不跳过村长主线对话");
+        Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.NewOrder), "支线不跳过工坊接单");
         Assert.That((order.Funds, order.ElapsedGameMinutes - initialMinutes), Is.EqualTo((30, 30)));
         Assert.That(order.HasCollectorTip, Is.True);
         yield return Press(keyboard, Key.Escape);
@@ -756,7 +759,9 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(WorkshopOrder.Current, Is.SameAs(order), "再出入工坊不能重置剧情和支线奖励");
         Assert.That(Object.FindObjectsByType<WorkshopOrderGuide>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
-        Assert.That(GameObject.Find("告示草稿").GetComponent<Text>().text, Does.Contain("已张贴"));
+        Assert.That(GameObject.Find("告示草稿"), Is.Null);
+        Assert.That(MarketNpc(VillageMarketDialogue.Role.TeaOwner).GetComponentsInChildren<Text>()
+            .Single(x=>x.name=="说明").text, Does.Contain("贴好了"));
         Assert.That(order.TryFinishTeaNotice(), Is.False);
         Assert.That((order.Funds, order.ElapsedGameMinutes - initialMinutes), Is.EqualTo((30, 30)));
         yield return Press(keyboard, Key.Escape);
@@ -786,7 +791,10 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(absentCollector.transform.Find("人物模型").gameObject.activeSelf, Is.False);
         Assert.That(absentCollector.transform.Find("Nameplate").gameObject.activeSelf, Is.False);
         Assert.That(absentCollector.IsDialogueAvailable, Is.False);
-        Assert.That(steward.IsDialogueAvailable, Is.False, "18:00 前不能触发府上支线");
+        Assert.That(steward.IsDialogueAvailable, Is.True, "接单前可以打招呼");
+        Assert.That(order.CanInspectOfficialPaper, Is.False);
+        order.CloseIntroduction(WorkshopOrder.Phase.Home);
+        Assert.That(steward.IsDialogueAvailable, Is.False, "未买消息不能触发府上支线");
         Assert.That(order.TryFinishTeaNotice(), Is.True);
         for (int i = 0; i < 2; i++)
         {
@@ -902,7 +910,7 @@ public sealed class WorkshopOrderSceneTests
             yield return null;
         }
         Assert.That((order.Funds, order.SpottedBamboo), Is.EqualTo((-100, 0)));
-        Assert.That(order.CanStealSpottedBamboo, Is.True);
+        Assert.That(order.CanStealSpottedBamboo, Is.False);
         ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/spotted-grove-caught.png");
         yield return Frames(2);
         Click(GameObject.Find("回到村里"));
@@ -911,16 +919,14 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(GameFlowModalState.IsModalOpen, Is.False);
         Assert.That(order.TryResolveSpottedBambooTheft(true), Is.False);
         Assert.That(Object.FindFirstObjectByType<SpottedGroveGate>().IsOpen, Is.False);
-        yield return EnterSpottedGrove(keyboard);
-        Assert.That(Object.FindFirstObjectByType<SpottedGroveGate>().IsOpen, Is.True, "失败后当天可以重新撬锁。");
-        yield return Press(keyboard, Key.Escape);
+        Assert.That(order.BeginSpottedBambooAttempt(), Is.False, "砍竹失败后不能重新撬锁。");
         yield return LoadSceneAndWait(SceneTransitionState.WorkshopSceneName);
         yield return Frames(2);
         Assert.That(GroveClipCount(), Is.Zero, "离开场景必须释放本次创建的三个音效。");
         yield return LoadSceneAndWait(SceneTransitionState.WorldSceneName);
         Assert.That(WorkshopOrder.Current, Is.SameAs(order));
         Assert.That(order.Funds, Is.EqualTo(-100));
-        Assert.That(order.CanStealSpottedBamboo, Is.True);
+        Assert.That(order.CanStealSpottedBamboo, Is.False);
         Assert.That(VillageSpottedGrove.IsSneaking, Is.False);
         InputSystem.RemoveDevice(mouse);
         InputSystem.RemoveDevice(keyboard);
@@ -1064,13 +1070,15 @@ public sealed class WorkshopOrderSceneTests
         yield return Press(keyboard, Key.E);
         Assert.That(elder.IsOpen, Is.True);
         yield return Press(keyboard, Key.Enter);
+        Assert.That(elder.IsAwaitingChoice, Is.False, "先听完第二句指路");
+        yield return Press(keyboard, Key.Enter);
         yield return Press(keyboard, Key.Digit1);
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Home));
         uncle = GameObject.Find("舅舅").GetComponent<TemporaryDialogueEntryPoint>();
         MoveNear(uncle.transform);
         yield return Press(keyboard, Key.E);
         Assert.That(uncle.IsOpen, Is.True);
-        for (int i = 0; i < 3; i++) yield return Press(keyboard, Key.Enter);
+        for (int i = 0; uncle.IsOpen && i < 6; i++) yield return Press(keyboard, Key.Enter);
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.NewOrder));
         stalk = Object.FindObjectsByType<ChopableBamboo>(FindObjectsSortMode.None).First(item => item.CanChop);
         yield return HarvestStalk(stalk, keyboard);
@@ -1196,16 +1204,17 @@ public sealed class WorkshopOrderSceneTests
         yield return Press(keyboard, Key.E);
         Assert.That(elder.IsOpen, Is.True);
         yield return Press(keyboard, Key.Enter);
+        Assert.That(elder.IsAwaitingChoice, Is.False, "先听完第二句指路");
+        yield return Press(keyboard, Key.Enter);
         Assert.That(elder.IsAwaitingChoice, Is.True);
         yield return Press(keyboard, Key.Digit1);
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.Home));
         MoveNear(uncle.transform);
         yield return Press(keyboard, Key.E);
         Assert.That(uncle.IsOpen, Is.True);
-        yield return Press(keyboard, Key.Enter);
-        yield return Press(keyboard, Key.Enter);
-        yield return Press(keyboard, Key.Enter);
+        for (int i = 0; uncle.IsOpen && i < 6; i++) yield return Press(keyboard, Key.Enter);
         Assert.That(order.CurrentPhase, Is.EqualTo(WorkshopOrder.Phase.NewOrder));
+        Assert.That(TutorialProgress.IsCompleted("talk.舅舅.1"), Is.True);
         string[] dailyStalkNames = CheckFreshBamboo();
         var seenStalkNames = new HashSet<string>(dailyStalkNames);
 
@@ -1428,7 +1437,7 @@ public sealed class WorkshopOrderSceneTests
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
         foreach (string word in new[] { "今晚", "留意", "以鉴宝为由", "骗走旧物的人" })
             Click(GameObject.Find(word));
-        Click(GameObject.Find("贴告示"));
+        Assert.That(GameObject.Find("贴告示").GetComponent<Button>().interactable, Is.False);
         Assert.That(order.TeaNoticeCompleted, Is.False);
         Assert.That(order.ElapsedGameMinutes - initialMinutes, Is.EqualTo(20));
         Click(GameObject.Find("清空"));
@@ -1440,6 +1449,9 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.TeaNoticeCompleted, Is.True);
         Assert.That(order.HasCollectorTip, Is.True);
         Assert.That((order.Funds, order.ElapsedGameMinutes - initialMinutes), Is.EqualTo((60, 50)));
+        var receipt = Object.FindFirstObjectByType<WorkshopReceipt>().GetComponentInChildren<Text>();
+        Assert.That(receipt.text, Is.EqualTo("+茶水费 30 元"));
+        Assert.That(receipt.fontSize, Is.GreaterThanOrEqualTo(48));
         ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/tea-notice-complete.png");
         yield return Frames(2);
         yield return Press(keyboard, Key.Escape);
@@ -1456,7 +1468,8 @@ public sealed class WorkshopOrderSceneTests
         {
             yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
             Assert.That(GameObject.Find("贴告示"), Is.Null, "完成后不再提供领奖按钮");
-            Assert.That(GameObject.Find("告示草稿").GetComponent<Text>().text, Does.Contain("已张贴"));
+            Assert.That(GameObject.Find("告示草稿"), Is.Null);
+            Assert.That(teaOwner.GetComponentsInChildren<Text>().Single(x => x.name == "说明").text, Does.Contain("贴好了"));
             yield return Press(keyboard, Key.Escape);
         }
         Assert.That((order.Funds, order.ElapsedGameMinutes - initialMinutes), Is.EqualTo((60, 50)));
@@ -1466,6 +1479,15 @@ public sealed class WorkshopOrderSceneTests
         var trader = MarketNpc(VillageMarketDialogue.Role.NightTrader);
         Assert.That(trader.IsDialogueAvailable, Is.False);
         Assert.That(trader.transform.Find("人物模型").gameObject.activeSelf, Is.False);
+        // Unlock the bucket with a real first weave. Use a different pattern so day two starts without a plain blank.
+        WorkshopOrderTests.CompleteBaseCurtain(order);
+        Assert.That(order.TrySelectPattern(CurtainPatternKind.DoubleThread), Is.True);
+        WorkshopPatternOrderTests.WeavePattern(order.PatternDraft);
+        Assert.That(order.TryConfirmPattern(), Is.True);
+        yield return Frames(2); // First-drying guidance is queued until LateUpdate.
+        Assert.That(FeatureTutorialOverlay.IsShowing, Is.True);
+        yield return DismissGuide();
+        Assert.That(TutorialProgress.IsCompleted(FeatureTutorialOverlay.TimeControl), Is.True);
         order.AdvanceTime(17 * 60 + 59 - order.Hour * 60 - order.Minute);
         yield return Frames(2);
         Assert.That(GameObject.Find("夜间小贩提示"), Is.Null);
@@ -1474,9 +1496,7 @@ public sealed class WorkshopOrderSceneTests
         var arrivalHint = GameObject.Find("夜间小贩提示").GetComponent<Image>();
         Assert.That(arrivalHint.rectTransform.anchoredPosition.y,
             Is.LessThan(collectorHint.rectTransform.anchoredPosition.y - collectorHint.rectTransform.rect.height));
-        var firstGain = (RectTransform)GameObject.Find("材料获得提示 0").transform;
-        Assert.That(firstGain.anchoredPosition.y,
-            Is.LessThan(arrivalHint.rectTransform.anchoredPosition.y - arrivalHint.rectTransform.rect.height));
+        Assert.That(GameObject.Find("材料获得提示 0"), Is.Null);
         Assert.That(arrivalHint.GetComponentInChildren<Text>().text, Does.Contain("18:00").And.Contain("村口牌楼旁"));
         Assert.That(nightBody.gameObject.activeInHierarchy, Is.True);
         Color arrivalColor = arrivalHint.color;
@@ -1485,6 +1505,8 @@ public sealed class WorkshopOrderSceneTests
         Click(GameObject.Find("买特效增白剂  ¥20"));
         Assert.That((order.Brightener, order.Funds), Is.EqualTo((1, 40)));
         yield return Press(keyboard, Key.Escape);
+        yield return Frames(2);
+        Assert.That(GameObject.Find("背包新物品"), Is.Not.Null);
 
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.LiAunt, keyboard);
         Assert.That(MarketNpc(VillageMarketDialogue.Role.LiAunt).transform.parent.parent.name, Is.EqualTo("StreetHouse_CEntranceMarker"));
@@ -1495,14 +1517,12 @@ public sealed class WorkshopOrderSceneTests
         yield return Press(keyboard, Key.E);
         yield return Frames(2);
         Assert.That(VillageSpottedGrove.IsSneaking, Is.True);
-        var dog = GameObject.Find("黄狗").transform;
-        MoveTo(dog.position + dog.forward * 1.5f + Vector3.up * .12f);
+        // Leave before chopping. A failed attempt cannot be replayed on the second day.
+        yield return Press(keyboard, Key.Escape);
         yield return Frames(2);
         Assert.That(VillageSpottedGrove.IsSneaking, Is.False);
-        Assert.That(order.Funds, Is.EqualTo(-60));
+        Assert.That(order.Funds, Is.EqualTo(40));
         Assert.That(order.CanStealSpottedBamboo, Is.True);
-        Click(GameObject.Find("回到村里"));
-        yield return Frames(2);
 
         var bambooToCarry = Object.FindObjectsByType<ChopableBamboo>(FindObjectsSortMode.None)
             .Where(stalk => stalk.CanChop).OrderBy(stalk => (stalk.transform.position - BambooHarvest.PathAnchor).sqrMagnitude)
@@ -1522,7 +1542,7 @@ public sealed class WorkshopOrderSceneTests
         yield return OpenHudClock();
         Click(GameObject.Find("进入下一天"));
         yield return WaitForMorning(order, 2);
-        Assert.That((order.Funds, order.XiaoPiFunds, order.XiaoBaiFunds), Is.EqualTo((-60, 90, 150)));
+        Assert.That((order.Funds, order.XiaoPiFunds, order.XiaoBaiFunds), Is.EqualTo((40, 90, 150)));
         Assert.That(GreenBambooBag.Count, Is.EqualTo(1), "竹林刷新时保留背包中的青竹");
         Assert.That(GameObject.Find("夜间小贩提示"), Is.Null);
         Assert.That(order.PreviousSettlement.Value.XiaoPiPenalized, Is.True);
@@ -1536,7 +1556,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         var grove = Object.FindFirstObjectByType<VillageSpottedGrove>();
         Assert.That(VillageSpottedGrove.IsSneaking, Is.True);
-        dog = GameObject.Find("黄狗").transform;
+        var dog = GameObject.Find("黄狗").transform;
         Vector3 hidden = GameObject.Find("紫斑竹").transform.position;
         float patrolDeadline = Time.unscaledTime + 12f;
         while (VillageSpottedGrove.SeesPlayer(dog.position, dog.forward, hidden))
@@ -1556,7 +1576,7 @@ public sealed class WorkshopOrderSceneTests
 
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.GoodsMerchant, keyboard);
         Click(GameObject.Find("卖 1 根斑竹  +¥60"));
-        Assert.That((order.SpottedBamboo, order.Funds), Is.EqualTo((1, 0)));
+        Assert.That((order.SpottedBamboo, order.Funds), Is.EqualTo((1, 100)));
         yield return Press(keyboard, Key.Escape);
         yield return ReceivePatternOrder(order, keyboard);
 
@@ -1586,8 +1606,10 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(order.TryCollectDried(), Is.True);
         Assert.That(order.IsDrying, Is.False);
         Assert.That(order.CanUsePatternStation, Is.True);
+        Assert.That(order.FinishedCurtains, Is.EqualTo(1), "第一天的双丝路还在背包里");
         yield return FinishPattern(order, keyboard, verifyPreview: false);
         yield return SubmitSheet(keyboard, "+280");
+        Assert.That(order.FinishedCurtains, Is.EqualTo(1), "只交付今天的订单帘");
         Assert.That(order.LastDelivery.Value.Grade, Is.EqualTo(WorkshopOrder.QualityGrade.B));
         Assert.That(order.LastDelivery.Value.UsedSpottedBamboo, Is.True);
         Assert.That(order.XiaoPiSabotaged, Is.False);
@@ -1680,6 +1702,9 @@ public sealed class WorkshopOrderSceneTests
         var visual = bucket.GetComponent<XiaoPiBucketVisual>();
         Assert.That(visual, Is.Not.Null, "水桶视觉组件必须保存在工坊场景中。");
         Assert.That(visual.IsBleached, Is.False);
+        Assert.That(bucket.IsDialogueAvailable, Is.False);
+        WorkshopOrderTests.WeaveCurtain(order, WeavingMinigameController.WeavingGrade.A);
+        Assert.That(bucket.IsDialogueAvailable, Is.True);
         var freshThreads = new BambooCraftProgress(() => .5f, () => true);
         CompletePreparation(freshThreads);
         CompleteFinishing(freshThreads);
@@ -1859,18 +1884,14 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(GameFlowModalState.IsInteractionBlocked, Is.False);
 
         var weaving = Object.FindFirstObjectByType<WeavingStationTrigger>();
-        yield return MoveIntoStation(weaving, "按 E 开始编帘");
+        yield return MoveIntoStation(weaving, "按 E 开始编帘，消耗100竹丝");
         yield return Press(keyboard, Key.E);
         Assert.That(weaving.IsMinigameOpen, Is.True);
         ShowResult(weaving.GetComponent<WeavingMinigameController>());
-        if (order.Days == 1 && order.DeliveredCount == 0)
-        {
-            yield return Press(keyboard, Key.Escape);
-            Assert.That(WorkshopInventory.TotalThreads, Is.EqualTo(100));
-            yield return Press(keyboard, Key.E);
-            ShowResult(weaving.GetComponent<WeavingMinigameController>());
-        }
-        yield return Press(keyboard, Key.Enter);
+        Assert.That(WorkshopInventory.TotalThreads, Is.Zero);
+        yield return Press(keyboard, Key.R);
+        Assert.That(order.WovenCurtains, Is.EqualTo(1));
+        yield return Press(keyboard, order.Days == 1 && order.DeliveredCount == 0 ? Key.Escape : Key.Enter);
         Assert.That(order.WovenCurtains, Is.EqualTo(1));
         Assert.That(WorkshopInventory.TotalThreads, Is.Zero);
         Assert.That(workbench.Progress.TotalThreads, Is.Zero);
@@ -2021,7 +2042,8 @@ public sealed class WorkshopOrderSceneTests
             yield return null;
         }
         yield return SetMouse(mouse, point, held: false);
-        Assert.That(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(label => label.text == until), Is.True, until);
+        Assert.That(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(label =>
+            label.name == "标题" && (label.text == until || label.text.EndsWith("·  " + until, StringComparison.Ordinal))), Is.True, until);
     }
 
     static IEnumerator PaperTrialAndRepairs(WorkshopOrder order, Keyboard keyboard, Mouse mouse)
@@ -2064,6 +2086,7 @@ public sealed class WorkshopOrderSceneTests
 
     static IEnumerator FinishPattern(WorkshopOrder order, Keyboard keyboard, bool verifyPreview)
     {
+        int finishedBefore = order.FinishedCurtains;
         string patternName = order.NextSheetStyle.Pattern switch
         {
             CurtainPatternKind.Turtle => "龟纹",
@@ -2127,8 +2150,10 @@ public sealed class WorkshopOrderSceneTests
                 yield return null;
             }
             Assert.That(draft.ResultAt(0, 0), Is.EqualTo(CurtainPatternDraft.CrossingResult.Pending));
+            yield return SetKeys(keyboard);
+            float beforeR = draft.Shuttle.x;
             yield return Press(keyboard, Key.R);
-            Assert.That(draft.Shuttle.x, Is.Zero);
+            Assert.That(draft.Shuttle.x, Is.EqualTo(beforeR));
             yield return AdvanceShuttle(draft, keyboard, 0, .24f, true);
             yield return SetKeys(keyboard);
             float savedPosition = draft.Shuttle.x;
@@ -2174,14 +2199,13 @@ public sealed class WorkshopOrderSceneTests
                     }
                 Assert.That(hasVermilion, Is.True, "成品对样保留错针的朱色线结");
             });
-        yield return ClickAfterLayout(GameObject.Find("返回修补"));
-        Assert.That(GameObject.Find("计分"), Is.Null);
-        Click(GameObject.Find("预览纹样"));
+        Assert.That(GameObject.Find("返回修补"), Is.Null, "已收线的成品不能再修补");
+        Assert.That(GameObject.Find("返回选样"), Is.Null);
         Click(GameObject.Find("预览纹样"));
         Assert.That(order.GetStatus(WorkshopOrder.Stage.Pattern), Is.EqualTo(WorkshopOrder.StageStatus.Complete));
         Assert.That(order.ElapsedGameMinutes - before, Is.EqualTo(order.PatternMinutes));
         Assert.That(order.PlainCurtains, Is.Zero);
-        Assert.That(order.FinishedCurtains, Is.EqualTo(1));
+        Assert.That(order.FinishedCurtains, Is.EqualTo(finishedBefore + 1), "收线只新增本次制作的这一张");
         Assert.That(station.IsOpen, Is.False);
     }
 

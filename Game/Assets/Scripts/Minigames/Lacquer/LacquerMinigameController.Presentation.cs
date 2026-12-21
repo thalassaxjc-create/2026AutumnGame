@@ -14,19 +14,14 @@ public sealed partial class LacquerMinigameController
     static readonly Color Stamp = new Color32(130, 62, 42, 255);
 
     RectTransform progressFill;
-    Text dayLabel;
     Text progressText;
     Text scoreText;
     Text comboText;
-    Text accuracyText;
     Text feedbackText;
     CanvasGroup feedbackGroup;
     Text countdownText, guideText;
     Text resultGrade;
-    Text resultAccuracy;
-    Text resultCombo;
-    Text resultJudgements;
-    Text resultCost;
+    Text resultCombo, earlyExit;
     GameObject introPanel;
     GameObject countdownPanel;
     GameObject resultPanel;
@@ -70,16 +65,15 @@ public sealed partial class LacquerMinigameController
         paper.gameObject.AddComponent<LacquerPaperGraphic>();
         RectTransform layout = CreateRect(root, "Composition", Vector2.zero, ReferenceSize);
 
-        Label(layout, "Craft", "抄纸竹帘", 23, MutedInk, -676f, 478f, 315f, 38f, TextAnchor.MiddleLeft);
+        Label(layout, "Craft", "宣纸帘", 23, MutedInk, -676f, 478f, 315f, 38f, TextAnchor.MiddleLeft);
         Label(layout, "Title", "刷大漆", 84, Ink, -620f, 418f, 427f, 103f, TextAnchor.MiddleLeft, true);
-        dayLabel = Label(layout, "Day", "", 26, MutedInk, -103f, 396f, 364f, 46f, TextAnchor.MiddleRight, true);
-
-        RectTransform header = CreateRect(layout, "ScoreCard", new Vector2(506f, 427f), new Vector2(636f, 96f));
-        scoreText = Metric(header, "Score", "落漆", -210f, 0f);
-        comboText = Metric(header, "Combo", "连笔", 0f, 0f);
-        accuracyText = Metric(header, "Accuracy", "匀净度", 210f, 0f);
-        Flat(header, "ScoreDivider", -105f, 1f, 1f, 67f, PaperRule);
-        Flat(header, "AccuracyDivider", 105f, 1f, 1f, 67f, PaperRule);
+        earlyExit = Label(layout, "EarlyExit", "再按 Esc 提前收笔，余下的算作漏漆", 28, Stamp,
+            0, -408, 690, 50, TextAnchor.MiddleCenter, true);
+        earlyExit.enabled = false;
+        RectTransform header = CreateRect(layout, "ScoreCard", new Vector2(613f, 427f), new Vector2(420f, 96f));
+        scoreText = Metric(header, "Score", "落漆", -105f, 0f);
+        comboText = Metric(header, "Combo", "连笔", 105f, 0f);
+        Flat(header, "ScoreDivider", 0f, 1f, 1f, 67f, PaperRule);
         Rule(layout, "HeaderRule", -6f, 363f, 1654f);
 
         playArea = CreateRect(layout, "LacquerPlayArea", new Vector2(0f, -12f), new Vector2(1240f, 650f));
@@ -143,44 +137,29 @@ public sealed partial class LacquerMinigameController
         countdownText = Label(count, "Value", "", 91, Ink, 0f, 0f, 282f, 144f, TextAnchor.MiddleCenter, true);
         countdownPanel.SetActive(false);
 
-        RectTransform result = PaperCard(playArea, "ResultPanel", 0f, 9f, 748f, 565f);
+        RectTransform result = PaperCard(playArea, "ResultPanel", 0f, 9f, 514f, 488f);
         resultPanel = result.gameObject;
         resultOpacity = resultPanel.AddComponent<CanvasGroup>();
-        Label(result, "Title", "刷漆完成", 53, Ink, 0f, 204f, 657f, 76f, TextAnchor.MiddleCenter, true);
-        Rule(result, "ResultRule", 0f, 151f, 630f);
-        RectTransform seal = Surface(result, "GradeSeal", -226f, 23f, 151f, 175f,
+        Label(result, "Title", "刷漆完成", 36, Ink, 0f, 187f, 447f, 62f, TextAnchor.MiddleCenter, true);
+        Rule(result, "ResultRule", 0f, 146f, 386f);
+        RectTransform seal = Surface(result, "GradeSeal", 0f, 26f, 181f, 193f,
             new Color32(222, 195, 166, 255), new Color32(242, 221, 194, 255), Stamp, 10f);
         gradeSeal = seal;
         sealOpacity = seal.gameObject.AddComponent<CanvasGroup>();
-        Label(seal, "GradeLabel", "品相", 22, Stamp, 0f, 53f, 135f, 33f, TextAnchor.MiddleCenter);
-        resultGrade = Label(seal, "Grade", "", 100, Stamp, 0f, -17f, 135f, 118f, TextAnchor.MiddleCenter, true);
-        resultAccuracy = Metric(result, "ResultAccuracy", "匀净度", -25f, 29f);
-        resultCombo = Metric(result, "ResultCombo", "最长连笔", 202f, 29f);
-        Flat(result, "ResultDivider", 89f, 29f, 1f, 61f, PaperRule);
-        resultJudgements = Label(result, "Judgements", "", 24, Ink, 0f, -107f, 658f, 46f, TextAnchor.MiddleCenter);
-        resultCost = Label(result, "Cost", "", 22, MutedInk, 0f, -149f, 650f, 39f, TextAnchor.MiddleCenter);
-        Rule(result, "ActionRule", 0f, -181f, 630f);
-        KeyCap(result, "Enter", "Enter", -220f, -224f, 98f);
-        Label(result, "Confirm", "返回工位", 25, Ink, -94f, -224f, 135f, 41f, TextAnchor.MiddleLeft, true);
-        KeyCap(result, "Retry", "R", 80f, -224f, 48f);
-        Label(result, "RetryLabel", "再刷一次", 25, Ink, 184f, -224f, 132f, 41f, TextAnchor.MiddleLeft, true);
+        Label(seal, "GradeLabel", "品相", 22, Stamp, 0f, 60f, 135f, 33f, TextAnchor.MiddleCenter);
+        resultGrade = Label(seal, "Grade", "", 115, Stamp, 0f, -17f, 171f, 143f, TextAnchor.MiddleCenter, true);
+        resultCombo = Label(result, "ResultCombo", "", 22, MutedInk, 0f, -108f, 386f, 39f, TextAnchor.MiddleCenter);
+        Rule(result, "ActionRule", 0f, -146f, 386f);
+        Label(result, "Confirm", "空格 / Enter    返回工位", 24, Ink, 0f, -189f, 450f, 44f, TextAnchor.MiddleCenter, true);
         resultPanel.SetActive(false);
-    }
-
-    void PrepareIntro(int day)
-    {
-        dayLabel.text = $"第 {Mathf.Max(1, day)} 天";
     }
 
     void ShowResultDetails(LacquerResult result)
     {
         // Allow the final judgement to fade while the finished curtain catches the light.
         resultGrade.text = result.grade.ToString();
-        resultAccuracy.text = (result.accuracy * 100f).ToString("0.0") + "%";
-        resultCombo.text = result.maxCombo.ToString();
-        resultJudgements.text =
-            $"细润 {result.perfectCount}   匀顺 {result.greatCount}   不匀 {result.goodCount}   漏漆 {result.missCount}";
-        resultCost.text = $"用时 {result.gameMinutes} 分钟";
+        resultCombo.text = $"最长连笔   {result.maxCombo}";
+        earlyExit.enabled = false;
         resultPanel.SetActive(true);
     }
 

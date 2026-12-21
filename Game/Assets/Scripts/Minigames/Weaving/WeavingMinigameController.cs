@@ -110,7 +110,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
     int musicDay;
     bool musicClockActive;
     bool automaticShuttle, shortRound, staged, lessonMode, lessonPupil;
-    WeavingResult pendingResult;
+    float earlyUntil;
 
     public bool IsOpen => phase != Phase.Closed;
     public bool IsLessonDemo => lessonMode && !lessonPupil && IsOpen;
@@ -160,6 +160,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             return;
         }
 
+        earlyUntil = 0;
         shortRound = challenge && !lessonMode;
         guide = story && day == 1 && !challenge && !lessonMode && !TutorialProgress.IsCompleted(GuideKey);
         automaticShuttle = useAutomaticShuttle;
@@ -222,22 +223,36 @@ public sealed class WeavingMinigameController : MonoBehaviour
             RequestExit();
             return;
         }
+        if (earlyUntil > 0 && Time.unscaledTime > earlyUntil)
+        {
+            earlyUntil = 0;
+            table.EarlyExit(false);
+        }
         var keyboard = Keyboard.current;
         if (keyboard != null)
         {
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
+                if (phase == Phase.Playing && ResultConfirmed != null && !lessonMode)
+                {
+                    if (earlyUntil > 0) FinishRound();
+                    else
+                    {
+                        earlyUntil = Time.unscaledTime + 2.5f;
+                        table.EarlyExit(true);
+                    }
+                    return;
+                }
                 RequestExit();
                 return;
             }
             bool confirm = keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame;
             if (phase == Phase.Result && confirm)
             {
-                ResultConfirmed?.Invoke(pendingResult);
                 RequestExit();
                 return;
             }
-            if (!lessonPupil && (keyboard.rKey.wasPressedThisFrame || (phase == Phase.Ready && confirm)))
+            if (!lessonPupil && phase == Phase.Ready && confirm)
             {
                 phase = Phase.Loading;
                 table.HideIntro();
@@ -310,8 +325,10 @@ public sealed class WeavingMinigameController : MonoBehaviour
             }
         }
         result.grade = CalculateGrade(result.accuracy, result.missCount, automaticShuttle);
-        pendingResult = result;
+        earlyUntil = 0;
         table.ShowResult(result, ResultConfirmed != null);
+        // Settle once at the end. Closing the receipt is navigation only.
+        ResultConfirmed?.Invoke(result);
         Completed?.Invoke(result);
     }
 

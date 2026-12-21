@@ -20,6 +20,10 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     PlayerController lockedPlayer;
     bool lockedPlayerWasEnabled;
     bool dialogueOpen;
+    NpcCharacter speaker;
+    string topicKey, topicName;
+    int topicNumber = int.MinValue;
+    bool conversationStarted;
     CameraFollow dialogueCamera;
     WorkshopOrder.Phase? storyPhase;
     bool allowDuringProduction;
@@ -102,6 +106,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
 
     void Awake()
     {
+        speaker = GetComponent<NpcCharacter>();
         EnsureMarker();
         nextAmbientCheck = Time.unscaledTime + UnityEngine.Random.Range(5f, 20f);
         if (dialogueEntryPoint is VillageMarketDialogue { MerchantRole: VillageMarketDialogue.Role.XiaoPiBucket })
@@ -260,6 +265,8 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             NotifyDialogueClosed();
         if (accepted && entryPoint is not VillageSignpostDialogue)
         {
+            conversationStarted = dialogueOpen;
+            if (!dialogueOpen) MarkHeard();
             var npc = GetComponent<NpcCharacter>();
             if (dialogueOpen) npc.SetTalking(true);
             if (WorkshopOrder.Current is { } order)
@@ -274,6 +281,11 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         if (!dialogueOpen)
             return;
 
+        if (conversationStarted)
+        {
+            MarkHeard();
+            conversationStarted = false;
+        }
         ClearDialoguePresentation();
         if (lockedPlayer != null && lockedPlayerWasEnabled)
             lockedPlayer.enabled = true;
@@ -317,6 +329,56 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
 
     public void ConfigureOrdinaryMarker(bool ordinary = true) => ordinaryInteractionMarker = ordinary;
 
+    // Only a new conversation or request should bring back the exclamation mark.
+    // Do not key it to general order revisions (time, shopping and inventory changes).
+    string Topic(WorkshopOrder order)
+    {
+        if (speaker == null) speaker = GetComponent<NpcCharacter>();
+        string name = speaker.DisplayName;
+        int topic = 0;
+        if (dialogueEntryPoint is VillageMarketDialogue market)
+        {
+            bool greeting = order.Days == 1 && order.CurrentPhase is WorkshopOrder.Phase.Village or WorkshopOrder.Phase.Home;
+            topic = 100 + 10 * (int)market.MerchantRole + (market.MerchantRole switch
+            {
+                VillageMarketDialogue.Role.TeaOwner => greeting ? 0 : order.OfficialTipUnlocked ? 2 : 1,
+                VillageMarketDialogue.Role.OfficialSteward => greeting ? 0 : 1,
+                VillageMarketDialogue.Role.LiAunt => order.GroveAttemptEnded ? 1 : 0,
+                VillageMarketDialogue.Role.XiaoPiBucket => order.CanSabotageXiaoPi ? 1 : 0,
+                _ => 0
+            });
+        }
+        else if (dialogueEntryPoint is WorkshopCustomerDialogue)
+        {
+            topic = order.IsTeachingDay ? 300 + (order.LessonAdviceGiven ? 4 : order.LessonPrepared ? 1 : 0) + order.PaperStep * 10
+                : order.PendingTrial ? 201 : order.NeedsThreadRepair ? 202 : order.NeedsWarpRepair ? 203 :
+                  order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit ? 204 : 200;
+        }
+        else if (storyPhase == WorkshopOrder.Phase.Home)
+        {
+            topic = order.IsTeachingDay && order.TaughtLesson.HasValue ? 6 :
+                order.CurrentPhase == WorkshopOrder.Phase.Village ? -1 : order.Days;
+        }
+        else if (name == "小皮") topic = order.Days is 2 or 3 ? order.Days : 1;
+        if (topicKey == null || topicName != name || topicNumber != topic)
+        {
+            topicName = name;
+            topicNumber = topic;
+            topicKey = $"talk.{name}.{topic}";
+        }
+        return topicKey;
+    }
+
+    void MarkHeard()
+    {
+        if (WorkshopOrder.Current is not { } order) return;
+        TutorialProgress.MarkCompleted(Topic(order));
+        GamePersistence.SaveSafety.StateChanging();
+    }
+
+    bool HasUnheardTopic() => UsesOrdinaryInteractionMarker || WorkshopOrder.Current is not { } order ||
+        !TutorialProgress.IsCompleted(Topic(order));
+
     void UpdateMarker()
     {
         EnsureMarker();
@@ -331,7 +393,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             bucketCharacter.SetNameplateVisible(showPrompt);
         }
 
-        bool visible = showPrompt || StoryAvailable && !dialogueOpen && !GameFlowModalState.IsModalOpen &&
+        bool visible = showPrompt || StoryAvailable && !dialogueOpen && !GameFlowModalState.IsModalOpen && HasUnheardTopic() &&
             !SceneTransitionState.IsLoading &&
             !(WorkshopOrder.Current != null && dialogueEntryPoint is TemporaryDialogueEntryPoint dialogue &&
                 dialogue.HasReminderFor(WorkshopOrder.Current.CurrentPhase));

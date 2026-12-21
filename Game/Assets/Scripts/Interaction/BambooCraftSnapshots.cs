@@ -36,6 +36,7 @@ public sealed partial class BambooCraftProgress
         public int FineCount;
         public int DefectiveCount;
         public int FinishedInBatch;
+        public int? BatchRejects;
         public int ScrapingRoundsCompleted;
         public int Damage;
         public bool DrawNeedsRelease;
@@ -96,6 +97,7 @@ public sealed partial class BambooCraftProgress
         FineCount = FineCount,
         DefectiveCount = DefectiveCount,
         FinishedInBatch = FinishedInBatch,
+            BatchRejects = BatchRejects,
         ScrapingRoundsCompleted = ScrapingRoundsCompleted,
         Damage = Damage,
         DrawNeedsRelease = DrawNeedsRelease,
@@ -222,6 +224,11 @@ public sealed partial class BambooCraftProgress
         craft.FineCount = data.FineCount;
         craft.DefectiveCount = data.DefectiveCount;
         craft.FinishedInBatch = data.FinishedInBatch;
+        bool drawing = data.Stage == Step.Drawing || data.Stage == Step.DrawingReady || data.Stage == Step.CraftFinished;
+        int limit = drawing ? ThreadsPerBatch : PiecesPerBatch;
+        craft.BatchRejects = data.BatchRejects ?? (drawing ? Mathf.Min(data.DefectiveThreadCount, data.DrawingGroupsCompleted * RodsPerGroup)
+            : Mathf.Min(data.FinishedInBatch, data.DefectiveCount));
+        SnapshotGuard.Range(craft.BatchRejects, 0, limit, "batch rejects");
         craft.ScrapingRoundsCompleted = data.ScrapingRoundsCompleted;
         craft.Damage = data.Damage;
         craft.DrawNeedsRelease = data.DrawNeedsRelease;

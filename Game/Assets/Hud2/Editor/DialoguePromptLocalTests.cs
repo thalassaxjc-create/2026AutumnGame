@@ -13,7 +13,7 @@ using Object=UnityEngine.Object;
 public sealed class DialoguePromptLocalTests
 {
  [UnityTearDown] public IEnumerator Cleanup(){if(Application.isPlaying)yield return new ExitPlayMode();}
- [UnityTest] public IEnumerator NearbyPromptAndForegroundFooter()
+ [UnityTest] public IEnumerator NearbyPromptAndFooterReturnAfterConversation()
  {
   EditorSceneManager.OpenScene("Assets/Scenes/WorkshopScene.unity");yield return new EnterPlayMode();
   var player=Object.FindFirstObjectByType<PlayerController>();Assert.That(player,Is.Not.Null);
@@ -35,21 +35,22 @@ public sealed class DialoguePromptLocalTests
   Assert.That(source.PlayerIsInRange,Is.True);Assert.That(marker.gameObject.activeInHierarchy,Is.True);Assert.That(marker.text,Is.EqualTo(source.PromptText));
   Assert.That(source.TryBeginInteraction(),Is.True);yield return null;yield return null;
   Assert.That(marker.gameObject.activeInHierarchy,Is.False);
-  var background=npc.GetComponentsInChildren<Image>().Single(i=>i.name=="对话背景");
+  var background=npc.GetComponentsInChildren<DialogueInk>().Single(i=>i.name=="对话背景");
   Assert.That(background.raycastTarget,Is.False);
-  var dialogueCanvas=background.GetComponentInParent<Canvas>();
+  var bar=(RectTransform)background.transform.parent;
+  Assert.That(bar.anchorMin.x+bar.anchorMax.x,Is.EqualTo(1f).Within(.001f));
+  Assert.That(bar.anchorMax.y,Is.LessThan(.5f));
   var footer=root.GetComponentsInChildren<Canvas>(true).Single(c=>c.name=="右下HUD布局");
-  Assert.That(footer.overrideSorting,Is.True);Assert.That(footer.sortingOrder,Is.GreaterThan(dialogueCanvas.sortingOrder));
-  var parentCanvas=dialogueCanvas.GetComponent<RectTransform>();
-  Assert.That(background.rectTransform.offsetMin.y,Is.LessThan(0));
+  Assert.That(footer.gameObject.activeInHierarchy,Is.False,"剧情期间底栏不能压住对话");
+  entry.CloseDialogue();GameFlowModalState.NotifyInteractReleased();yield return null;yield return null;
+  Assert.That(footer.gameObject.activeInHierarchy,Is.True);
   var bag=footer.GetComponentsInChildren<Button>().Single(b=>b.name=="背包图标按钮");Canvas.ForceUpdateCanvases();
   var rect=(RectTransform)bag.transform;var pointer=new PointerEventData(EventSystem.current){position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(rect.rect.center))};
   var hits=new List<RaycastResult>();EventSystem.current.RaycastAll(pointer,hits);
   Assert.That(hits.Count,Is.GreaterThan(0));Assert.That(hits[0].gameObject.GetComponentInParent<Button>(),Is.EqualTo(bag));
-  entry.CloseDialogue();GameFlowModalState.NotifyInteractReleased();yield return null;yield return null;
   Assert.That(source.IsDialogueOpen,Is.False);Assert.That(marker.text,Is.EqualTo(source.PromptText));Assert.That(marker.gameObject.activeInHierarchy,Is.True);
   npc.transform.position=player.transform.position+Vector3.right*10;yield return null;yield return null;
-  Assert.That(marker.text,Is.Not.EqualTo(source.PromptText));
+  Assert.That(marker.gameObject.activeInHierarchy,Is.False, "听过这个话题后离开，不要重复显示感叹号");
   Object.Destroy(npc);Object.Destroy(root);yield return null;yield return new ExitPlayMode();
  }
 }

@@ -52,7 +52,41 @@ public sealed class GameStateSnapshotTests
     }
 
     [Test]
-    public void SpottedBambooAttemptResolutionSurvivesSaveAndAllowsRetry()
+    public void BackpackKeepsEachCurtainsGradeAndUnreadStateThroughCollection()
+    {
+        Production(Order);
+        void ReadBag()
+        {
+            Assert.That(Order.BagUnread, Is.True);
+            typeof(WorkshopOrder).GetMethod("ReadBag", BindingFlags.NonPublic|BindingFlags.Instance).Invoke(Order, null);
+            Assert.That(Order.BagUnread, Is.False);
+        }
+
+        WorkshopOrderTests.WeaveCurtain(Order, WeavingMinigameController.WeavingGrade.S);
+        Assert.That(InventoryPaperView.Products().Single().GradeLabel, Is.EqualTo("S"));
+        ReadBag();
+        WorkshopOrderTests.LacquerCurtain(Order, LacquerMinigameController.LacquerGrade.B);
+        var wet = InventoryPaperView.Products().Single();
+        Assert.That((wet.name, wet.GradeLabel), Is.EqualTo(("漆帘", "A")));
+        ReadBag();
+        Assert.That(Order.BeginDrying(), Is.True);
+        Order.AdvanceTime(Order.RemainingDryingMinutes);
+        Assert.That(InventoryPaperView.Products(), Is.Empty, "在架上的帘不重复放入背包");
+        Assert.That(Order.TryCollectDried(), Is.True);
+        Assert.That(Order.TryCollectDried(), Is.False);
+        GameStateSnapshots.RestoreBusinessState(GameStateSnapshots.Capture(), settings);
+        var dry = InventoryPaperView.Products().Single();
+        Assert.That((dry.name, dry.GradeLabel), Is.EqualTo(("阴干素帘", "A")));
+        ReadBag();
+        GameStateSnapshots.RestoreBusinessState(GameStateSnapshots.Capture(), settings);
+        Assert.That(Order.BagUnread, Is.False);
+        WorkshopOrderTests.WeaveCurtain(Order, WeavingMinigameController.WeavingGrade.B);
+        Assert.That(InventoryPaperView.Products().Select(x=>x.GradeLabel), Is.EqualTo(new[]{"B","A"}));
+        ReadBag();
+    }
+
+    [Test]
+    public void SpottedBambooAttemptResolutionSurvivesSaveAndBlocksReplay()
     {
         Production(Order);
         Assert.That(Order.BeginSpottedBambooAttempt(), Is.True);
@@ -62,10 +96,10 @@ public sealed class GameStateSnapshotTests
         GameStateSnapshots.RestoreBusinessState(data, settings);
         Assert.That(Order.TryResolveSpottedBambooTheft(true), Is.False);
         Assert.That(Order.Funds, Is.EqualTo(funds));
-        Assert.That(Order.BeginSpottedBambooAttempt(), Is.True);
-        Assert.That(Order.TryResolveSpottedBambooTheft(false), Is.True);
-        Assert.That(Order.SpottedBamboo, Is.EqualTo(2));
-        Assert.That(Order.SpottedGroveHarvested, Is.True);
+        Assert.That(Order.BeginSpottedBambooAttempt(), Is.False);
+        Assert.That(Order.TryResolveSpottedBambooTheft(false), Is.False);
+        Assert.That(Order.SpottedBamboo, Is.Zero);
+        Assert.That(Order.SpottedGroveHarvested, Is.False);
     }
 
     [Test]

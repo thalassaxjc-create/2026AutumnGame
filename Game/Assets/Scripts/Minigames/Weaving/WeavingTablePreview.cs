@@ -152,6 +152,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
         UpdateScore();
     }
 
+    internal void EarlyExit(bool visible) => view.EarlyExit(visible);
     internal void HideIntro() => view.HideIntro();
 
     FirstCraftGuide liveGuide;

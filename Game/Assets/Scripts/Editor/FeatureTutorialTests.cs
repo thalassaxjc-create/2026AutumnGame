@@ -67,7 +67,7 @@ public sealed class FeatureTutorialTests
         Assert.AreEqual(day, order.Days); Assert.AreEqual(speed, order.Speed); Assert.AreEqual(minute, order.Hour * 60 + order.Minute);
         yield return new WaitForSecondsRealtime(5.2f);
         var stageTwo = Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(x => x.name == "引导文字");
-        Assert.That(stageTwo.text, Does.Contain("#FF633D")); Assert.That(stageTwo.text, Does.Contain("#FF3535"));
+        Assert.That(stageTwo.text, Does.Contain("<color=#FFD678>进入下一天</color>")); Assert.That(stageTwo.text, Does.Contain("不能回到今天"));
         Assert.AreEqual(1501, next.GetComponent<Canvas>().sortingOrder);
         Assert.AreEqual(1, next.GetComponent<CanvasGroup>().alpha, .01f);
         Assert.AreEqual(minute, order.Hour * 60 + order.Minute);

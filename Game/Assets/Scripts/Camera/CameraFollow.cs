@@ -89,8 +89,7 @@ public class CameraFollow : MonoBehaviour
         if (inDialogue)
         {
             float distance = Vector3.Distance(desired, focus);
-            float halfWidth = distance * Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad) * lens.aspect;
-            desired += rotation * Vector3.right * (halfWidth * .25f);
+            // Dialogue now spans the bottom edge. Keep the speaker centred above it.
             desired -= rotation * Vector3.up * (distance * .15f);
         }
 

@@ -80,6 +80,7 @@ public sealed partial class WorkshopOrder
             State = CurtainState.Dried
         };
         curtainStock.Add(curtain);
+        MarkBagChanged();
         return curtain;
     }
 

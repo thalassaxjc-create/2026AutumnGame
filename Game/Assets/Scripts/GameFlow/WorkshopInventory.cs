@@ -52,6 +52,11 @@ public static partial class WorkshopInventory
         if (!changed)
             return;
 
+        if (craft.RoughCount > RoughPieces || craft.FineCount > FinePieces ||
+            craft.DefectiveCount > DefectivePieces || craft.RodCount > BambooRods ||
+            craft.DefectiveRodCount > DefectiveRods || craft.ThreadCount > BambooThreads ||
+            craft.DefectiveThreadCount > DefectiveThreads)
+            WorkshopOrder.Current?.MarkBagChanged();
         RoughPieces = craft.RoughCount;
         FinePieces = craft.FineCount;
         DefectivePieces = craft.DefectiveCount;

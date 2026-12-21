@@ -161,6 +161,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
     public static int MarksPerScanPass => MarksPerPass;
     public event Action<LacquerResult> Completed;
     public event Action<LacquerResult> ResultConfirmed;
+    float earlyUntil;
     LacquerResult pendingResult;
 
     void Awake()
@@ -180,8 +181,30 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (phase == Phase.Ready && HandleCalibration(keyboard)) return;
 
+        if (earlyUntil > 0 && Time.unscaledTime > earlyUntil)
+        {
+            earlyUntil = 0;
+            earlyExit.enabled = false;
+        }
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
         {
+            if (phase == Phase.Playing && ResultConfirmed != null)
+            {
+                if (earlyUntil > 0)
+                {
+                    missCount += Mathf.Max(0, TotalMarks - judgedCount);
+                    judgedCount = TotalMarks;
+                    ClearActiveMarks();
+                    UpdateHud();
+                    FinishRound();
+                }
+                else
+                {
+                    earlyUntil = Time.unscaledTime + 2.5f;
+                    earlyExit.enabled = true;
+                }
+                return;
+            }
             RequestExit();
             return;
         }
@@ -203,13 +226,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
             case Phase.Result:
                 UpdateFinish();
-                if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
-                    BeginCountdown();
-                else if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
-                {
-                    ResultConfirmed?.Invoke(pendingResult);
+                if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
                     RequestExit();
-                }
                 break;
         }
     }
@@ -235,7 +253,8 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         guide = story && day == 1 && !challenge && !TutorialProgress.IsCompleted(GuideKey)
             ? new FirstCraftGuide() : null;
         SelectMusic(day);
-        PrepareIntro(day);
+        earlyUntil = 0;
+        earlyExit.enabled = false;
         exitRequested = onExitRequested;
         HideCursor();
         canvasRoot.SetActive(true);
@@ -336,7 +355,6 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void BeginCountdown()
     {
-        if (phase == Phase.Result) guide = null;
         if (guide != null)
         {
             firstStroke = schedule.FindIndex(m => m.type == MarkType.Stroke);
@@ -830,6 +848,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
     void FinishRound()
     {
+        if (phase != Phase.Playing && phase != Phase.Ready) return;
         StopMusic();
         phase = Phase.Result;
         float accuracy = score / Mathf.Max(1f, TotalMarks * 100f);
@@ -851,9 +870,9 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         pendingResult = result;
         ShowResultDetails(result);
         BeginFinish();
+        earlyUntil = 0;
+        ResultConfirmed?.Invoke(result);
         Completed?.Invoke(result);
-        Debug.Log("刷大漆完成：评级 " + grade + "，准确率 " + (accuracy * 100f).ToString("0.0") +
-                  "%；游戏内用时 " + gameMinutesCost + " 分钟。", this);
     }
 
     static LacquerGrade CalculateGrade(float accuracy, int misses)
@@ -935,11 +954,9 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
         if (progressText == null)
             return;
 
-        float accuracy = score / Mathf.Max(1f, judgedCount * 100f);
         progressText.text = $"{judgedCount} / {TotalMarks}";
         scoreText.text = (judgedCount - missCount).ToString();
         comboText.text = combo.ToString();
-        accuracyText.text = judgedCount == 0 ? "—" : Mathf.RoundToInt(accuracy * 100f) + "%";
 
         float normalized = judgedCount / (float)Mathf.Max(1, TotalMarks);
         progressFill.anchorMax = new Vector2(normalized, 1f);

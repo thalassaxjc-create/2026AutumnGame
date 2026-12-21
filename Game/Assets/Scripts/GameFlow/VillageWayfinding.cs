@@ -62,7 +62,7 @@ public sealed class VillageWayfinding : MonoBehaviour
         if (!hud) return;
         var order = WorkshopOrder.Current;
         if (!view || !player || !uncle || !home || !workshop || order == null ||
-            order.CurrentPhase == WorkshopOrder.Phase.Opening || GameFlowModalState.IsModalOpen ||
+            order.CurrentPhase == WorkshopOrder.Phase.Opening || VillageSpottedGrove.IsSneaking || GameFlowModalState.IsModalOpen ||
             SceneTransitionState.IsLoading)
         {
             pointing = false;
@@ -129,18 +129,16 @@ public sealed class VillageWayfinding : MonoBehaviour
         step.y = 0;
         if (arrived || step.sqrMagnitude < .01f) { HideArrow(); return; }
 
-        // Project a level stride through the actual game camera. Fix the pivot
-        // above the player; rotating the arrow never moves it across the screen.
-        Vector3 center = view.WorldToViewportPoint(player.position);
+        // Project the stride and the marker from the same point on the ground.
         Vector3 origin = view.WorldToViewportPoint(foot);
         Vector2 size = hud.rect.size;
         Vector2 dir = Vector2.Scale(view.WorldToViewportPoint(foot + step.normalized) - origin, size);
-        if (center.z <= 0 || dir.sqrMagnitude < .01f) { HideArrow(); return; }
+        if (origin.z <= 0 || dir.sqrMagnitude < .01f) { HideArrow(); return; }
         float angle = Mathf.Atan2(-dir.x, dir.y) * Mathf.Rad2Deg;
         if (!pointing || Mathf.Abs(Mathf.DeltaAngle(heading, angle)) > 110f) heading = angle;
         else heading = Mathf.LerpAngle(heading, angle, 1 - Mathf.Exp(-17f * Time.unscaledDeltaTime));
         pointing = true;
-        arrow.anchoredPosition = Vector2.Scale((Vector2)center - new Vector2(.5f, .5f), size) + Vector2.up * 102;
+        arrow.anchoredPosition = Vector2.Scale((Vector2)origin - new Vector2(.5f, .5f), size) + Vector2.down * 26;
         arrow.localRotation = Quaternion.Euler(0, 0, heading);
         Show(arrow, true);
     }

@@ -70,7 +70,7 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
     void ShowStitchRepair(WorkshopOrder order, string feedback = "")
     {
         view.SetContent("返修 · 补断线",
-            "参照旁边的好线：左上起针，沿上边到右上，再绕到右下，从左下收回起针孔。只补断掉的这一段。" +
+            "<color=#FFD589>左上起针</color>，再穿右上、右下、左下，收线。" +
             $"\n已接 {stitchCount}/{StitchRoute.Length} 孔。" + feedback);
         for (int i = 0; i < Corners.Length; i++)
         {
@@ -78,7 +78,7 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
             view.SetOption(i, Corners[i] + "孔", () =>
             {
                 if (stitchCount == StitchRoute.Length || corner != StitchRoute[stitchCount])
-                    ShowStitchRepair(order, "\n这段被拉歪了。退回一针或接正确的孔。");
+                    ShowStitchRepair(order, "　针脚偏了，检查下一孔。");
                 else
                 {
                     stitchCount++;

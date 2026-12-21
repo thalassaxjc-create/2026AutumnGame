@@ -12,16 +12,9 @@ using UnityEngine.UI;
 public sealed class WorkshopHudV2 : MonoBehaviour
 {
     internal const string DogName = "七坨";
-    const int GainLimit = 6;
     const int BackgroundWidth = 128;
 
-    static readonly string[] MaterialNames =
-    {
-        "青竹", "粗竹片", "精竹片", "残次竹片", "竹条", "残次竹条", "竹丝", "残次竹丝"
-    };
-
-    readonly List<(string text, float until)> gains = new(GainLimit);
-    readonly TMP_Text[] gainLabels = new TMP_Text[GainLimit];
+    GameObject bagNews;
     WorkshopDayOverlay dayOverlay;
     UnityAction openJournal;
     GameObject hud;
@@ -45,10 +38,6 @@ public sealed class WorkshopHudV2 : MonoBehaviour
     bool cursorVisible;
     CursorLockMode cursorLock;
     string activePage;
-    int[] previousStock;
-    int previousSpotted;
-    int previousBrightener;
-    int previousDried;
     WorkshopOrder displayedOrder;
     int orderRevision = -1;
     int curtainRevision = -1;
@@ -79,21 +68,9 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         bookNews.SetActive(false);
         funds=footer.funds;clock=footer.clock;day=footer.day;
         gameObject.AddComponent<FeatureTutorialOverlay>().Initialize(this, overlay, footer);
-        for (int i = 0; i < gainLabels.Length; i++)
-        {
-            gainLabels[i] = Label(root, "材料获得提示 " + i,
-                new Rect(0, 1, 0, 0), 25, TextAlignmentOptions.MidlineLeft);
-            var rect = gainLabels[i].rectTransform;
-            rect.pivot = new Vector2(0, 1);
-            rect.sizeDelta = new Vector2(650, 36);
-        }
-
-        LayoutGains(204);
-        previousStock = ReadStock();
-        previousSpotted = WorkshopOrder.Current?.SpottedBamboo ?? 0;
-        previousBrightener = WorkshopOrder.Current?.Brightener ?? 0;
-        previousDried = WorkshopOrder.Current?.DriedCurtains ?? 0;
-        WorkshopInventory.Changed += OnStockChanged;
+        bagNews = HandbookInk.Add(footer.backpack.transform, "背包新物品", new Rect(.75f,.74f,.2f,.23f),
+            HandbookInk.Motif.Dot).gameObject;
+        bagNews.SetActive(false);
         BuildModal();
     }
 
@@ -206,6 +183,11 @@ public sealed class WorkshopHudV2 : MonoBehaviour
             inventoryPaper = area.gameObject.AddComponent<InventoryPaperView>(); inventoryPaper.Build();
         }
         inventoryPaper.gameObject.SetActive(isInventory);
+        if (isInventory)
+        {
+            inventoryPaper.OpenFirstPage();
+            WorkshopOrder.Current.ReadBag();
+        }
         body.gameObject.SetActive(!isInventory); secondColumn.gameObject.SetActive(false);
         modal.transform.Find("深色框显示区域")?.gameObject.SetActive(!isInventory);
         modal.transform.Find("深色框")?.gameObject.SetActive(!isInventory);
@@ -327,26 +309,20 @@ public sealed class WorkshopHudV2 : MonoBehaviour
             return;
 
         bool visible = order != null && order.CurrentPhase != WorkshopOrder.Phase.Opening &&
-            activePage == null && (!GameFlowModalState.IsModalOpen || NpcDialogueInteraction.AnyDialogueOpen || FeatureTutorialOverlay.IsShowing) &&
+            activePage == null && (!GameFlowModalState.IsModalOpen || FeatureTutorialOverlay.IsShowing) &&
             !SceneTransitionState.IsLoading;
         if (hud.activeSelf != visible)
             hud.SetActive(visible);
         if (order == null)
             return;
 
+        if (bagNews.activeSelf != order.BagUnread) bagNews.SetActive(order.BagUnread);
         if (displayedOrder != order || orderRevision != order.Revision || curtainRevision != order.CurtainRevision)
         {
             bookNews.SetActive(order.HasBookNews);
-            if (displayedOrder == null || displayedOrder == order)
-                AddGain("阴干素帘", order.DriedCurtains - previousDried);
-            previousDried = order.DriedCurtains;
             displayedOrder = order;
             orderRevision = order.Revision;
             curtainRevision = order.CurtainRevision;
-            AddGain("斑竹", order.SpottedBamboo - previousSpotted);
-            AddGain("增白剂", order.Brightener - previousBrightener);
-            previousSpotted = order.SpottedBamboo;
-            previousBrightener = order.Brightener;
             funds.text = order.Funds.ToString();
             clock.text = $"{order.Hour:00}:{order.Minute:00}";
             day.text = $"天数 {order.Days:00}";
@@ -354,19 +330,6 @@ public sealed class WorkshopHudV2 : MonoBehaviour
                 RefreshPage(order);
         }
 
-        for (int i = gains.Count - 1; i >= 0; i--)
-        {
-            if (!visible)
-                gains[i] = (gains[i].text, gains[i].until + Time.unscaledDeltaTime);
-            else if (gains[i].until < Time.unscaledTime)
-                gains.RemoveAt(i);
-        }
-        for (int i = 0; i < gainLabels.Length; i++)
-        {
-            string label = i < gains.Count ? gains[i].text : "";
-            if (gainLabels[i].text != label)
-                gainLabels[i].text = label;
-        }
     }
 
     void RefreshPage(WorkshopOrder order)
@@ -375,16 +338,6 @@ public sealed class WorkshopHudV2 : MonoBehaviour
             return;
         switch (activePage)
         {
-            case "背包":
-                body.text = $"材料\n完整青竹 ×{WorkshopInventory.GreenBamboo}\n粗竹片 ×{WorkshopInventory.RoughPieces}" +
-                    $"\n精竹片 ×{WorkshopInventory.FinePieces}\n残次竹片 ×{WorkshopInventory.DefectivePieces}" +
-                    $"\n竹条 ×{WorkshopInventory.BambooRods}\n残次竹条 ×{WorkshopInventory.DefectiveRods}" +
-                    $"\n竹丝 ×{WorkshopInventory.BambooThreads}\n残次竹丝 ×{WorkshopInventory.DefectiveThreads}" +
-                    $"\n其中斑竹丝 ×{WorkshopInventory.SpottedThreads}";
-                secondColumn.text = $"斑竹 ×{order.SpottedBamboo}\n增白剂 ×{order.Brightener}\n\n成品" +
-                    $"\n编好帘 ×{order.WovenCurtains}\n漆帘 ×{order.LacqueredCurtains}" +
-                    $"\n阴干素帘 ×{order.PlainCurtains}\n花纹／包边帘 ×{order.FinishedCurtains}";
-                break;
             case "小皮":
                 body.text = $"小皮  ¥{order.XiaoPiFunds}";
                 break;
@@ -397,66 +350,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         }
     }
 
-    static int[] ReadStock() => new[]
-    {
-        WorkshopInventory.GreenBamboo, WorkshopInventory.RoughPieces, WorkshopInventory.FinePieces,
-        WorkshopInventory.DefectivePieces, WorkshopInventory.BambooRods, WorkshopInventory.DefectiveRods,
-        WorkshopInventory.BambooThreads, WorkshopInventory.DefectiveThreads
-    };
-
-    void OnStockChanged()
-    {
-        int[] next = ReadStock();
-        for (int i = 0; i < next.Length; i++)
-            AddGain(MaterialNames[i], next[i] - previousStock[i]);
-        previousStock = next;
-        if (activePage == "背包")
-            RefreshPage(WorkshopOrder.Current);
-    }
-
-    internal void LayoutGains(float top)
-    {
-        for (int i = 0; i < gainLabels.Length; i++)
-            gainLabels[i].rectTransform.anchoredPosition = new Vector2(46, -top - 40 * i);
-    }
-
-    internal float GainsBottom => gains.Count == 0 ? 0 :
-        -gainLabels[0].rectTransform.anchoredPosition.y + gains.Count * 40;
-
-    internal void ReserveGains(List<Rect> occupied, float canvasHeight)
-    {
-        foreach (var line in gainLabels)
-        {
-            if (!line.isActiveAndEnabled || string.IsNullOrEmpty(line.text)) continue;
-            Vector2 origin = line.rectTransform.anchoredPosition;
-            occupied.Add(new Rect(origin.x, canvasHeight + origin.y - 36, Mathf.Min(650, line.preferredWidth + 12), 36));
-        }
-    }
-
-    void AddGain(string material, int quantity)
-    {
-        if (quantity <= 0)
-            return;
-
-        if (gains.Count == GainLimit)
-            gains.RemoveAt(0);
-        gains.Add(($"获得 {material} ×{quantity}", Time.unscaledTime + 5f + gains.Count * .6f));
-    }
-
-    void OnEnable()
-    {
-        if (previousStock == null)
-            return;
-
-        previousStock = ReadStock();
-        WorkshopInventory.Changed += OnStockChanged;
-    }
-
-    void OnDisable()
-    {
-        WorkshopInventory.Changed -= OnStockChanged;
-        Close();
-    }
+    void OnDisable() => Close();
 
     void OnDestroy()
     {

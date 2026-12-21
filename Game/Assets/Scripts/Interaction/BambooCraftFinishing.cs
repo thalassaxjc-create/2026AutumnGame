@@ -42,6 +42,17 @@ public sealed partial class BambooCraftProgress
     public int ThreadCount { get; private set; }
     public int DefectiveThreadCount { get; private set; }
     public int TotalThreads => ThreadCount + DefectiveThreadCount;
+    internal int SpottedSound => spottedGoodThreads;
+    internal int SpottedFlawed => spottedDefectiveThreads;
+    internal int BatchGoodRods
+    {
+        get
+        {
+            int count = 0;
+            foreach (int good in goodRodOutputs) count += good;
+            return count;
+        }
+    }
     public int SpottedThreads => spottedGoodThreads + spottedDefectiveThreads;
     public int DrawingGroupsCompleted { get; private set; }
     public float DrawProgress { get; private set; }
@@ -121,6 +132,7 @@ public sealed partial class BambooCraftProgress
         InheritedDefectivePieces = PiecesPerBatch - goodInputs;
         FineCount -= goodInputs;
         DefectiveCount -= InheritedDefectivePieces;
+        BatchRejects = 0;
         DrawingGroupsCompleted = drawingErrorsTotal = 0;
         pairedDraw = false;
         DrawProgress = Tension = 0;
@@ -220,6 +232,7 @@ public sealed partial class BambooCraftProgress
         DrawProgress = Mathf.Min(1, DrawProgress + dt / DrawingSeconds);
         if (DrawProgress < 1) return;
         int defective = Mathf.Min(DrawingYield, drawingDefectiveInput + DrawErrors * 5);
+        BatchRejects += defective;
         DefectiveThreadCount += defective;
         ThreadCount += DrawingYield - defective;
         if (batchIsSpotted)
@@ -280,6 +293,7 @@ public sealed partial class BambooCraftProgress
         spottedDefectiveThreads -= spottedDefective;
         if (Stage == Step.CraftFinished && TotalThreads == 0)
         {
+            BatchRejects = 0;
             Stage = Step.PlaceBamboo;
             Say("选下一根竹子继续加工");
         }

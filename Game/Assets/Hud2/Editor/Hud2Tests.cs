@@ -44,9 +44,9 @@ public sealed class Hud2Tests
         var advance=typeof(TemporaryDialogueEntryPoint).GetMethod("AdvanceDialogue",BindingFlags.Instance|BindingFlags.NonPublic);
         advance.Invoke(entry,null);yield return null;
         var text=npc.GetComponentsInChildren<Text>(true).Single(x=>x.name=="Message");
-        Assert.That(text.text,Does.Contain("第一句").And.Contain("第二句"));
+        Assert.That(text.text,Is.EqualTo("第二句。"));
         Render("dialogue",npc.GetComponentsInChildren<Canvas>(true).Where(c=>c.renderMode==RenderMode.ScreenSpaceOverlay).ToArray());yield return null;yield return null;
-        advance.Invoke(entry,null);yield return null;Assert.That(text.text,Is.EqualTo("：第三句。"));
+        advance.Invoke(entry,null);yield return null;Assert.That(text.text,Is.EqualTo("第三句。"));
         advance.Invoke(entry,null);yield return null;Assert.That(entry.IsAwaitingChoice,Is.True);
         var choice=npc.GetComponentsInChildren<Button>(true).Single(x=>x.name=="剧情选项 1");
         choice.onClick.Invoke();Assert.That(entry.IsOpen,Is.False);Assert.That(source.IsDialogueOpen,Is.False);

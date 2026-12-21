@@ -48,7 +48,8 @@ internal sealed partial class WorkshopCustomerDialogue
     internal void Sign(WorkshopOrder order, bool batch)
     {
         if (!order.AcceptPaperBatch(batch)) return;
-        view.SetContent($"纸坊签收 · +{(batch ? 350 + order.BatchBonus : 390)} 元",
+        WorkshopReceipt.Show("货款", batch ? 350 + order.BatchBonus : 390);
+        view.SetContent("纸坊签收",
             "老周：帘子齐了。老哥，临走捎我包烟呗？\n舅舅：你拿烟也能捞出纸来，我就给你开这张单。\n老周把验收单折了两折，笑着走了。");
         view.SetPrimary("收好回执", Close);
     }
@@ -84,7 +85,7 @@ internal sealed partial class WorkshopCustomerDialogue
             view.SetClear(() => ChooseSample(order), true, "换张样帘");
             if (!sampleImage)
             {
-                var mount = WorkshopStoryUI.Region(view.Root.transform, "留下的样帘", new Rect(.05f,.26f,.4f,.5f));
+                var mount = WorkshopStoryUI.Region(view.Root.transform, "留下的样帘", new Rect(.293f,.504f,.414f,.422f));
                 sampleImage = mount.gameObject.AddComponent<CurtainPatternGraphic>();
             }
             sampleImage.gameObject.SetActive(true);
@@ -132,7 +133,7 @@ internal sealed partial class WorkshopCustomerDialogue
     {
         if (!sheet)
         {
-            sheet = WorkshopStoryUI.Panel(view.Root.transform, "捞纸帘", new Rect(.06f,.24f,.38f,.52f), WorkshopStoryUI.Wood).rectTransform;
+            sheet = WorkshopStoryUI.Panel(view.Root.transform, "捞纸帘", new Rect(.32f,.503f,.36f,.388f), WorkshopStoryUI.Wood).rectTransform;
             WorkshopStoryUI.Panel(sheet, "槽水", new Rect(.025f,.034f,.95f,.932f), new Color32(56,112,109,255));
             for (int i = 0; i < 28; i++)
                 WorkshopStoryUI.Panel(sheet, "篾丝", new Rect(.04f,.06f + .032f*i,.92f,.008f), new Color32(236,203,135,115));

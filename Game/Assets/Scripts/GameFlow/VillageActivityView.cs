@@ -6,14 +6,18 @@ using UnityEngine.UI;
 internal sealed class VillageActivityView
 {
     const int OptionCount = 8;
-    static readonly Rect SideDialogueBounds = new(.66f, .16f, .305f, .84f);
+    static readonly Rect DialogueBounds = new(.095f, .04f, .81f, .302f);
+    static readonly Rect LongBody = new(.055f,.245f,.89f,.485f);
+    static readonly Rect ShortBody = new(.055f,.54f,.89f,.215f);
+    int optionCount;
+    readonly string speaker;
     readonly Text title;
     readonly Text body;
     readonly RectTransform bodyViewport;
     readonly ScrollRect bodyScroll;
     readonly Button[] options = new Button[OptionCount];
     readonly Text[] optionLabels = new Text[OptionCount];
-    readonly Transform card;
+    readonly RectTransform card;
     GameObject proof;
     RectTransform pullGauges;
     RectTransform balanceTrack;
@@ -53,81 +57,63 @@ internal sealed class VillageActivityView
         scaler.matchWidthOrHeight = .5f;
         WorkshopStoryUI.EnsureEventSystem(Root.transform);
         var dim = WorkshopStoryUI.Panel(Root.transform, "遮罩", new Rect(0, 0, 1, 1),
-            new Color32(26, 19, 13, 166), true);
-        card = WorkshopStoryUI.Panel(dim.transform, "告示与交易",
-            alignSideDialogueBackground ? SideDialogueBounds : new Rect(.50f, .16f, .50f, .84f),
-            new Color32(45, 40, 36, 239)).transform;
-        if (alignSideDialogueBackground)
-        {
-            var original = card.GetComponent<Image>();
-            var background = WorkshopStoryUI.Panel(card, "支线深色背景", new Rect(0, 0, 1, 1), original.color);
-            original.color = Color.clear;
-            background.gameObject.AddComponent<SideDialogueBackgroundFit>();
-        }
-        WorkshopStoryUI.Panel(card, "木色横边", new Rect(0, .987f, 1, .013f), WorkshopStoryUI.Wood);
-        string portrait = DialoguePanelV2.PortraitFor(parent.GetComponent<NpcCharacter>()?.DisplayName);
-        if (portrait != null)
-            WorkshopHudV2.Art(card, portrait, new Rect(.87f, .838f, .085f, .13f));
-        title = WorkshopStoryUI.Label(card, "标题", "", new Rect(.06f, .84f, .79f, .11f),
-            38, WorkshopStoryUI.Paper, TextAnchor.MiddleLeft, true);
-        headerAction = WorkshopStoryUI.Button(card, "茶摊消息", "", new Rect(.60f, .855f, .26f, .072f),
-            WorkshopStoryUI.Green, 24, NoAction);
+            new Color32(10, 17, 15, 60), true);
+        card = WorkshopStoryUI.Region(dim.transform, "告示与交易", DialogueBounds);
+        DialogueInk.Back(card, "支线深色背景");
+        speaker = parent.GetComponent<NpcCharacter>()?.DisplayName;
+        title = WorkshopStoryUI.Label(card, "标题", "", new Rect(.055f,.777f,.66f,.16f),
+            35, DialogueInk.Gold, TextAnchor.MiddleLeft, true);
+        headerAction = Button("茶摊消息", "", new Rect(.73f,.789f,.213f,.13f), NoAction);
         headerActionLabel = headerAction.GetComponentInChildren<Text>();
-        body = WorkshopStoryUI.Label(card, "说明", "", new Rect(.06f, .54f, .88f, .28f),
-            26, WorkshopStoryUI.Paper, TextAnchor.UpperLeft);
-        if (alignSideDialogueBackground)
-        {
-            title.resizeTextForBestFit = false;
-            title.horizontalOverflow = HorizontalWrapMode.Wrap;
-            body.resizeTextForBestFit = false;
-            body.horizontalOverflow = HorizontalWrapMode.Wrap;
-            body.verticalOverflow = VerticalWrapMode.Overflow;
-            var area = WorkshopStoryUI.Panel(card, "支线正文滚动区域", new Rect(.06f, .54f, .88f, .28f), Color.clear, true);
-            area.canvasRenderer.cullTransparentMesh = false;
-            bodyViewport = area.rectTransform;
-            area.gameObject.AddComponent<RectMask2D>();
-            body.transform.SetParent(bodyViewport, false);
-            body.rectTransform.anchorMin = new Vector2(0, 1);
-            body.rectTransform.anchorMax = Vector2.one;
-            body.rectTransform.pivot = new Vector2(0, 1);
-            body.rectTransform.offsetMin = body.rectTransform.offsetMax = Vector2.zero;
-            body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            bodyScroll = area.gameObject.AddComponent<ScrollRect>();
-            bodyScroll.viewport = bodyViewport; bodyScroll.content = body.rectTransform;
-            bodyScroll.horizontal = false; bodyScroll.scrollSensitivity = 32;
-            bodyScroll.movementType = ScrollRect.MovementType.Clamped;
-        }
-        draft = WorkshopStoryUI.Label(card, "告示草稿", "", new Rect(.06f, .54f, .88f, .10f),
-            29, WorkshopStoryUI.Green, TextAnchor.MiddleLeft, true);
-        if (alignSideDialogueBackground) draft.resizeTextForBestFit = false;
-        draft.gameObject.SetActive(false);
 
+        var area = WorkshopStoryUI.Panel(card, "支线正文滚动区域", LongBody, Color.clear, true);
+        area.canvasRenderer.cullTransparentMesh = false;
+        bodyViewport = area.rectTransform;
+        area.gameObject.AddComponent<RectMask2D>();
+        body = WorkshopStoryUI.Label(bodyViewport, "说明", "", new Rect(0,1,1,0), 27, DialogueInk.Ivory, TextAnchor.UpperLeft);
+        body.rectTransform.pivot = new Vector2(0,1);
+        body.lineSpacing = 1.08f;
+        body.resizeTextForBestFit = false;
+        body.horizontalOverflow = HorizontalWrapMode.Wrap;
+        body.verticalOverflow = VerticalWrapMode.Overflow;
+        body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        bodyScroll = area.gameObject.AddComponent<ScrollRect>();
+        bodyScroll.viewport = bodyViewport;
+        bodyScroll.content = body.rectTransform;
+        bodyScroll.horizontal = false;
+        bodyScroll.scrollSensitivity = 32;
+        bodyScroll.movementType = ScrollRect.MovementType.Clamped;
+        draft = WorkshopStoryUI.Label(card, "告示草稿", "", new Rect(.055f,.54f,.89f,.104f),
+            30, DialogueInk.Gold, TextAnchor.MiddleCenter, true);
+        draft.gameObject.SetActive(false);
         for (int i = 0; i < options.Length; i++)
         {
-            options[i] = WorkshopStoryUI.Button(card, "选项", "",
-                new Rect(.06f + (i % 2) * .45f, .435f - (i / 2) * .098f, .43f, .081f),
-                WorkshopStoryUI.Wood, 24, NoAction);
+            options[i] = Button("选项", "", new Rect(), NoAction);
             optionLabels[i] = options[i].GetComponentInChildren<Text>();
-            if (alignSideDialogueBackground) optionLabels[i].resizeTextForBestFit = false;
         }
-        WorkshopStoryUI.Button(card, "离开", "离开  Esc",
-            alignSideDialogueBackground ? new Rect(.68f, .045f, .26f, .055f) : new Rect(.76f, .045f, .18f, .055f),
-            WorkshopStoryUI.Wood, 26, close);
-        secondary = WorkshopStoryUI.Button(card, "清空词组", "清空", new Rect(.37f, .035f, .22f, .078f),
-            WorkshopStoryUI.Wood, 26, NoAction);
+        Button("离开", "离开   Esc", new Rect(.78f,.055f,.165f,.131f), close);
+        secondary = Button("清空词组", "清空", new Rect(.36f,.055f,.205f,.131f), NoAction);
         secondaryLabel = secondary.GetComponentInChildren<Text>();
-        undo = WorkshopStoryUI.Button(card, "撤回词组", "撤回", new Rect(.34f, .035f, .13f, .078f),
-            WorkshopStoryUI.Wood, 26, NoAction);
+        undo = Button("撤回词组", "撤回", new Rect(.33f,.055f,.143f,.131f), NoAction);
         undo.gameObject.SetActive(false);
-        primary = WorkshopStoryUI.Button(card, "确认动作", "", new Rect(.06f, .035f, .27f, .078f),
-            WorkshopStoryUI.Green, 27, NoAction);
+        primary = Button("确认动作", "", new Rect(.055f,.055f,.25f,.131f), NoAction, true);
         primaryLabel = primary.GetComponentInChildren<Text>();
         Root.SetActive(false);
     }
 
+    Button Button(string name, string caption, Rect rect, UnityAction action, bool accent = false)
+    {
+        var button = WorkshopStoryUI.Button(card, name, caption, rect, Color.clear, 25, action);
+        DialogueInk.Style(button, accent);
+        return button;
+    }
+
     internal void SetContent(string heading, string description)
     {
-        title.text = heading;
+        Layout(card, DialogueBounds);
+        optionCount = 0;
+        title.text = !string.IsNullOrEmpty(speaker) && !heading.Contains(speaker)
+            ? speaker + "  ·  " + heading : heading;
         if (toolDescription != null) toolDescription.gameObject.SetActive(false);
         if (proof != null)
             proof.SetActive(false);
@@ -143,13 +129,12 @@ internal sealed class VillageActivityView
             Layout(optionLabels[i].rectTransform, new Rect(.04f, .03f, .92f, .94f));
         }
         headerAction.gameObject.SetActive(false);
-        Layout(title.rectTransform, new Rect(.06f, .84f, .79f, .11f));
         primary.gameObject.SetActive(false);
         secondary.gameObject.SetActive(false);
         undo.gameObject.SetActive(false);
         draft.gameObject.SetActive(false);
-        Layout(bodyViewport != null ? bodyViewport : body.rectTransform, new Rect(.06f, .54f, .88f, .28f));
-        Layout((RectTransform)secondary.transform, new Rect(.37f, .035f, .22f, .078f));
+        Layout(bodyViewport, LongBody);
+        Layout((RectTransform)secondary.transform, new Rect(.36f,.055f,.205f,.131f));
     }
 
     internal void ShowTrialProof(bool turned, bool followsCurtain)
@@ -172,9 +157,11 @@ internal sealed class VillageActivityView
 
     internal void ShowPull(float balance, float coverage, string cue)
     {
+        Layout(card, new Rect(.095f,.04f,.81f,.423f));
+        Layout(bodyViewport, ShortBody);
         if (pullGauges == null)
         {
-            pullGauges = WorkshopStoryUI.Region(card, "试捞操作", new Rect(.10f, .17f, .80f, .34f));
+            pullGauges = WorkshopStoryUI.Region(card, "试捞操作", new Rect(.08f, .19f, .84f, .331f));
             var wood = WorkshopStoryUI.Wood;
             var ink = WorkshopStoryUI.Paper;
             WorkshopStoryUI.Label(pullGauges, "平衡", "帘面平衡", new Rect(0f, .71f, .25f, .20f), 24, ink);
@@ -210,7 +197,7 @@ internal sealed class VillageActivityView
     {
         if (proof == null)
         {
-            proof = WorkshopStoryUI.Region(card, "试纸对照", new Rect(.12f, .16f, .76f, .23f)).gameObject;
+            proof = WorkshopStoryUI.Region(Root.transform, "试纸对照", new Rect(.196f, .51f, .608f, .37f)).gameObject;
             BuildProofSheet(0f, "转帘前", out firstCorners, out firstProofCaption);
             secondProof = BuildProofSheet(.53f, "转帘后", out secondCorners, out _);
         }
@@ -248,7 +235,10 @@ internal sealed class VillageActivityView
 
     internal void SetBody(string description)
     {
-        body.text = description;
+        string prefix = speaker + "：";
+        body.text = description != null && description.StartsWith(prefix, System.StringComparison.Ordinal)
+            ? description.Substring(prefix.Length) : description;
+        body.fontSize = body.text.Length > 96 ? 24 : 27;
         if (bodyScroll != null)
         {
             bodyScroll.StopMovement();
@@ -256,17 +246,32 @@ internal sealed class VillageActivityView
         }
     }
 
-    internal void SetExpandedBody() => Layout(bodyViewport != null ? bodyViewport : body.rectTransform, new Rect(.06f, .17f, .88f, .65f));
+    internal void SetExpandedBody() => Layout(bodyViewport, LongBody);
 
-    internal void SetOption(int index, string caption, UnityAction action, bool enabled = true) =>
+    internal void SetOption(int index, string caption, UnityAction action, bool enabled = true)
+    {
         Bind(options[index], optionLabels[index], caption, action, enabled);
+        if (optionCount > index) return;
+        optionCount = index + 1;
+        // Keep spoken text above the control rows even for an eight-word notice.
+        int columns = optionCount > 6 ? 4 : optionCount >= 5 ? 3 : 2;
+        int rows = (optionCount + columns - 1) / columns;
+        float height = rows == 1 ? .358f : .421f;
+        Layout(card, new Rect(.095f,.04f,.81f,height));
+        Layout(bodyViewport, rows == 1 ? new Rect(.055f,.421f,.89f,.322f) : ShortBody);
+        for (int i = 0; i < optionCount; i++)
+        {
+            float pitch = .904f / columns;
+            float y = .222f + (rows - 1 - i / columns) * .158f;
+            Layout((RectTransform)options[i].transform, new Rect(.055f + (i % columns)*pitch, y, pitch-.014f, .135f));
+        }
+    }
 
     internal void SetPrimary(string caption, UnityAction action, bool enabled = true) =>
         Bind(primary, primaryLabel, caption, action, enabled);
 
     internal void SetHeaderAction(string caption, UnityAction action, bool enabled = true)
     {
-        Layout(title.rectTransform, new Rect(.06f, .84f, .52f, .11f));
         Bind(headerAction, headerActionLabel, caption, action, enabled);
     }
 
@@ -274,16 +279,16 @@ internal sealed class VillageActivityView
     {
         if (toolDescription == null)
         {
-            toolDescription = WorkshopStoryUI.Label(card, "工具说明", "", new Rect(.06f, .607f, .88f, .105f),
+            toolDescription = WorkshopStoryUI.Label(card, "工具说明", "", new Rect(.055f,.542f,.89f,.097f),
                 23, new Color32(255, 219, 153, 255), TextAnchor.MiddleLeft);
             toolDescription.raycastTarget = false;
             toolDescription.horizontalOverflow = HorizontalWrapMode.Wrap;
         }
         toolDescription.gameObject.SetActive(true);
         toolDescription.text = ToolHoverHint.Prompt;
-        Layout(bodyViewport != null ? bodyViewport : body.rectTransform, new Rect(.06f, .72f, .88f, .108f));
-        Layout((RectTransform)options[0].transform, new Rect(.06f, .145f, .88f, .085f));
-        Layout((RectTransform)options[index].transform, new Rect(.06f, .49f - (index - 1) * .115f, .88f, .095f));
+        Layout(bodyViewport, new Rect(.055f,.637f,.89f,.123f));
+        Layout((RectTransform)options[0].transform, new Rect(.055f,.207f,.89f,.117f));
+        Layout((RectTransform)options[index].transform, new Rect(.055f+(index-1)*.302f,.357f,.284f,.155f));
         if (toolPreviews[index] == null)
         {
             var swatch = WorkshopStoryUI.Region(options[index].transform, "工具样图", new Rect(.052f, .10f, .22f, .80f));
@@ -301,8 +306,9 @@ internal sealed class VillageActivityView
 
     internal void SetTeaDraft(string sentence, UnityAction withdraw, bool canWithdraw)
     {
-        Layout(bodyViewport != null ? bodyViewport : body.rectTransform, new Rect(.06f, .66f, .88f, .17f));
-        Layout((RectTransform)secondary.transform, new Rect(.49f, .035f, .13f, .078f));
+        Layout(card, new Rect(.095f,.04f,.81f,.429f));
+        Layout(bodyViewport, new Rect(.055f,.65f,.89f,.119f));
+        Layout((RectTransform)secondary.transform, new Rect(.49f,.055f,.143f,.131f));
         draft.text = sentence;
         draft.gameObject.SetActive(true);
         if (withdraw != null) Bind(undo, null, "撤回", withdraw, canWithdraw);

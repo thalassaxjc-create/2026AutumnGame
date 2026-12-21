@@ -112,6 +112,21 @@ public sealed class RiversideFestivalTests
     }
 
     [Test]
+    public void WrongAnswerEndsApplicationEvenAfterLoading()
+    {
+        Morning(4);
+        int before = order.Funds;
+        Assert.That(order.JobOpen(Job.Scholarship), Is.True);
+        Assert.That(order.AnswerRegistrar(false), Is.False);
+        Reload();
+        Assert.That(order.JobOpen(Job.Scholarship), Is.False);
+        Assert.That(order.JobDone(Job.Scholarship), Is.False);
+        Assert.That(order.AnswerRegistrar(true), Is.False);
+        Assert.That(order.PayStreetJob(Job.Scholarship, "人才"), Is.False);
+        Assert.That(order.Funds, Is.EqualTo(before));
+    }
+
+    [Test]
     public void OptionalErrandsKeepProgressAndPayOnce()
     {
         Assert.That(order.JobOpen(Job.Review), Is.False);
@@ -126,7 +141,6 @@ public sealed class RiversideFestivalTests
         Assert.That(order.JobOpen(Job.Scholarship), Is.False);
         Assert.That(order.PayStreetJob(Job.Scuffle, "回执"), Is.True);
         Morning(4);
-        Assert.That(order.AnswerRegistrar(false), Is.False);
         Assert.That(order.AnswerRegistrar(true), Is.True);
         Reload();
         Assert.That(order.RegistrationRound, Is.EqualTo(1));

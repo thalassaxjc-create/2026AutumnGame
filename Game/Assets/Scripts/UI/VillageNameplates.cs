@@ -22,7 +22,6 @@ internal sealed class VillageNameplates
     readonly RectTransform layer, notice;
     readonly Text[] tasks;
     readonly Text news;
-    readonly WorkshopHudV2 overlay;
     public float HintDepth { get; private set; }
     readonly List<Entry> entries = new();
     readonly List<Rect> occupied = new(24);
@@ -39,7 +38,6 @@ internal sealed class VillageNameplates
         Text Hint(string name) => hud.Find(name)?.GetComponent<Text>();
         tasks = new[] { Hint("任务提示"), Hint("茶摊支线提示"), Hint("富商情报提示") };
         news = Hint("北街快报");
-        overlay = hud.GetComponent<WorkshopHudV2>();
         notice = hud.Find("夜间小贩提示") as RectTransform;
 
         // Bind once, after scene actors and the day's visitors have been created.
@@ -138,11 +136,6 @@ internal sealed class VillageNameplates
         HintDepth = 250;
         if (notice && notice.gameObject.activeInHierarchy)
             HintDepth = Mathf.Max(HintDepth, -notice.anchoredPosition.y + notice.rect.height);
-        if (overlay)
-        {
-            overlay.ReserveGains(occupied, size.y);
-            HintDepth = Mathf.Max(HintDepth, overlay.GainsBottom);
-        }
         if (news && news.isActiveAndEnabled)
         {
             Vector2 extent = news.rectTransform.sizeDelta;

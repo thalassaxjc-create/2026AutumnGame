@@ -12,8 +12,8 @@ internal sealed class WeavingMinigameView
     static readonly Color Miss = new Color32(255, 154, 123, 255);
     readonly WeavingTablePreview table;
     readonly WeavingTableGraphic loom;
-    readonly Text points, chain, count, feedback, dayLabel, mode, upgrade, actions;
-    readonly Text grade, accuracy, resultStats, judgements, cost, confirm;
+    readonly Text chain, count, feedback, mode, upgrade, exit, early;
+    readonly Text grade, confirm;
     readonly RectTransform bar;
     readonly GameObject intro, summary;
     float feedbackTime;
@@ -66,16 +66,13 @@ internal sealed class WeavingMinigameView
             image.raycastTarget = false;
         }
         const float left = WeavingTableGraphic.RollX, right = 775;
-        Label("工序", "抄 纸 竹 帘", left, 452, 22, Gold);
+        Label("工序", "宣纸帘", left, 452, 22, Gold);
         Label("标题", "编 帘", left, 374, 78, Silk, 350, true);
         Rule(left, 307, 206);
-        dayLabel = Label("天数", "", left, 263, 29, Muted);
-        mode = Label("本轮", "", left, 209, 25, Gold, 246);
-        Label("得分", "齐 整 度", right, 452, 23, Gold);
-        points = Label("分数", "", right, 376, 65, Silk, 368, true);
-        Rule(right, 307, 252);
-        Label("连击", "连  梭", right, 253, 23, Muted);
-        chain = Label("连击数", "", right, 197, 50, Gold);
+        mode = Label("本轮", "", left, 249, 25, Gold, 246);
+        Label("连击", "连  梭", right, 452, 23, Gold);
+        chain = Label("连击数", "", right, 377, 60, Silk, 330, true);
+        Rule(right, 307, 206);
         feedback = Label("落梭", "", 0, 0, 60, Gold, 460, true);
         var judgementOutline = feedback.gameObject.AddComponent<Outline>();
         judgementOutline.effectColor = new Color32(35, 19, 11, 250);
@@ -86,8 +83,10 @@ internal sealed class WeavingMinigameView
         bar = Rect(panel, "已编", left-103, -365, 206, 4);
         bar.pivot = new Vector2(0, .5f);
         bar.gameObject.AddComponent<Image>().color = Gold;
-        Label("退出", "Esc   退出", -814, -466, 22, Muted, 220);
-        actions = Label("重试", "R   重编", 814, -466, 22, Muted, 220);
+        exit = Label("退出", "Esc   退出", -814, -466, 22, Muted, 220);
+        early = Label("提前收帘", "再按 Esc 提前收帘，余下的算作脱线", 0, -440, 29, Gold, 760, true);
+        early.gameObject.AddComponent<Outline>().effectDistance = new Vector2(2,-2);
+        early.enabled = false;
         hint = Label("浮字", "", 0, 0, 32, Silk, 660, true);
         var outline = hint.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color32(22, 12, 5, 235);
@@ -103,18 +102,16 @@ internal sealed class WeavingMinigameView
         Rule(254, -32, 112);
         Label("起梭", "按空格开始", 0, -32, 53, Gold, 390, true);
         upgrade = Label("木梭", "", 0, -85, 21, Muted, 630);
-        panel = Rect(stage, "收帘", 0, 12, 690, 574);
+        panel = Rect(stage, "收帘", 0, 12, 490, 402);
         summary = panel.gameObject;
         summary.AddComponent<WeavingSurfaceGraphic>().Configure(
             new Color32(24,18,15,252), new Color32(50,37,26,254), Gold, 23f);
-        Label("完成", "收  帘", 0, 222, 34, Gold);
-        grade = Label("评级", "", 0, 129, 96, Silk, 510, true);
-        accuracy = Label("准确率", "", 0, 37, 35, Gold, 600, true);
-        resultStats = Label("统计", "", 0, -22, 27, Silk, 620);
-        judgements = Label("判定", "", 0, -73, 23, Muted, 656);
-        Rule(0, -117, 532);
-        cost = Label("用料", "", 0, -156, 24, Silk, 626);
-        confirm = Label("结果操作", "", 0, -222, 24, Gold, 652, true);
+        Label("完成", "收  帘", 0, 139, 31, Gold);
+        Rule(-126, 135, 83);
+        Rule(126, 135, 83);
+        grade = Label("评级", "", 0, 14, 136, Silk, 410, true);
+        Rule(0, -91, 360);
+        confirm = Label("结果操作", "", 0, -139, 23, Gold, 450, true);
         summary.SetActive(false);
     }
 
@@ -122,13 +119,13 @@ internal sealed class WeavingMinigameView
     {
         summary.SetActive(false);
         feedback.enabled = false;
-        actions.enabled = true;
+        exit.enabled = true;
+        early.enabled = false;
         loom.SetVerticesDirty();
     }
 
     internal void Prepare(int day, bool lesson, bool automatic)
     {
-        dayLabel.text = day >= 1 && day <= 5 ? "第 " + "一二三四五"[day - 1] + " 天" : $"第 {day} 天";
         mode.text = lesson ? "给艾琳示范" : "";
         upgrade.text = automatic ? $"自动木梭已装好" : "";
         var card = (RectTransform)intro.transform;
@@ -142,9 +139,11 @@ internal sealed class WeavingMinigameView
     internal void Play(bool pupil)
     {
         HideIntro();
-        actions.enabled = !pupil;
+        exit.enabled = false;
         if (pupil) mode.text = "艾琳自己编";
     }
+
+    internal void EarlyExit(bool visible) => early.enabled = visible;
 
     internal void End()
     {
@@ -155,12 +154,8 @@ internal sealed class WeavingMinigameView
     internal void ShowResult(WeavingMinigameController.WeavingResult result, bool order)
     {
         grade.text = WorkshopOrder.GradeText((WorkshopOrder.QualityGrade)result.grade);
-        accuracy.text = $"齐整度  {result.accuracy * 100f:0.#}%";
-        resultStats.text = $"一气连编  {result.maxCombo} 道";
-        judgements.text = $"齐整 {result.perfectCount}    稳当 {result.greatCount}    稍偏 {result.goodCount}    脱线 {result.missCount}";
-        cost.text = order ? $"确认后消耗 {result.consumedThreads} 根竹丝  ·  用时 {result.gameMinutes} 分钟" : "试玩不消耗竹丝和时间";
-        confirm.text = order ? "空格 / Enter   确认收帘       R   重编" : "空格 / Enter   返回       R   重编";
-        actions.enabled = false;
+        confirm.text = order ? "空格 / Enter    收进背包" : "空格 / Enter    返回";
+        early.enabled = exit.enabled = false;
         summary.SetActive(true);
     }
 
@@ -181,7 +176,6 @@ internal sealed class WeavingMinigameView
 
     internal void UpdateScore(int score, int combo, int woven, int total)
     {
-        points.text = table.Next == 0 ? "—" : Mathf.RoundToInt((float)score / table.Next) + "%";
         chain.text = combo.ToString();
         count.text = $"{woven}  /  {total}";
         bar.localScale = new Vector3(woven / (float)total, 1f, 1f);

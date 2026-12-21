@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -13,28 +12,33 @@ public sealed class DialoguePanelV2 : MonoBehaviour
     RawImage portrait;
     ScrollRect scroll;
     RectTransform viewport;
-    RectTransform backgroundRect;
+    RectTransform strip;
+    Text speakerLabel;
     string fallback;
     string shownPortrait;
     Action<int> choose;
 
     public void Build(Image panel, Text existing)
     {
-        panel.rectTransform.anchorMin = new Vector2(.702f, .12f);
-        panel.rectTransform.anchorMax = new Vector2(.965f, 1f);
-        // Keep the existing content geometry (especially portrait size) unchanged.
-        // Extend only the background behind the foreground footer.
+        strip = panel.rectTransform;
+        strip.anchorMin = new Vector2(.095f, .042f);
+        strip.anchorMax = new Vector2(.905f, .31f);
+        strip.offsetMin = strip.offsetMax = Vector2.zero;
         panel.color = Color.clear;
-        var background=WorkshopStoryUI.Panel(panel.transform,"对话背景",new Rect(0,0,1,1),new Color32(45,40,36,225));
-        backgroundRect=background.rectTransform;backgroundRect.SetAsFirstSibling();
-        OnRectTransformDimensionsChange();
-
+        DialogueInk.Back(strip, "对话背景");
+        speakerLabel = WorkshopStoryUI.Label(strip, "说话人", "", new Rect(.19f,.706f,.72f,.191f),
+            36, DialogueInk.Gold, TextAnchor.MiddleLeft, true);
         body = existing;
         body.alignment = TextAnchor.UpperLeft;
-        body.fontSize = 25;
+        body.fontSize = 30;
+        body.color = DialogueInk.Ivory;
+        body.lineSpacing = 1.14f;
         body.resizeTextForBestFit = false;
-        var area = WorkshopStoryUI.Panel(panel.transform, "台词滚动区域", new Rect(.055f, .22f, .89f, .35f),
+        body.horizontalOverflow = HorizontalWrapMode.Wrap;
+        body.verticalOverflow = VerticalWrapMode.Overflow;
+        var area = WorkshopStoryUI.Panel(strip, "台词滚动区域", new Rect(.19f, .22f, .75f, .465f),
             Color.clear, true);
+        area.canvasRenderer.cullTransparentMesh = false;
         viewport = area.rectTransform;
         area.gameObject.AddComponent<RectMask2D>();
         body.transform.SetParent(viewport, false);
@@ -50,9 +54,10 @@ public sealed class DialoguePanelV2 : MonoBehaviour
         scroll.horizontal = false;
         scroll.scrollSensitivity = 32;
 
-        portrait = WorkshopHudV2.Art(panel.transform, "头像背景", new Rect(.055f, .60f, .89f, .37f));
-        hint = WorkshopStoryUI.Label(panel.transform, "推进提示", "", new Rect(.055f, .13f, .89f, .07f),
-            22, body.color, TextAnchor.LowerRight);
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        portrait = WorkshopHudV2.Art(strip, "头像背景", new Rect(.035f, .116f, .136f, .768f));
+        hint = WorkshopStoryUI.Label(strip, "推进提示", "", new Rect(.18f, .061f, .76f, .122f),
+            21, DialogueInk.Mist, TextAnchor.MiddleRight);
         for (int i = 0; i < choices.Length; i++)
         {
             int index = i;
@@ -60,23 +65,12 @@ public sealed class DialoguePanelV2 : MonoBehaviour
                 new Rect(.065f, .49f, .87f, .06f), Color.clear, 23, () => choose?.Invoke(index));
             var label = button.GetComponentInChildren<Text>();
             label.alignment = TextAnchor.MiddleLeft;
-            label.color = Color.white;
-            button.targetGraphic = label;
-            var colors = button.colors;
-            colors.normalColor = colors.selectedColor = Color.white;
-            colors.highlightedColor = colors.pressedColor = new Color32(247, 85, 35, 255);
-            button.colors = colors;
+            label.color = DialogueInk.Ivory;
+            DialogueInk.Style(button);
             choices[i] = button;
             choiceLabels[i] = label;
             button.gameObject.SetActive(false);
         }
-    }
-
-    void OnRectTransformDimensionsChange()
-    {
-        if(backgroundRect==null)return;
-        float height=((RectTransform)transform).rect.height;
-        backgroundRect.offsetMin=new Vector2(0,-height*.12f);
     }
 
     public void ResetSpeaker(string value) => fallback = value;
@@ -87,11 +81,19 @@ public sealed class DialoguePanelV2 : MonoBehaviour
         choose = selecting ? confirmChoice : null;
         index = Mathf.Clamp(index, 0, lines.Length - 1);
         string speaker = Speaker(lines[index]);
-        bool systemNotice=!selecting&&lines[index].StartsWith("【主线任务");
-        portrait.gameObject.SetActive(!systemNotice);
-        viewport.anchorMax=new Vector2(.945f,systemNotice ? .92f : .57f);
-        string asset = selecting ? "主角头像" : PortraitFor(speaker) ?? "头像背景";
-        if (asset != shownPortrait)
+        string line = lines[index];
+        bool systemNotice = !selecting && line.StartsWith("【主线任务");
+        string asset = selecting ? "主角头像" : PortraitFor(speaker);
+        bool hasPortrait = asset != null && !systemNotice;
+        portrait.transform.parent.gameObject.SetActive(hasPortrait);
+        float left = hasPortrait ? .19f : .06f;
+        strip.anchorMax = new Vector2(.905f, selecting && options.Length > 4 ? .41f : .31f);
+        speakerLabel.rectTransform.anchorMin = new Vector2(left, .706f);
+        speakerLabel.text = selecting ? "我" : systemNotice ? "主线任务" : speaker;
+        viewport.anchorMin = new Vector2(left, .205f);
+        viewport.anchorMax = new Vector2(.937f, .68f);
+        viewport.gameObject.SetActive(!selecting);
+        if (hasPortrait && asset != shownPortrait)
         {
             shownPortrait = asset;
             WorkshopHudV2.SetArt(portrait, asset);
@@ -106,47 +108,40 @@ public sealed class DialoguePanelV2 : MonoBehaviour
                 continue;
 
             var rect = (RectTransform)choices[i].transform;
-            float spacing = Mathf.Min(.077f, .35f / visibleChoices);
-            float top = .57f - i * spacing;
-            rect.anchorMin = new Vector2(.065f, top - spacing + .002f);
-            rect.anchorMax = new Vector2(.935f, top);
-            choiceLabels[i].text = $"{(i == selected ? "▶ " : "")}[{i + 1}] {options[i]}";
+            int columns = visibleChoices > 3 ? 2 : 1;
+            int rows = (visibleChoices + columns - 1) / columns;
+            float spacing = Mathf.Min(.208f, .515f / rows);
+            float top = .69f - (i / columns) * spacing;
+            float x = left + i % columns * .38f;
+            rect.anchorMin = new Vector2(x, top - spacing + .018f);
+            rect.anchorMax = new Vector2(x + (columns == 2 ? .365f : .735f), top);
+            choiceLabels[i].color = i == selected ? DialogueInk.Gold : DialogueInk.Ivory;
+            choiceLabels[i].text = $"　{(i == selected ? "◆" : "◇")}   {options[i]}";
         }
-        hint.text = selecting ? "W/S 或方向键选择，E / Enter 确认" : closeHint;
+        hint.text = selecting ? "↑ ↓ 选择    E 确认" : index + 1 < lines.Length ? "E  继续" : "E  结束";
         if (selecting)
         {
             body.text = "";
             return;
         }
 
-        int first = index;
-        while (first > 0 && Speaker(lines[first - 1]) == speaker)
-            first--;
-        var conversation = new StringBuilder();
-        for (int i = first; i <= index; i++)
-        {
-            if (i > first)
-                conversation.Append("\n\n");
-            conversation.Append(Format(lines[i]));
-        }
-
-        body.text = conversation.ToString();
+        // Only the current line is spoken; previous pages stay out of the reading area.
+        int separator = line.IndexOf('：');
+        if (systemNotice) line = line.Substring(line.IndexOf('】') + 1).Trim();
+        else if (separator >= 0 && separator < 12 && line.Substring(0, separator) == speaker)
+            line = line.Substring(separator + 1).TrimStart();
+        body.text = line;
+        scroll.StopMovement();
         Canvas.ForceUpdateCanvases();
         body.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
             Mathf.Max(viewport.rect.height, body.preferredHeight));
-        scroll.verticalNormalizedPosition = 0f;
+        scroll.verticalNormalizedPosition = 1f;
     }
 
     string Speaker(string line)
     {
         int split = line.IndexOf('：');
         return split >= 0 && split < 12 ? line.Substring(0, split) : fallback;
-    }
-
-    static string Format(string line)
-    {
-        int split = line.IndexOf('：');
-        return split >= 0 && PortraitFor(line.Substring(0, split)) == "主角头像" ? line.Substring(split) : line;
     }
 
     internal static string PortraitFor(string speaker) => speaker switch

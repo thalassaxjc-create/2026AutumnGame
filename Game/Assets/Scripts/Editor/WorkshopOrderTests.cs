@@ -140,7 +140,7 @@ public sealed class WorkshopOrderTests
         Assert.That(order.TryCollectDried(), Is.True);
     }
 
-    static void WeaveCurtain(WorkshopOrder order, WeavingMinigameController.WeavingGrade grade)
+    internal static void WeaveCurtain(WorkshopOrder order, WeavingMinigameController.WeavingGrade grade)
     {
         CompleteBamboo(order, false);
         Assert.That(order.Begin(WorkshopOrder.Stage.Weaving), Is.True);
@@ -150,7 +150,7 @@ public sealed class WorkshopOrderTests
         });
     }
 
-    static void LacquerCurtain(WorkshopOrder order, LacquerMinigameController.LacquerGrade grade)
+    internal static void LacquerCurtain(WorkshopOrder order, LacquerMinigameController.LacquerGrade grade)
     {
         Assert.That(order.Begin(WorkshopOrder.Stage.Lacquer), Is.True);
         order.ConfirmLacquer(new LacquerMinigameController.LacquerResult

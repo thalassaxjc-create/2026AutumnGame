@@ -259,7 +259,13 @@ public class BambooFinishingTests
         Assert.That(model.DrawingPassCount, Is.EqualTo(1));
         Assert.That(model.ThreadCount + model.DefectiveThreadCount, Is.EqualTo(100));
         Assert.That(model.DefectiveThreadCount, Is.EqualTo(damaged ? 16 : 0));
+        Assert.That(model.CaptureSnapshot().BatchRejects, Is.EqualTo(model.DefectiveThreadCount));
         Assert.That(model.BeginDrawingGroup(), Is.False);
+        Assert.That(model.ConsumeThreads(100, out bool usedDefective), Is.True);
+        Assert.That(usedDefective, Is.EqualTo(damaged));
+        var next = BambooCraftProgress.RestoreSnapshot(model.CaptureSnapshot());
+        Assert.That(next.Stage, Is.EqualTo(BambooCraftProgress.Step.PlaceBamboo));
+        Assert.That(next.CaptureSnapshot().BatchRejects, Is.Zero);
     }
 
     [Test]

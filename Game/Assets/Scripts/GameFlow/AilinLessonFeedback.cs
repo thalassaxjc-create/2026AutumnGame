@@ -129,11 +129,11 @@ public sealed class AilinLessonTalk : MonoBehaviour
         GameFlowModalState.Acquire(talk);
         WorkshopStoryUI.EnsureEventSystem(root.transform);
         WorkshopStoryUI.ConfigureOverlay(root, 320);
-        var plate = WorkshopStoryUI.Panel(root.transform, "点评纸", new Rect(.2f, .34f, .6f, .32f), WorkshopStoryUI.Paper).transform;
-        WorkshopStoryUI.Label(plate, "点评正文", line, new Rect(.08f, .28f, .84f, .62f),
-            34, WorkshopStoryUI.Ink, TextAnchor.MiddleLeft);
-        WorkshopStoryUI.Label(plate, "点评继续", "按 Enter 继续", new Rect(.08f, .08f, .84f, .16f),
-            24, new Color32(90, 78, 58, 255), TextAnchor.MiddleLeft);
+        var plate = WorkshopStoryUI.Region(root.transform, "点评", new Rect(.095f,.042f,.81f,.26f));
+        DialogueInk.Back(plate, "对话背景");
+        WorkshopStoryUI.Label(plate, "说话人", "我", new Rect(.06f,.71f,.8f,.18f), 34, DialogueInk.Gold, TextAnchor.MiddleLeft, true);
+        WorkshopStoryUI.Label(plate, "点评正文", line, new Rect(.06f,.22f,.88f,.44f), 30, DialogueInk.Ivory, TextAnchor.MiddleLeft);
+        WorkshopStoryUI.Label(plate, "点评继续", "Enter  继续", new Rect(.06f,.06f,.88f,.13f), 21, DialogueInk.Mist, TextAnchor.MiddleRight);
     }
 
     void Update()

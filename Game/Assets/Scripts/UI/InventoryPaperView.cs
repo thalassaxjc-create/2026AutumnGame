@@ -53,19 +53,64 @@ public sealed class PaperTriangle:MaskableGraphic {
 }
 public sealed class InventoryPaperView:MonoBehaviour
 {
- public struct Item { public string name,icon; public int count; public Item(string n,int c,string i=null){name=n;count=c;icon=i;} }
- readonly TMP_Text[,] labels=new TMP_Text[2,8];readonly RawImage[,] icons=new RawImage[2,8];
- readonly Button[] arrows=new Button[2];readonly int[] pages=new int[2];
- int revision=-1,orderRevision=-1,curtainRevision=-1;bool built;
- public int MaterialPage=>pages[0];public int ProductPage=>pages[1];
- public static List<Item> Materials() {
- var o=WorkshopOrder.Current;
- return new List<Item>{new("完整青竹",WorkshopInventory.GreenBamboo,"完整青竹素材"),new("粗竹片",WorkshopInventory.RoughPieces,"粗竹片"),
- new("精竹片",WorkshopInventory.FinePieces,"精竹片"),new("残次竹片",WorkshopInventory.DefectivePieces,"残次竹片"),
- new("竹条",WorkshopInventory.BambooRods,"竹条"),new("残次竹条",WorkshopInventory.DefectiveRods,"残次竹条"),
- new("竹丝",WorkshopInventory.BambooThreads,"竹丝"),new("残次竹丝",WorkshopInventory.DefectiveThreads,"残次竹丝"),
- new("斑竹丝",WorkshopInventory.SpottedThreads,"班竹丝"),new("斑竹",o?.SpottedBamboo??0,"斑竹素材"),new("增白剂",o?.Brightener??0,"增白剂")}.Where(x=>x.count>0).ToList(); }
- public static List<Item> Products() {var o=WorkshopOrder.Current;return o==null?new List<Item>():new List<Item>{new("编好帘",o.WovenCurtains),new("漆帘",o.LacqueredCurtains),new("阴干素帘",o.PlainCurtains),new("花纹／包边帘",o.FinishedCurtains)}.Where(x=>x.count>0).ToList();}
+    public struct Item
+    {
+        public string name, icon;
+        public int count;
+        internal WorkshopOrder.BagCurtain? curtain;
+        public string GradeLabel => curtain.HasValue ? WorkshopOrder.GradeText(curtain.Value.Grade) : "";
+        internal int tool;
+        public Item(string n, int c, string i = null)
+        {
+            name = n; count = c; icon = i; curtain = null; tool = 0;
+        }
+    }
+    readonly TMP_Text[,] labels = new TMP_Text[2,8];
+    readonly RawImage[,] icons = new RawImage[2,8];
+    readonly CurtainPatternGraphic[] pieces = new CurtainPatternGraphic[8];
+    readonly WorkshopToolGraphic[] tools = new WorkshopToolGraphic[8];
+    readonly TMP_Text[] grades = new TMP_Text[8];
+    readonly Button[] arrows = new Button[2];
+    readonly int[] pages = new int[2];
+    int revision = -1, orderRevision = -1, curtainRevision = -1;
+    bool built;
+    public int MaterialPage => pages[0];
+    public int ProductPage => pages[1];
+
+    public static List<Item> Materials()
+    {
+        var o = WorkshopOrder.Current;
+        var craft = WorkshopInventory.TrackedCraft;
+        int spotted = craft?.SpottedSound ?? 0;
+        int flawed = craft?.SpottedFlawed ?? 0;
+        return new List<Item>
+        {
+            new("完整青竹", WorkshopInventory.GreenBamboo, "完整青竹素材"),
+            new("粗竹片", WorkshopInventory.RoughPieces, "粗竹片"),
+            new("精竹片", WorkshopInventory.FinePieces, "精竹片"),
+            new("残次竹片", WorkshopInventory.DefectivePieces, "残次竹片"),
+            new("竹条", WorkshopInventory.BambooRods, "竹条"),
+            new("残次竹条", WorkshopInventory.DefectiveRods, "残次竹条"),
+            new("竹丝", WorkshopInventory.BambooThreads - spotted, "竹丝"),
+            new("残次竹丝", WorkshopInventory.DefectiveThreads - flawed, "残次竹丝"),
+            new("斑竹丝", spotted, "班竹丝"), new("残斑竹丝", flawed, "残次竹丝"),
+            new("斑竹", o?.SpottedBamboo ?? 0, "斑竹素材"),
+            new("增白剂", o?.Brightener ?? 0, "增白剂"),
+            new("嵌铜篾刀", o?.HasUpgradedKnife == true ? 1 : 0) { tool = 1 },
+            new("自动木梭", o?.HasAutomaticShuttle == true ? 1 : 0) { tool = 2 },
+            new("双排丝梳", o?.HasDrawingComb == true ? 1 : 0) { tool = 3 }
+        }.Where(x => x.count > 0).ToList();
+    }
+
+    public static List<Item> Products()
+    {
+        var list = new List<Item>();
+        if (WorkshopOrder.Current != null)
+            foreach (var piece in WorkshopOrder.Current.BagCurtains())
+                list.Add(new Item(piece.Name, 1) { curtain = piece });
+        return list;
+    }
+
  public void Build() {
  if(built)return;built=true;
  var board=PaperUI.Art(transform,"背包底图素材",new Rect(0,0,1,1)).rectTransform;
@@ -77,20 +122,85 @@ public sealed class InventoryPaperView:MonoBehaviour
  PaperUI.Art(cell,s==0?"材料模块素材":"成品模块素材",new Rect(0,0,1,1));
  var iconArea=PaperUI.Region(cell,"图标区域",new Rect(.1f,.40f,.8f,.53f));
  icons[s,i]=PaperUI.Region(iconArea,"图标",new Rect(0,0,1,1)).gameObject.AddComponent<RawImage>();icons[s,i].raycastTarget=false;
- labels[s,i]=PaperUI.Text(cell,"物品","",new Rect(.12f,.10f,.76f,.24f),unit*.020f);labels[s,i].alignment=TextAlignmentOptions.BottomLeft;
+ var label = labels[s,i] = PaperUI.Text(cell, "物品", "",
+     new Rect(.08f, .085f, s == 0 ? .84f : .60f, .23f), unit*.0205f);
+ label.enableAutoSizing = true;
+ label.fontSizeMax = unit * .0205f;
+ label.fontSizeMin = unit * .012f;
+ label.textWrappingMode = TextWrappingModes.NoWrap;
+ if (s == 0)
+     tools[i] = PaperUI.Region(iconArea, "铁匠铺工具", new Rect(0,0,1,1)).gameObject.AddComponent<WorkshopToolGraphic>();
+ else
+ {
+     var plate = PaperUI.Region(cell, "帘面", new Rect(.16f,.37f,.68f,.48f));
+     pieces[i] = plate.gameObject.AddComponent<CurtainPatternGraphic>();
+     pieces[i].AlbumView = true;
+     var seal = HandbookInk.Add(cell, "品相印", new Rect(.666f,.065f,.265f,.28f), HandbookInk.Motif.Seal);
+     seal.Fill(1);
+     grades[i] = PaperUI.Text(seal.transform, "品相", "", new Rect(.06f,.09f,.88f,.84f), unit*.025f);
+     grades[i].color = HandbookInk.Light;
+     grades[i].textWrappingMode = TextWrappingModes.NoWrap;
+     grades[i].enableAutoSizing = true;
+     grades[i].fontSizeMin = unit*.014f;
+     grades[i].fontSizeMax = unit*.025f;
+ }
  }
  arrows[s]=PaperUI.Arrow(board,"分区翻页"+s,new Rect(left+.13f,.025f,.09f,.07f),180,()=>Turn(section));
  }Refresh(); }
- public void Turn(int section) {var list=section==0?Materials():Products();int last=Math.Max(0,(list.Count-1)/8);pages[section]=pages[section]<last?pages[section]+1:Math.Max(0,pages[section]-1);Refresh();}
- void LateUpdate(){if(!built)return;if(revision!=WorkshopInventory.Revision||orderRevision!=(WorkshopOrder.Current?.Revision??0)||curtainRevision!=(WorkshopOrder.Current?.CurtainRevision??0))Refresh();}
- public void Refresh(){if(!built)return;revision=WorkshopInventory.Revision;orderRevision=WorkshopOrder.Current?.Revision??0;curtainRevision=WorkshopOrder.Current?.CurtainRevision??0;
- for(int s=0;s<2;s++){var list=s==0?Materials():Products();int last=Math.Max(0,(list.Count-1)/8);pages[s]=Math.Min(last,pages[s]);arrows[s].gameObject.SetActive(last>0);
- arrows[s].transform.GetChild(0).localEulerAngles=new Vector3(0,0,pages[s]<last?180:0);
- for(int i=0;i<8;i++){int k=pages[s]*8+i;labels[s,i].text=k<list.Count?$"{list[k].name} ×{list[k].count}":"";var image=icons[s,i];image.enabled=k<list.Count&&list[k].icon!=null;
- if(image.enabled){var name=list[k].icon;var art=Resources.Load<Texture2D>("InventoryArt/"+name);image.texture=art;
- // Icon UVs are configured from the same immutable alpha bounds as the panels.
- PaperUI.SetArt(image,name);
- }
- }} }
- [Serializable] class IconBounds {public PaperUI.Bounds[] items;}
+    public void OpenFirstPage()
+    {
+        pages[0] = pages[1] = 0;
+        Refresh();
+    }
+
+    public void Turn(int section)
+    {
+        int count = section == 0 ? Materials().Count : Products().Count;
+        pages[section] = (pages[section] + 1) % Math.Max(1, (count + 7) / 8);
+        Refresh();
+    }
+
+    void LateUpdate()
+    {
+        if (built && (revision != WorkshopInventory.Revision || orderRevision != (WorkshopOrder.Current?.Revision ?? 0)
+            || curtainRevision != (WorkshopOrder.Current?.CurtainRevision ?? 0))) Refresh();
+    }
+
+    public void Refresh()
+    {
+        if (!built) return;
+        revision = WorkshopInventory.Revision;
+        orderRevision = WorkshopOrder.Current?.Revision ?? 0;
+        curtainRevision = WorkshopOrder.Current?.CurtainRevision ?? 0;
+        for (int s = 0; s < 2; s++)
+        {
+            var list = s == 0 ? Materials() : Products();
+            int last = Math.Max(0, (list.Count - 1) / 8);
+            pages[s] = Math.Min(last, pages[s]);
+            arrows[s].gameObject.SetActive(last > 0);
+            arrows[s].transform.GetChild(0).localEulerAngles = new Vector3(0, 0, pages[s] < last ? 180 : 0);
+            for (int i = 0; i < 8; i++)
+            {
+                int k = pages[s] * 8 + i;
+                Item item = k < list.Count ? list[k] : default;
+                labels[s,i].text = item.count == 0 ? "" : s == 1 || item.tool > 0 ? item.name : $"{item.name} ×{item.count}";
+                var image = icons[s,i];
+                image.enabled = item.icon != null;
+                if (image.enabled && (image.texture == null || image.texture.name != item.icon)) PaperUI.SetArt(image, item.icon);
+                if (s == 0)
+                {
+                    tools[i].gameObject.SetActive(item.tool != 0);
+                    if (item.tool != 0) tools[i].Show(item.tool == 2, item.tool == 3);
+                    continue;
+                }
+                pieces[i].gameObject.SetActive(item.curtain.HasValue);
+                grades[i].transform.parent.gameObject.SetActive(item.curtain.HasValue);
+                if (!item.curtain.HasValue) continue;
+                var c = item.curtain.Value;
+                pieces[i].Finish = c.Finish;
+                pieces[i].Show(c.Style.Pattern, isSample:true, showGuide:false, finish:c.Style.Edge);
+                grades[i].text = item.GradeLabel;
+            }
+        }
+    }
 }

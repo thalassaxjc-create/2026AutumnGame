@@ -80,6 +80,7 @@ public sealed partial class WorkshopOrder
         public bool OfficialJobCompleted;
         public FestivalState Festival;
         public LearningRecord Learning;
+        public bool BagUnread;
         public bool TrialTurned;
         public bool TrialResolved;
         public bool ThreadRepaired;
@@ -151,6 +152,7 @@ public sealed partial class WorkshopOrder
             OfficialJobCompleted = OfficialJobCompleted,
             Festival = festival.Copy(),
             Learning = learning.Copy(),
+            BagUnread = BagUnread,
             TrialTurned = TrialTurned,
             TrialResolved = TrialResolved,
             ThreadRepaired = ThreadRepaired,
@@ -416,6 +418,7 @@ public sealed partial class WorkshopOrder
             order.HarvestStates.Add(bamboo.Id, ChopableBamboo.CloneSnapshot(bamboo));
         }
         order.RestoreLearning(data.Learning);
+        order.BagUnread = data.BagUnread;
         order.running = null;
         order.Revision++; order.CurtainRevision++;
         return order;

@@ -257,7 +257,7 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         scaler.matchWidthOrHeight = .5f;
 
         RectTransform canvasRect = dialogueRoot.GetComponent<RectTransform>();
-        Image dimmer = CreateImage(canvasRect, "Dimmer", Vector2.zero, Vector2.one, new Color(0f, 0f, 0f, .48f));
+        Image dimmer = CreateImage(canvasRect, "Dimmer", Vector2.zero, Vector2.one, new Color(.025f, .06f, .045f, .19f));
         dimmer.rectTransform.offsetMin = dimmer.rectTransform.offsetMax = Vector2.zero;
         Image panel = CreateImage(canvasRect, "DialoguePanel", new Vector2(.14f, .07f), new Vector2(.86f, .39f),
             new Color(.08f, .065f, .05f, .98f));

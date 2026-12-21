@@ -27,15 +27,15 @@ public sealed class WorldPromptPolishTests
   var text=new GameObject("正文",typeof(RectTransform),typeof(Text)).GetComponent<Text>();text.transform.SetParent(panel.transform,false);text.font=GameUIFontSettings.Current.regular;
   var view=root.AddComponent<DialoguePanelV2>();view.Build(panel.GetComponent<Image>(),text);view.ResetSpeaker("舅舅");
   view.Display(new[]{"【主线任务开启：继承权争夺战】\n第一天订单"},0,false,new string[0],0,"E 继续",null);
-  Assert.That(root.transform.Find("面板/头像背景显示区域/头像背景").gameObject.activeSelf,Is.False);
-  Assert.That(root.GetComponentInChildren<ScrollRect>().viewport.anchorMax.y,Is.GreaterThan(.9f));
+  Assert.That(root.transform.Find("面板/头像背景显示区域").gameObject.activeSelf,Is.False);
+  Assert.That(root.GetComponentInChildren<ScrollRect>().viewport.anchorMin.x,Is.LessThan(.1f));Assert.That(text.text,Is.EqualTo("第一天订单"));
   view.Display(new[]{"舅舅：你好"},0,false,new string[0],0,"E 继续",null);
-  Assert.That(root.transform.Find("面板/头像背景显示区域/头像背景").gameObject.activeSelf,Is.True);Assert.That(root.GetComponentInChildren<ScrollRect>().viewport.anchorMax.y,Is.EqualTo(.57f));
+  Assert.That(root.transform.Find("面板/头像背景显示区域").gameObject.activeSelf,Is.True);Assert.That(root.GetComponentInChildren<ScrollRect>().viewport.anchorMin.x,Is.GreaterThan(.15f));Assert.That(text.text,Is.EqualTo("你好"));
   var npc=new GameObject("支线验证");var type=typeof(WorkshopOrder).Assembly.GetType("VillageActivityView");
   var side=Activator.CreateInstance(type,BindingFlags.Instance|BindingFlags.NonPublic,null,new object[]{npc.transform,(UnityAction)Close},null);
   var sideRoot=(GameObject)type.GetProperty("Root",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(side);sideRoot.SetActive(true);
-  var card=sideRoot.transform.Find("遮罩/告示与交易").GetComponent<RectTransform>();Assert.That(card.anchorMax,Is.EqualTo(Vector2.one));
-  var leave=card.Find("离开").GetComponent<Button>();var rect=(RectTransform)leave.transform;Assert.That(rect.anchorMin.x,Is.GreaterThan(.7f));Assert.That(rect.anchorMin.y,Is.GreaterThan(.03f));Assert.That(rect.anchorMax.y,Is.LessThan(.141f));
+  var card=sideRoot.transform.Find("遮罩/告示与交易").GetComponent<RectTransform>();Assert.That(card.anchorMax.x+card.anchorMin.x,Is.EqualTo(1f).Within(.001f));Assert.That(card.anchorMax.y,Is.LessThan(.5f));
+  var leave=card.Find("离开").GetComponent<Button>();var rect=(RectTransform)leave.transform;Assert.That(rect.anchorMin.x,Is.GreaterThan(.7f));Assert.That(rect.anchorMin.y,Is.GreaterThan(.03f));Assert.That(rect.anchorMax.y,Is.LessThan(.20f));
   leave.onClick.Invoke();Assert.That(closed,Is.True);
   Object.Destroy(target);Object.Destroy(root);Object.Destroy(npc);yield return null;yield return new ExitPlayMode();
  }

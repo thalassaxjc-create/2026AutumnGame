@@ -48,6 +48,7 @@ public sealed partial class BambooCraftProgress
     public bool UpgradedKnife { get; internal set; }
     public int Splits { get; private set; }
     public int RoughCount { get; private set; }
+    internal int BatchRejects { get; private set; }
     public int FineCount { get; private set; }
     public int DefectiveCount { get; private set; }
     public int FinishedInBatch { get; private set; }
@@ -108,6 +109,7 @@ public sealed partial class BambooCraftProgress
         Splits = FinishedInBatch = splitAttempts = ScrapingRoundsCompleted = scrapingPieceCount = 0;
         splitScoreSum = 0;
         preparationCharged = finishingCharged = false;
+        BatchRejects = 0;
         batchIsSpotted = spotted;
         pairedDraw = false;
         ResetSurface();
@@ -252,6 +254,7 @@ public sealed partial class BambooCraftProgress
                     defects++;
             }
             LastDefective = defects > 0;
+            BatchRejects += defects;
             DefectiveCount += defects;
             FineCount += scrapingPieceCount - defects;
             FinishedInBatch += scrapingPieceCount;

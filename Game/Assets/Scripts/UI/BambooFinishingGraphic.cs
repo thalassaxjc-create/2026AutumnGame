@@ -469,7 +469,9 @@ public class BambooFinishingGraphic : MaskableGraphic
                 Triangle(mesh, p, p + new Vector2(-6, 11), p + new Vector2(6, 11), lit);
             }
         }
-        Gradient(mesh, Range(max, 1), new Color(.56f, .12f, .08f), Red);
+        // A brass notch marks the tension limit without painting a permanent danger zone.
+        Vector2 limit = At(bar, max, 1);
+        Diamond(mesh, limit + Vector2.up * 5, 6, Gold);
         for (int i = 0; i <= 50; i++)
         {
             Vector2 p = At(bar, i * .02f, 0);

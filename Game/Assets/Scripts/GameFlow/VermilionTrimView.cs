@@ -67,7 +67,7 @@ public sealed class VermilionTrimView : MonoBehaviour
         CurtainEdgePalette palette = CurtainEdgePalette.Get(style);
         title.text = palette.Name;
         description.text = palette.Description;
-        feedback.text = order == null ? "" : $"加工 {order.TrimMinutes} 分钟";
+        feedback.text = "";
         board.Show(CurtainPatternKind.None, showGuide: false, edgeWork: draft);
         Refresh();
     }
@@ -125,7 +125,7 @@ public sealed class VermilionTrimView : MonoBehaviour
         else if (order.TryConfirmVermilionTrim())
             Exit();
         else
-            feedback.text = $"今天剩余时间不足 {order.TrimMinutes} 分钟。";
+            feedback.text = "今天来不及了，明天再收边。";
     }
 
     void Refresh()

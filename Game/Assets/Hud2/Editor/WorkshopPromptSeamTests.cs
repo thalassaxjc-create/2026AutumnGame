@@ -118,51 +118,57 @@ public sealed class WorkshopPromptSeamTests
     {
         Prepare(); yield return new EnterPlayMode(); yield return Begin(false);
         Assert.That(Object.FindObjectsByType<WorkshopMarkerGraphic>(FindObjectsInactive.Include, FindObjectsSortMode.None), Is.Empty);
+        WorkshopOrderTests.WeaveCurtain(WorkshopOrder.Current, WeavingMinigameController.WeavingGrade.B);
         Assert.That(SceneTransitionManager.TryRequest(SceneTransitionState.WorkshopSceneName, SceneTransitionState.SpawnWorkshopEntrance), Is.True);
         while (SceneTransitionState.IsLoading) yield return null;
         var merchant = Object.FindObjectsByType<VillageMarketDialogue>(FindObjectsSortMode.None).Single(x => x.MerchantRole == VillageMarketDialogue.Role.XiaoPiBucket);
         Teleport(merchant.transform.position + Vector3.right * 8); yield return Frames();
         var yellow = Icon("工坊黄色叹号"); Assert.That(yellow.enabled && yellow.gameObject.activeInHierarchy, Is.True);
         var nameplate = merchant.transform.Find("Nameplate/Name").GetComponent<Text>();
-        Assert.That(Bounds(yellow.rectTransform).yMax, Is.LessThan(Bounds(nameplate.rectTransform).yMin - 1));
+        Assert.That(nameplate.gameObject.activeInHierarchy, Is.False, "远处只显示未读标记，隐藏水桶文字");
         yield return Capture("prompt-seam-yellow.png");
         Teleport(merchant.transform.position + Vector3.right * .8f); yield return Frames();
         var npc = merchant.GetComponent<NpcDialogueInteraction>();
         Assert.That(npc.PlayerIsInRange, Is.True); Assert.That(yellow.enabled, Is.False);
+        Assert.That(nameplate.gameObject.activeInHierarchy, Is.True);
+        Assert.That(Bounds(nameplate.rectTransform).width, Is.GreaterThan(0));
         bool hasPrompt = false;
         foreach (var text in merchant.GetComponentsInChildren<Text>()) if (text.text == npc.PromptText && text.enabled) hasPrompt = true;
         Assert.That(hasPrompt, Is.True);
         Assert.That(npc.TryBeginInteraction(), Is.True); yield return Frames();
-        Assert.That(merchant.GetComponentsInChildren<SideDialogueBackgroundFit>().Length, Is.EqualTo(1));
+        Assert.That(merchant.GetComponentsInChildren<DialogueInk>().Count(x=>x.name=="支线深色背景"), Is.EqualTo(1));
         merchant.SendMessage("Close"); yield return Frames();
         Assert.That(npc.IsDialogueOpen, Is.False); Assert.That(Player.enabled, Is.True);
+        Teleport(merchant.transform.position + Vector3.right * 8); yield return Frames();
+        Assert.That(yellow.gameObject.activeInHierarchy && yellow.enabled, Is.False, "相同话题不再提醒");
     }
 
     [UnityTest]
-    public IEnumerator SideBackgroundTracksActualFooterWithoutMovingContentAtThreeAspectRatios()
+    public IEnumerator ConversationSitsLowAndCentredAtThreeAspectRatios()
     {
         Prepare(); yield return new EnterPlayMode(); yield return Begin(false);
         var merchant = Object.FindObjectsByType<VillageMarketDialogue>(FindObjectsSortMode.None).Single(x => x.MerchantRole == VillageMarketDialogue.Role.LiAunt);
         Teleport(merchant.transform.position + Vector3.right * .8f); yield return Frames();
         Assert.That(merchant.GetComponent<NpcDialogueInteraction>().TryBeginInteraction(), Is.True); yield return Frames();
-        var fit = merchant.GetComponentInChildren<SideDialogueBackgroundFit>(); var background = (RectTransform)fit.transform;
+        var background = (RectTransform)merchant.GetComponentsInChildren<DialogueInk>().Single(x => x.name == "支线深色背景").transform;
         var card = (RectTransform)background.parent;
-        Assert.That(card.anchorMin, Is.EqualTo(new Vector2(.66f, .16f)));
-        Assert.That(Vector2.Distance(card.anchorMax, new Vector2(.965f, 1)), Is.LessThan(.0001f));
+        Assert.That(card.anchorMin, Is.EqualTo(new Vector2(.095f, .04f)));
+        Assert.That(card.anchorMax.x, Is.EqualTo(.905f).Within(.0001f));
+        Assert.That(card.anchorMax.y, Is.LessThan(.5f));
         var body = card.GetComponentsInChildren<Text>().Single(x => x.name == "说明").rectTransform; var min = body.anchorMin; var max = body.anchorMax;
-        var footer = Object.FindFirstObjectByType<WorkshopFooterView>().GetComponentsInChildren<RawImage>().Single(x => x.name == "常驻右下底边栏");
-        Assert.That(Bounds(background).yMin, Is.EqualTo(Bounds(footer.rectTransform).yMax - .5f).Within(1));
+        Assert.That(Object.FindFirstObjectByType<WorkshopFooterView>(), Is.Null);
+        Assert.That(Bounds(background).yMin, Is.EqualTo(Bounds(card).yMin).Within(.1f));
         Assert.That(Bounds(background).yMax, Is.EqualTo(Bounds(card).yMax).Within(.1f));
         foreach (var size in new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(1600, 1200) })
         {
-            yield return Capture($"prompt-seam-side-{size.x}x{size.y}.png", size, fit, footer);
+            yield return Capture($"prompt-seam-side-{size.x}x{size.y}.png", size, background);
             Assert.That(body.anchorMin, Is.EqualTo(min)); Assert.That(body.anchorMax, Is.EqualTo(max));
         }
         card.Find("离开").GetComponent<Button>().onClick.Invoke(); yield return Frames();
         Assert.That(Player.enabled, Is.True);
     }
 
-    static IEnumerator Capture(string file, Vector2Int? dimensions = null, SideDialogueBackgroundFit fit = null, RawImage footer = null)
+    static IEnumerator Capture(string file, Vector2Int? dimensions = null, RectTransform bar = null)
     {
         yield return Frames();
         var size = dimensions ?? new Vector2Int(1920, 1080);
@@ -177,10 +183,12 @@ public sealed class WorkshopPromptSeamTests
             Canvas.ForceUpdateCanvases();
             foreach (var marker in Object.FindObjectsByType<WorkshopMarkerGraphic>(FindObjectsSortMode.None)) marker.SendMessage("LateUpdate");
             Canvas.ForceUpdateCanvases();
-            if (fit != null)
+            if (bar != null)
             {
-                fit.SendMessage("LateUpdate"); Canvas.ForceUpdateCanvases();
-                Assert.That(Bounds((RectTransform)fit.transform).yMin, Is.EqualTo(Bounds(footer.rectTransform).yMax - .5f).Within(1));
+                var rect = Bounds(bar);
+                Assert.That(rect.center.x, Is.EqualTo(size.x * .5f).Within(2));
+                Assert.That(rect.yMin, Is.GreaterThan(0));
+                Assert.That(rect.yMax, Is.LessThan(size.y * .5f));
             }
             camera.Render(); RenderTexture.active = texture;
             image = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);

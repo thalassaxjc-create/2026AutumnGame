@@ -34,6 +34,47 @@ public sealed partial class WorkshopOrder
     }
 
     readonly List<Curtain> curtainStock = new();
+    public bool BagUnread { get; private set; }
+    internal void MarkBagChanged() => BagUnread = true;
+    internal void ReadBag()
+    {
+        if (!BagUnread) return;
+        GamePersistence.SaveSafety.StateChanging();
+        BagUnread = false;
+    }
+
+    internal enum Surface { Woven, Wet, Dry }
+    internal readonly struct BagCurtain
+    {
+        public readonly string Name;
+        public readonly QualityGrade Grade;
+        public readonly Surface Finish;
+        public readonly SheetStyle Style;
+        internal BagCurtain(string name, QualityGrade grade, Surface finish, SheetStyle style)
+            => (Name, Grade, Finish, Style) = (name, grade, finish, style);
+    }
+
+    // The rack owns a curtain until collection. Each other piece keeps its own grade and finish.
+    internal IEnumerable<BagCurtain> BagCurtains()
+    {
+        for (int i = curtainStock.Count - 1; i >= 0; --i)
+        {
+            var c = curtainStock[i];
+            switch (c.State)
+            {
+                case CurtainState.Woven:
+                    yield return new BagCurtain("编好的帘", c.Weaving, Surface.Woven, c.Style);
+                    break;
+                case CurtainState.Lacquered:
+                    yield return new BagCurtain("漆帘", c.Grade, Surface.Wet, c.Style);
+                    break;
+                case CurtainState.Dried:
+                    yield return new BagCurtain(c.IsPlain ? "阴干素帘" : c.Style.Name, c.Grade, Surface.Dry, c.Style);
+                    break;
+            }
+        }
+    }
+
     Stage? running;
     public CurtainPatternDraft PatternDraft { get; private set; }
     public VermilionTrimDraft TrimDraft { get; private set; }
@@ -216,6 +257,7 @@ public sealed partial class WorkshopOrder
         Learn(Craft.Weave, PracticeGain(grade));
         if (result.missCount == 0 && result.accuracy > 0) GrantTitle(Honor.NoMiss);
         running = null;
+        MarkBagChanged();
         StockChanged(result.gameMinutes);
     }
 
@@ -230,6 +272,7 @@ public sealed partial class WorkshopOrder
         if (curtain.Lacquer <= QualityGrade.S) GrantTitle(Honor.LacquerMaster);
         curtain.State = CurtainState.Lacquered;
         running = null;
+        MarkBagChanged();
         StockChanged(result.gameMinutes);
     }
 
@@ -241,7 +284,7 @@ public sealed partial class WorkshopOrder
         curtain.State = CurtainState.Drying;
         curtain.DryAt = CalendarMinute + settings.dryingMinutes;
         StockChanged();
-        if (Days == 1) FeatureTutorialOverlay.Request(FeatureTutorialOverlay.TimeControl);
+        FeatureTutorialOverlay.Request(FeatureTutorialOverlay.TimeControl);
         return true;
     }
 
@@ -267,6 +310,7 @@ public sealed partial class WorkshopOrder
             curtain.DryAt = 0;
             KeepWork(curtain);
         }
+        MarkBagChanged();
         StockChanged();
         return true;
     }
@@ -303,6 +347,7 @@ public sealed partial class WorkshopOrder
             RecordAilinWeave(curtain.PatternGrade, PatternDraft);
         PatternDraft = null;
         TrimDraft = null;
+        MarkBagChanged();
         StockChanged(PatternMinutes);
         return true;
     }
@@ -333,6 +378,7 @@ public sealed partial class WorkshopOrder
         curtain.PatternDrafts.Clear();
         PatternDraft = null;
         TrimDraft = null;
+        MarkBagChanged();
         StockChanged(TrimMinutes);
         return true;
     }

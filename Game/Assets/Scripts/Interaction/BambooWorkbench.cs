@@ -28,6 +28,8 @@ public class BambooWorkbench : MonoBehaviour
     int pupilRow;
     bool pupilJabbed;
     bool guideBatch, guideGate, guideDraw, drawRelease;
+    const string ScrapeNotice = "bamboo.firstScrape";
+    bool showScrapeNotice, releasingNotice;
     const string DrawGuideKey = "bamboo.drawGuide";
     const string BatchGuideKey = "bamboo.splitAndScrapeGuide";
     const string GateGuideKey = "bamboo.firstGate";
@@ -151,6 +153,24 @@ public class BambooWorkbench : MonoBehaviour
             view.FinishingInput(false);
             activeOrder?.ObserveBamboo(Progress);
             return;
+        }
+        if (showScrapeNotice && Progress.Stage == BambooCraftProgress.Step.Scraping)
+        {
+            CancelPointer();
+            view.ScrapeNotice(true);
+            if (Mouse.current?.leftButton.wasPressedThisFrame == true)
+            {
+                TutorialProgress.MarkCompleted(ScrapeNotice);
+                showScrapeNotice = false;
+                releasingNotice = true;
+                view.ScrapeNotice(false);
+            }
+            return;
+        }
+        if (releasingNotice)
+        {
+            if (Mouse.current?.leftButton.isPressed == true) return;
+            releasingNotice = false;
         }
         if (keyboard?.vKey.wasPressedThisFrame == true && activeOrder != null)
         {
@@ -360,6 +380,10 @@ public class BambooWorkbench : MonoBehaviour
             view.gameObject.SetActive(true);
         }
         bool eligible = !directPractice && !lesson && !WorkshopPracticeMode.Enabled && order?.Days == 1;
+        releasingNotice = false;
+        view.ScrapeNotice(false);
+        showScrapeNotice = !directPractice && !lesson && !WorkshopPracticeMode.Enabled && order != null &&
+            !TutorialProgress.IsCompleted(ScrapeNotice) && !TutorialProgress.IsCompleted(BatchGuideKey);
         guideBatch = eligible && !TutorialProgress.IsCompleted(BatchGuideKey);
         guideGate = eligible && !TutorialProgress.IsCompleted(GateGuideKey);
         guideDraw = eligible && !TutorialProgress.IsCompleted(DrawGuideKey);

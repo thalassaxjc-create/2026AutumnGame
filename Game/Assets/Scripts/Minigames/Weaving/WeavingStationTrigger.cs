@@ -10,7 +10,7 @@ public sealed class WeavingStationTrigger : MonoBehaviour
 {
     [SerializeField] GameObject minigameCanvas;
     [SerializeField] WeavingMinigameController minigameController;
-    [SerializeField] string promptText = "按 E 开始编帘";
+    const string promptText = "按 E 开始编帘，消耗100竹丝";
 
     PlayerController playerInRange;
     PlayerController activePlayer;

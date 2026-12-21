@@ -188,9 +188,11 @@ namespace GamePersistence
                     p.Readable = p.Writable = true;
                     // Older one/two-pass bamboo saves predate Flight. RestoreSnapshot
                     // requires the full payload for every five/six-opening course.
-                    bool oldFlight = type == typeof(BambooCraftProgress.Snapshot) && f.Name == nameof(BambooCraftProgress.Snapshot.Flight);
+                    bool oldFlight = type == typeof(BambooCraftProgress.Snapshot) && (f.Name == nameof(BambooCraftProgress.Snapshot.Flight) ||
+                        f.Name == nameof(BambooCraftProgress.Snapshot.BatchRejects));
                     bool oldHandbook = type == typeof(WorkshopOrder.Snapshot) && f.Name == nameof(WorkshopOrder.Snapshot.Learning);
-                    p.Required = oldFlight || oldHandbook ? Required.Default : Required.AllowNull;
+                    bool oldBag = type == typeof(WorkshopOrder.Snapshot) && f.Name == nameof(WorkshopOrder.Snapshot.BagUnread);
+                    p.Required = oldFlight || oldHandbook || oldBag ? Required.Default : Required.AllowNull;
                     return p;
                 }).ToList();
         }

@@ -35,6 +35,7 @@ public static partial class GreenBambooBag
     public static void AddOne()
     {
         Count++;
+        WorkshopOrder.Current?.MarkBagChanged();
         Debug.Log("获得1根完整青竹，当前 " + Count);
         EnsureLabel();
         if (label != null)

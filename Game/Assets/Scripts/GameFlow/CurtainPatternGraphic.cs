@@ -24,6 +24,7 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
     CurtainPatternDraft draft;
     VermilionTrimDraft trim;
     internal bool AlbumView { get; set; }
+    internal WorkshopOrder.Surface Finish { get; set; } = WorkshopOrder.Surface.Dry;
     bool sample;
     bool guide;
     bool shuttleUnder;
@@ -106,16 +107,19 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
     // Close-up on the album page only. Leave the guides and interactive drafting surface untouched.
     void DrawAlbumFrame(VertexHelper mesh, Rect board, Rect cloth, CurtainEdgePalette palette)
     {
-        const int strips = 46;
+        int strips = board.height < 120f ? 21 : 46;
         float step = cloth.height / strips;
         float rim = cloth.xMin - board.xMin;
-        var honey = new Color32(222, 183, 121, 255);
+        bool wet = Finish == WorkshopOrder.Surface.Wet;
+        bool raw = Finish == WorkshopOrder.Surface.Woven;
+        var honey = wet ? new Color32(156, 68, 37, 255) :
+            raw ? new Color32(233, 201, 139, 255) : new Color32(203, 138, 73, 255);
         var shade = new Color32(79, 44, 25, 100);
         var glint = new Color32(255, 238, 181, 127);
         var cotton = new Color32(255, 245, 215, 244);
         Box(mesh, new Rect(board.xMin + step, board.yMin - step, board.width, board.height),
             new Color32(61, 34, 15, 46));
-        Box(mesh, board, palette.Frame);
+        Box(mesh, board, wet ? new Color32(86, 33, 20, 255) : palette.Frame);
         Box(mesh, new Rect(board.xMin + 1, board.yMax - rim * .6f, board.width - 2, rim * .35f), glint);
         Box(mesh, new Rect(board.xMin + 1, board.yMin + rim * .39f, board.width - 2, rim * .28f), glint);
         Box(mesh, cloth, edgeStyle == CurtainEdgeStyle.None ? honey : palette.Face);
@@ -126,6 +130,17 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             Box(mesh, new Rect(cloth.xMin, y, cloth.width, step), tint);
             Box(mesh, new Rect(cloth.xMin, y, cloth.width, step * .21f), shade);
             Box(mesh, new Rect(cloth.xMin, y + step * .69f, cloth.width, step * .21f), glint);
+        }
+        if (wet)
+        {
+            // Broken bands of reflected light on fresh lacquer.
+            for (int i = 0; i < strips; ++i)
+            {
+                float x = cloth.xMin + cloth.width * (.10f + .42f * i / strips);
+                float y = cloth.yMin + step * i;
+                Box(mesh, new Rect(x, y, cloth.width * .14f, step * .8f), new Color32(255, 210, 135, 92));
+                Box(mesh, new Rect(x + cloth.width * .17f, y, step, step * .7f), glint);
+            }
         }
         if (design != null) return; // The selected decorative pattern supplies its own thread.
         const int ties = 9;
@@ -298,7 +313,7 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
     Rect ClothRect()
     {
         Rect board = rectTransform.rect;
-        float inset = Mathf.Min(board.width, board.height) * .028f;
+        float inset = Mathf.Min(board.width, board.height) * (AlbumView && board.height < 120 ? .065f : .028f);
         return Rect.MinMaxRect(board.xMin + inset, board.yMin + inset, board.xMax - inset, board.yMax - inset);
     }
 

@@ -28,13 +28,10 @@ public sealed class CurtainPatternView : MonoBehaviour
     Text recipe;
     Text instructions;
     Text score;
-    Text processingTime;
     Text remark;
     Text actionLabel;
     Text controls;
-    Button undo;
-    Button review;
-    Button continueWork;
+    Button review, backToCatalog;
     readonly Outline[] focus = new Outline[CurtainPatternDesign.Choices.Count];
     int choice;
     int selectionFrame;
@@ -82,10 +79,9 @@ public sealed class CurtainPatternView : MonoBehaviour
             else if (enter && choices[choice].interactable) Select(CurtainPatternDesign.Choices[choice]);
             return;
         }
-        if (keyboard.backspaceKey.wasPressedThisFrame)
+        if (keyboard.backspaceKey.wasPressedThisFrame && !inspecting && !draft.CanConfirm)
         {
-            if (inspecting) ReturnToStitching();
-            else ShowCatalog();
+            ShowCatalog();
             return;
         }
         if (enter && draft.CanConfirm)
@@ -94,11 +90,6 @@ public sealed class CurtainPatternView : MonoBehaviour
             return;
         }
         if (inspecting) return;
-        if (keyboard.rKey.wasPressedThisFrame)
-        {
-            Redo();
-            return;
-        }
         int direction = (keyboard.rightArrowKey.isPressed ? 1 : 0) - (keyboard.leftArrowKey.isPressed ? 1 : 0);
         bool under = keyboard.spaceKey.isPressed;
         if (PupilTurn)
@@ -131,12 +122,12 @@ public sealed class CurtainPatternView : MonoBehaviour
                 : order != null && order.IsTeachingDay ? "艾琳会照着第一道走。按住对应方向键扶梭，空格改上下。"
                 : "换个方向，接着走下一道。");
         else if (draft.CheckedCrossings(row) < crossings)
-            ApplyChange("已退回线结前，可以重新穿线。");
+            ApplyChange("退回线结前了。");
         else if (draft.CheckedCrossings(row) > crossings)
         {
             int last = draft.CheckedCrossings(row) - 1;
             ApplyChange(draft.ResultAt(row, last) == CurtainPatternDraft.CrossingResult.Wrong
-                ? "朱色线结处穿反了。反向退回可重穿，按 R 可重织整道。" : "");
+                ? "朱色线结处穿反了。" : "");
         }
         else
         {
@@ -219,7 +210,6 @@ public sealed class CurtainPatternView : MonoBehaviour
         catalog.SetActive(false);
         bench.SetActive(true);
         mode.text = order == null ? "开发试玩" : order.IsTeachingDay ? "教艾琳 · 扎花" : "使用一张阴干素帘";
-        processingTime.text = order == null ? "" : $"加工 {order.PatternMinutes} 分钟";
         sample.Show(kind, isSample: true, showGuide: false);
         for (int i = 0; i < tutorialHints.Length; i++)
             tutorialHints[i].text = draft.GoesUnder(0, i) ? "按住空格" : "松开空格";
@@ -230,12 +220,6 @@ public sealed class CurtainPatternView : MonoBehaviour
 
     bool PupilTurn => order != null && order.IsTeachingDay && draft != null &&
         draft.CompletedRows > 0 && !draft.CanConfirm && !inspecting;
-
-    void Redo()
-    {
-        if (!inspecting && draft?.RedoRow() == true)
-            ApplyChange(order != null && order.IsTeachingDay ? "这一道退回去了，再教她。" : "这一道已退回起点。");
-    }
 
     void GuidePupil(int direction, bool under)
     {
@@ -254,7 +238,7 @@ public sealed class CurtainPatternView : MonoBehaviour
         {
             int last = draft.CheckedCrossings(row) - 1;
             ApplyChange(draft.ResultAt(row, last) == CurtainPatternDraft.CrossingResult.Wrong
-                ? "这一梭穿反了。按 R 可以再教这一道。" : "艾琳：这梭对了。");
+                ? "这一梭穿反了。留心下一梭。" : "艾琳：这梭对了。");
         }
         else
         {
@@ -293,15 +277,7 @@ public sealed class CurtainPatternView : MonoBehaviour
                 });
         }
         else
-            remark.text = order.IsTeachingDay
-                ? $"扎花需 {order.PatternMinutes} 分钟，还要留时间交帘。"
-                : $"今天剩余时间不足 {order.PatternMinutes} 分钟。";
-    }
-
-    void ReturnToStitching()
-    {
-        inspecting = false;
-        ApplyChange("");
+            remark.text = "今天来不及了，明天再收线。";
     }
 
     void ApplyChange(string message)
@@ -316,11 +292,10 @@ public sealed class CurtainPatternView : MonoBehaviour
             : $"帘面    {draft.CompletedRows} / {CurtainPatternDraft.RowCount} 道已收线" +
             (draft.CanConfirm ? "" : $"    ·    {direction}");
         if (controls != null)
-            controls.text = inspecting ? "Enter 确认    退格 返回修补    Esc 退出"
-                : draft.CanConfirm ? "Enter 对样    R 重织    退格 选样    Esc 退出"
-                : PupilTurn
-                ? "← → 扶梭    空格换层    R 再教    Esc 退出"
-                : "← → 走梭    空格换层    R 重织    Esc 退出";
+            controls.text = inspecting ? "Enter 确认    Esc 退出"
+                : draft.CanConfirm ? "Enter 对样    Esc 退出"
+                : PupilTurn ? "← → 扶梭    空格换层" : "← → 走梭    空格换层";
+        backToCatalog.gameObject.SetActive(!draft.CanConfirm);
         board.Show(draft.Kind, draft, showGuide: !inspecting);
         if (!inspecting)
             board.RefreshShuttle(shuttleUnder);
@@ -333,11 +308,6 @@ public sealed class CurtainPatternView : MonoBehaviour
         score.gameObject.SetActive(inspecting);
         if (inspecting)
             score.text = $"穿线 {draft.ThreadingScore}/60    走线 {draft.AlignmentScore}/40\n纹样 {draft.Grade}  ·  {draft.Score}/100";
-        undo.interactable = !inspecting && draft.CanRedo;
-        Text undoLabel = undo.GetComponentInChildren<Text>();
-        if (undoLabel != null)
-            undoLabel.text = teaching ? "再教这一道" : "重织一道";
-        continueWork.gameObject.SetActive(inspecting);
         actionLabel.text = inspecting ? (order == null ? "完成试玩" : "确认成品") : "对样";
         review.interactable = draft.CanConfirm;
     }
@@ -443,7 +413,7 @@ public sealed class CurtainPatternView : MonoBehaviour
             26, ink, TextAnchor.MiddleLeft);
         title = WorkshopStoryUI.Label(page, "当前纹样", "", new Rect(.045f, .814f, .55f, .095f),
             56, ink, TextAnchor.MiddleLeft, true);
-        controls = WorkshopStoryUI.Label(page, "操作提示", "← → 走梭    空格换层    R 重织    Esc 退出",
+        controls = WorkshopStoryUI.Label(page, "操作提示", "← → 走梭    空格换层",
             new Rect(.53f, .85f, .427f, .075f), 27, ink, TextAnchor.MiddleRight);
         caption = WorkshopStoryUI.Label(page, "帘面进度", "", new Rect(.045f, .752f, .59f, .055f),
             30, ink, TextAnchor.MiddleLeft, true);
@@ -467,17 +437,11 @@ public sealed class CurtainPatternView : MonoBehaviour
             27, WorkshopStoryUI.Green, TextAnchor.MiddleLeft, true);
         score = WorkshopStoryUI.Label(page, "计分", "", new Rect(.695f, .246f, .26f, .097f),
             27, ink, TextAnchor.MiddleLeft, true);
-        processingTime = WorkshopStoryUI.Label(page, "加工工时", "", new Rect(.695f, .205f, .26f, .042f),
-            24, ink, TextAnchor.MiddleLeft);
         remark = WorkshopStoryUI.Label(page, "针路反馈", "", new Rect(.045f, .137f, .91f, .058f),
             25, ink, TextAnchor.MiddleLeft);
 
-        undo = WorkshopStoryUI.Button(page, "重织一道", "重织一道", new Rect(.045f, .044f, .128f, .078f),
-            WorkshopStoryUI.Wood, 28, Redo);
-        WorkshopStoryUI.Button(page, "返回选样", "返回选样", new Rect(.187f, .044f, .159f, .078f),
+        backToCatalog = WorkshopStoryUI.Button(page, "返回选样", "返回选样", new Rect(.045f, .044f, .159f, .078f),
             WorkshopStoryUI.Wood, 28, ShowCatalog);
-        continueWork = WorkshopStoryUI.Button(page, "返回修补", "返回修补", new Rect(.36f, .044f, .159f, .078f),
-            WorkshopStoryUI.Wood, 28, ReturnToStitching);
         review = WorkshopStoryUI.Button(page, "预览纹样", "对样", new Rect(.583f, .044f, .175f, .078f),
             WorkshopStoryUI.Green, 31, ReviewOrConfirm);
         actionLabel = review.GetComponentInChildren<Text>();

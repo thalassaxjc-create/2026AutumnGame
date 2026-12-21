@@ -129,7 +129,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         }
         bool nearBamboo = FlatDistance(position, bamboo.position) <= 2.15f;
         string message = nearBamboo ? "按空格砍斑竹   ·   Esc 放弃" :
-            "绕开黄狗脚前的视线，靠近紫色斑竹   ·   Esc 放弃";
+            "避开黄狗，靠近<color=#FFD589>紫色斑竹</color>    ·    Esc 放弃";
         if (sneakHint.text != message)
             sneakHint.text = message;
         if (nearBamboo && keyboard?.spaceKey.wasPressedThisFrame == true)
@@ -149,7 +149,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
             HideEntrancePrompt();
             return;
         }
-        entrancePrompt = order.SpottedGroveHarvested ? "黄狗变警觉了，无法偷取" :
+        entrancePrompt = order.GroveAttemptEnded ? "黄狗变警觉了，无法偷取" :
             "按E撬开锁，进入斑竹地";
         nearEntrance = true;
         InteractionPromptUI.ShowAt(entrancePrompt, entrance);
@@ -251,8 +251,8 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         var scaler = root.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
-        var bg = WorkshopStoryUI.Panel(root.transform, "潜行", new Rect(.29f, .065f, .42f, .061f),
-            new Color32(48, 31, 29, 234));
+        var bg = WorkshopStoryUI.Region(root.transform, "潜行", new Rect(.29f, .19f, .42f, .073f));
+        DialogueInk.Back(bg, "潜行墨底", true);
         sneakHint = WorkshopStoryUI.Label(bg.transform, "潜行操作", "", new Rect(.03f, .08f, .94f, .84f),
             27, WorkshopStoryUI.Paper, bold: true);
     }
@@ -317,10 +317,8 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         qteMeters.SetActive(false);
         if (caught) sounds.PlayOneShot(alarmClip);
         string resultMessage = caught
-            ? $"黄狗汪汪叫起来！李婶发现了你，这次没能带走竹子。\n\n赔礼扣除 {WorkshopOrder.SpottedBambooPenalty} 元。\n离开后可以重新撬锁，再试一次。"
-            : "你趁黄狗没发现，带走了 2 根极品斑竹！\n\n倒卖：集市杂货商每根收 60 元，两根共 120 元。\n加工：篾竹台按 V 放入斑竹，整张帘用斑竹做成后，舅舅的订单底价翻倍。\n\n这片竹丛已经采过，本局不会再次发放奖励。";
-        if (order.IntroductionHint != null)
-            resultMessage += "\n\n接回主线：" + order.IntroductionHint + "。";
+            ? $"黄狗叫醒了李婶。赔礼扣了 {WorkshopOrder.SpottedBambooPenalty} 元。"
+            : "带回了两根斑竹。整张帘用斑竹，订单底价翻倍。";
         timingView.SetContent(caught ? "被李婶逮住了" : "邻居李婶的斑竹 · 得手", resultMessage);
         timingView.SetExpandedBody();
         timingView.SetPrimary("回到村里", CloseTimingView);
@@ -334,11 +332,12 @@ public sealed class VillageSpottedGrove : MonoBehaviour
             return;
         timingLock = gameObject.AddComponent<SettlementExitController>();
         timingView = new VillageActivityView(transform, LeaveTimingView);
-        qteMeters = WorkshopStoryUI.Panel(timingView.Root.transform, "掩声进度层", new Rect(.28f, .31f, .44f, .18f), Color.clear).gameObject;
-        WorkshopStoryUI.Label(qteMeters.transform, "剩余时间标签", "剩余时间", new Rect(0, .76f, 1, .24f), 24, WorkshopStoryUI.Ink);
+        qteMeters = WorkshopStoryUI.Panel(timingView.Root.transform, "掩声进度层", new Rect(.28f, .46f, .44f, .18f), Color.clear).gameObject;
+        DialogueInk.Back(qteMeters.transform, "墨底");
+        WorkshopStoryUI.Label(qteMeters.transform, "剩余时间标签", "剩余时间", new Rect(0, .76f, 1, .24f), 24, DialogueInk.Ivory);
         var timeTrack = WorkshopStoryUI.Panel(qteMeters.transform, "剩余时间条", new Rect(0, .55f, 1, .15f), WorkshopStoryUI.Wood);
         timeFill = WorkshopStoryUI.Panel(timeTrack.transform, "时间填充", new Rect(0, 0, 1, 1), WorkshopStoryUI.Green);
-        WorkshopStoryUI.Label(qteMeters.transform, "掩声进度标签", "掩声进度", new Rect(0, .24f, 1, .24f), 24, WorkshopStoryUI.Ink);
+        WorkshopStoryUI.Label(qteMeters.transform, "掩声进度标签", "掩声进度", new Rect(0, .24f, 1, .24f), 24, DialogueInk.Ivory);
         var pressTrack = WorkshopStoryUI.Panel(qteMeters.transform, "掩声进度条", new Rect(0, 0, 1, .15f), WorkshopStoryUI.Wood);
         pressFill = WorkshopStoryUI.Panel(pressTrack.transform, "掩声填充", new Rect(0, 0, 0, 1), WorkshopStoryUI.Green);
         qteMeters.SetActive(false);

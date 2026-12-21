@@ -136,7 +136,17 @@ public sealed partial class WorkshopOrder
 
     public enum StreetJob { Review, Scuffle, Scholarship }
     public bool JobDone(StreetJob job) => (festival.QuestBits & (1 << (int)job)) != 0;
-    public bool JobOpen(StreetJob job) => CanDoSideQuests && !running.HasValue && !JobDone(job) &&
+    // The high bits distinguish a closed attempt from a paid commission.
+    internal bool JobEnded(StreetJob job) => JobDone(job) || (festival.QuestBits & (1 << (8 + (int)job))) != 0;
+    internal void EndWithoutPay(StreetJob job)
+    {
+        if (JobEnded(job)) return;
+        GamePersistence.SaveSafety.StateChanging();
+        festival.QuestBits |= 1 << (8 + (int)job);
+        Revision++;
+    }
+
+    public bool JobOpen(StreetJob job) => CanDoSideQuests && !running.HasValue && !JobEnded(job) &&
         Days >= 2 + (int)job && (uint)job < 3;
     public int ReviewChoice(int i) => i == 0 ? festival.ReviewFirst :
         i == 1 ? festival.ReviewSecond : festival.ReviewLast;
@@ -153,7 +163,11 @@ public sealed partial class WorkshopOrder
     {
         if (!JobOpen(StreetJob.Scholarship) || RegistrationRound >= 3) return false;
         if (correct) festival.RegistrationRound++;
-        else GrantTitle(Honor.Outdone);
+        else
+        {
+            GrantTitle(Honor.Outdone);
+            EndWithoutPay(StreetJob.Scholarship);
+        }
         Revision++;
         return correct;
     }

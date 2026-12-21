@@ -86,11 +86,11 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         view.Root.SetActive(true);
         if (!illustration)
         {
-            illustration = Panel(view.Root.transform, "北街记事", new Rect(.07f,.235f,.36f,.57f),Paper).rectTransform;
-            Panel(illustration,"册脊",new Rect(.03f,.065f,.006f,.87f),Wood);
-            exhibit = Label(illustration,"题签","",new Rect(.07f,.80f,.86f,.145f),42,Wood,bold:true);
-            copy = Label(illustration,"正文","",new Rect(.095f,.075f,.81f,.32f),29,Ink);
-            dog = (RectTransform)WorkshopHudV2.Art(illustration,"七坨头像",new Rect(.28f,.39f,.44f,.40f)).transform.parent;
+            illustration = Region(view.Root.transform, "北街记事", new Rect(.27f,.533f,.46f,.362f));
+            DialogueInk.Back(illustration, "墨色手笺");
+            exhibit = Label(illustration,"题签","",new Rect(.29f,.70f,.66f,.19f),32,DialogueInk.Gold,bold:true);
+            copy = Label(illustration,"正文","",new Rect(.30f,.14f,.64f,.51f),26,DialogueInk.Ivory);
+            dog = (RectTransform)WorkshopHudV2.Art(illustration,"七坨头像",new Rect(.05f,.13f,.247f,.74f)).transform.parent;
         }
         illustration.gameObject.SetActive(true);
         dog.anchoredPosition = Vector2.zero;
@@ -118,7 +118,7 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         if (row < 3)
         {
             view.SetContent($"代写好评 · {row+1} / 3", row switch {
-                0 => "徐姐：小白给我送的帘子，帮我写条好评吧，稿费 15 元。\n你：小白？\n徐姐：就是七坨，接单用的艺名。先夸夸态度。",
+                0 => "徐姐：帮小白写条好评，稿费 <color=#FFD589>15 元</color>。先夸夸态度。\n小白？就是七坨，接单用的艺名。",
                 1 => "徐姐：再写一句交货速度。\n你：上回它把我拖着跑了一路，我确实有发言权。",
                 _ => "徐姐：结尾来句横向比较，有说服力。\n你：这个“旁边的大学生”是我吗？"
             });
@@ -130,11 +130,10 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
             if (row > 0) view.SetClear(() => Review(row-1),true,"改上一句");
             return;
         }
-        view.SetContent("发出去吗？","你：署名能匿名吗？\n徐姐：放心，全村就你一个大学生。\n\n不论怎么改，稿费都是 15 元。");
+        view.SetContent("发出去吗？","你：能匿名吗？\n徐姐：放心，全村就你一个大学生。稿费照给。");
         view.SetOption(0,"忍了，照发",() => SignReview(false));
         view.SetOption(1,"坚持改最后一句",() => Review(2));
         view.SetOption(2,"删掉最后一句再发",() => SignReview(true));
-        view.SetClear(() => Review(0),true,"从头改");
     }
     internal void SignReview(bool remove)
     {
@@ -142,28 +141,32 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         string text = Draft(true);
         if (!order.PayStreetJob(job,text)) return;
         copy.text = text;
-        view.SetContent("稿费到账 · 15 元", remove ?
+        WorkshopReceipt.Show("稿费", 15);
+        view.SetContent("五星好评", remove ?
             "徐姐：总觉得还缺句落款，我帮你补上了。\n「大学生代写，以上属实。」" :
             "徐姐：五星给小白，十五块给你。\n你：我负责写好评，它负责好评。");
-        view.SetPrimary("收稿费",Close);
+        view.SetPrimary("收好",Close);
     }
 
-    void Register(string message = "")
+    void Register()
     {
         int round=order.RegistrationRound;
         if (round >= 3) { Graduate(); return; }
         exhibit.text = "返乡大学生补贴";
         copy.text = "姓名　小白（七坨）\n学历　本科？\n登记状态　人犬信息待核验";
+        string cue = round == 0 ? "你和七坨的档案装反了。三项都对就能领 20 元补贴。" : "";
         view.SetContent($"请证明你不是狗 · {round+1} / 3",
-            (message.Length>0 ? message : round == 0 ?
-                "登记员：抱歉，你和七坨的档案装反了。核对三项就发 20 元补贴。\n你：它也填了表？" :
-                "登记员：下一项，请如实回答。") + "\n\n" + Exam[round][0]);
+            $"<color=#FFD589>{Exam[round][0]}</color>" + (cue.Length > 0 ? "\n" + cue : ""));
         for (int i=0;i<3;i++)
         {
             int choice=i;
             view.SetOption(i,Exam[round][i+1],() => {
                 if (order.AnswerRegistrar(choice==round)) Register();
-                else Register(Corrections[round] + " 再来一次吧。");
+                else
+                {
+                    view.SetContent("核验没通过", Corrections[round]);
+                    view.SetPrimary("收好档案", Close);
+                }
             });
         }
     }
@@ -177,7 +180,8 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         Panel(board, "金边", new Rect(.02f,.08f,.96f,.84f), new Color32(255,216,130,255));
         Label(board, "荣誉称号", "优秀返乡人才", new Rect(.03f,.07f,.94f,.86f), 28, Ink, bold:true);
         copy.text="获奖者　七坨\n就业证明　" + (order.JobDone(Job.Review) ? "徐姐的五星好评（你代写的）" : "村里第一单送货回执");
-        view.SetContent("核验通过 · 20 元","你刚收好补贴，七坨就叼着“优秀返乡人才”的牌子路过。\n你：凭什么它还有奖？\n登记员：它提供了就业证明。");
+        WorkshopReceipt.Show("返乡补贴", 20);
+        view.SetContent("核验通过","你刚收好补贴，七坨就叼着“优秀返乡人才”的牌子路过。\n你：凭什么它还有奖？\n登记员：它提供了就业证明。");
         view.SetPrimary("收好补贴",Close);
     }
 
@@ -204,13 +208,14 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         illustration.gameObject.SetActive(true);
         bool won = match.Won;
         if (won && !order.PayStreetJob(job,"阿旺认错归还回执，冒名的五星好评也被撕了。")) return;
+        if (won) WorkshopReceipt.Show("跑腿费", 25);
+        else order.EndWithoutPay(job);
         exhibit.text = won ? "原件归还" : "七坨救场";
         copy.text = won ? "当事狗　七坨\n见证人　北街全体摊主" : "七坨叼回了回执的一角。";
-        view.SetContent(won ? "北街第一高手 · 25 元" : "没站稳，坐进了竹筐",won ?
+        view.SetContent(won ? "北街第一高手" : "没站稳，坐进了竹筐",won ?
             "阿旺：还给你！我以后再也不冒名了。\n王老板：好身手！你俩明天还来吗？茶卖完了。" :
-            "七坨趁乱抢回一角。阿旺还攥着写了名字的半张。\n再来一局不扣钱，也不耗材料。");
-        if (!won) view.SetPrimary("再来一次",StartMatch);
-        else view.SetPrimary("收好回执",Close);
+            "七坨趁乱叼回一角，阿旺还攥着写了名字的半张。");
+        view.SetPrimary(won ? "收好回执" : "拍拍灰，走吧", Close);
     }
 
     void Update()
@@ -228,6 +233,7 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
     void Close()
     {
         if (closed==null) return;
+        if (match?.Playing == true) order.EndWithoutPay(job);
         match?.Hide();
         view.Root.SetActive(false);
         Cursor.visible=visible;
@@ -235,6 +241,6 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         Action onClose=closed;
         closed=null;
         onClose();
-        if (order.JobDone(job)) gameObject.SetActive(false);
+        if (order.JobEnded(job)) gameObject.SetActive(false);
     }
 }

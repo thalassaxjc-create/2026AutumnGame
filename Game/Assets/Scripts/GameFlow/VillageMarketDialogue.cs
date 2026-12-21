@@ -143,7 +143,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
 
     void OnDisable() => Close();
 
-    string Message(string description) => string.IsNullOrEmpty(feedback) ? description : description + "\n\n" + feedback;
+    string Message(string description) => string.IsNullOrEmpty(feedback) ? description : $"<color=#FFD589>{feedback}</color>";
 
     void Refresh()
     {
@@ -185,13 +185,13 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
 
             case Role.LiAunt:
                 string grove = order.SpottedGroveHarvested ? "竹丛少了两根。谁动了我的斑竹？" :
-                    "竹林靠我家那边有一片紫斑竹，是做高级花纹帘的好料，黄狗替我看着。要用就去集市买，100 元一根，可别打我家竹子的主意。";
+                    order.GroveAttemptEnded ? "还敢来？黄狗可记得你的味道。" :
+                    "我家的斑竹有黄狗看着。想做花纹帘，去集市买，一百元一根。";
                 view.SetContent("李婶的斑竹", "李婶：" + grove);
                 break;
 
             case Role.GoodsMerchant:
-                view.SetContent("集市杂货摊", Message($"这里收购和出售斑竹。篾竹时按 V 放斑竹，整张帘用斑竹，舅舅按双倍价验收。\n" +
-                    $"你的斑竹 {order.SpottedBamboo} 根    资金 ¥{order.Funds}"));
+                view.SetContent("集市杂货摊", Message($"整张帘用斑竹，舅舅按<color=#FFD589>双倍价</color>验收。\n斑竹 {order.SpottedBamboo} 根    余额 {order.Funds} 元"));
                 view.SetOption(0, $"买 1 根斑竹  ¥{WorkshopOrder.SpottedBambooPurchasePrice}",
                     () => Trade(order.TryBuySpottedBamboo, "买入 1 根斑竹。"),
                     order.CanExplore && order.Funds >= WorkshopOrder.SpottedBambooPurchasePrice);
@@ -205,9 +205,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
                 break;
 
             case Role.NightTrader:
-                view.SetContent("毁尸灭迹的残次品", Message($"黑衣小贩：每天 {WorkshopOrder.NightMarketOpeningHour:00}:00 后在村口找我。废竹丝一把 25 根，只给 5 元。\n" +
-                    "特效增白剂 20 元/瓶：会腐蚀宣纸，是行内禁品。小皮的编帘水桶在工坊编帘台旁。\n" +
-                    $"残次竹丝 {WorkshopInventory.DefectiveThreads} 根    合格竹丝 {WorkshopInventory.BambooThreads} 根    增白剂 {order.Brightener} 瓶    资金 ¥{order.Funds}"));
+                view.SetContent("夜市交易", Message($"残丝 {WorkshopInventory.DefectiveThreads} 根    竹丝 {WorkshopInventory.BambooThreads} 根    增白剂 {order.Brightener} 瓶\n增白剂会伤纸，别让旁人看见。"));
                 view.SetOption(0, $"卖 {WorkshopOrder.ScrapBundle} 根残次竹丝  +¥{WorkshopOrder.ScrapBundlePrice}",
                     () => Trade(() => order.TrySellThreads(true), $"卖出一把残次竹丝，收入 {WorkshopOrder.ScrapBundlePrice} 元。"),
                     order.BlackMarketOpen && WorkshopInventory.DefectiveThreads >= WorkshopOrder.ScrapBundle);
@@ -215,15 +213,15 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
                     () => Trade(() => order.TrySellThreads(false), $"卖出一捆竹丝，收入 {WorkshopOrder.ThreadBundlePrice} 元。"),
                     order.BlackMarketOpen && WorkshopInventory.BambooThreads >= WorkshopOrder.ThreadBundle);
                 view.SetOption(2, $"买特效增白剂  ¥{WorkshopOrder.BrightenerPrice}",
-                    () => Trade(order.TryBuyBrightener, "花费 20 元，获得 1 瓶增白剂。靠近小皮水桶按 E，可选择偷偷倒入。"),
+                    () => Trade(order.TryBuyBrightener, "增白剂收好了。小皮的水桶就在编帘台旁。"),
                     order.BlackMarketOpen && order.Funds >= WorkshopOrder.BrightenerPrice);
                 break;
 
             case Role.XiaoPiBucket:
                 view.SetContent("小皮的编帘水桶", Message(order.XiaoPiSabotaged
-                    ? "水面泛起不自然的白色，旁边小皮今天的帘子也发白了。\n今晚舅舅验货会发现质量问题，从小皮今天的收入中扣除 100 元。\n今天已投放过，不能重复投放或叠加扣款。"
-                    : "小皮在这里给编帘用的线过水。\n偷偷倒入 1 瓶特效增白剂，会让他今天做的帘子发白；晚上验货时，小皮当天收入扣除 100 元。\n" +
-                        $"背包：增白剂 {order.Brightener} 瓶。" + (order.Brightener == 0 ? $"\n{WorkshopOrder.NightMarketOpeningHour:00}:00 后可到村口黑衣小贩处花 20 元购买。" : "\n可以选择离开，不消耗瓶子。")));
+                    ? "水面已经发白，今晚验货小皮要少拿 100 元。"
+                    : "倒入一瓶增白剂，帘子会发白。小皮今晚会被扣 100 元。" +
+                      (order.Brightener == 0 ? $"\n{WorkshopOrder.NightMarketOpeningHour:00}:00 后，村口小贩有卖。" : "")));
                 view.SetExpandedBody();
                 if (!order.XiaoPiSabotaged)
                     view.SetPrimary("偷偷倒入 1 瓶", () => Trade(order.TrySabotageXiaoPi, "用掉了 1 瓶增白剂。"),
@@ -235,7 +233,7 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     void ShowBlacksmith(WorkshopOrder order)
     {
         string receipt = string.IsNullOrEmpty(feedback) ? $"青竹 {WorkshopInventory.GreenBamboo} 根，每根回收 {WorkshopOrder.GreenBambooSalePrice} 元" : feedback;
-        view.SetContent("铁匠铺", $"资金 ¥{order.Funds}\n{receipt}");
+        view.SetContent("铁匠铺", $"余额 {order.Funds} 元　·　{receipt}");
         view.SetOption(0, "卖 1 根青竹", () => Trade(order.TrySellGreenBamboo, $"卖出青竹，收入 {WorkshopOrder.GreenBambooSalePrice} 元。"),
             order.CanExplore && WorkshopInventory.GreenBamboo > 0);
         view.SetOption(1, order.HasDrawingComb ? "双排丝梳 · 已装备" : $"双排丝梳  ¥{WorkshopOrder.DrawingCombPrice}",
@@ -261,12 +259,11 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
 
     void ShowOfficialTip(WorkshopOrder order)
     {
-        string description = order.OfficialJobCompleted ? "王老板：府上的纸已经验完了，管事把工钱结清了。"
+        string description = order.OfficialJobCompleted ? "府上的纸验完了，管事已经结清工钱。"
             : order.HasOfficialTip
-            ? $"每天 {WorkshopOrder.OfficialOpeningHour:00}:00 后去中街靠溪的府邸门前找府上管事。\n" +
-              $"府上招人验纸。用斜光挑出瑕疵，最多领 {WorkshopOrder.OfficialJobReward} 元工钱。"
-            : $"王老板：府上管事每天都在中街靠溪的府宅门口，{WorkshopOrder.OfficialOpeningHour:00}:00 后才接验纸的差事。你付茶钱，我给你带个准信儿。";
-        view.SetContent("高官府上的消息", Message(description + $"\n\n资金 ¥{order.Funds}"));
+            ? $"<color=#FFD589>{WorkshopOrder.OfficialOpeningHour:00}:00 后</color>，到中街溪边的府门找管事验纸。"
+            : "府里缺个验纸的人。付了茶钱，我给你带个准信。";
+        view.SetContent("府上的消息", Message(description));
         view.SetHeaderAction("返回告示", () => { viewingOfficialTip = false; feedback = null; Refresh(); });
         if (!order.HasOfficialTip)
             view.SetPrimary($"打听消息  ¥{WorkshopOrder.OfficialTipPrice}",
@@ -280,10 +277,8 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
             view.SetContent("高官府上 · 验纸", $"管事：这批纸已经分好了，本次到账 {order.OfficialJobPay} 元。\n余额 ¥{order.Funds}");
             return;
         }
-        string description = $"管事：府里刚收了一批宣纸。我给你支一盏灯，你帮我把这 {PaperInspectionRound.SheetCount} 张纸分一分。\n\n" +
-            $"分对一张 {WorkshopOrder.OfficialPaperPay} 元 · 用时 {WorkshopOrder.OfficialJobMinutes} 分钟。";
-        if (!order.CanInspectOfficialPaper)
-            description += $"\n这份差事要到 {WorkshopOrder.OfficialOpeningHour:00}:00 后才能开始；若已到午夜，请明晚再来。";
+        string description = $"帮我验一验这 {PaperInspectionRound.SheetCount} 张宣纸。<color=#FFD589>分对一张 {WorkshopOrder.OfficialPaperPay} 元</color>。";
+        if (!order.CanInspectOfficialPaper) description += "明晚再来吧。";
         view.SetContent("高官府上 · 验纸", description);
         string action = order.OfficialInspection?.Inspected > 0 ? "继续验纸" : "开始验纸";
         view.SetPrimary(action, OpenOfficialInspection, order.CanInspectOfficialPaper);
@@ -314,20 +309,22 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
     {
         if (order.TeaNoticeCompleted)
         {
-            string tip = !order.HasCollectorTip ? "乡亲们看到告示，都说要多留个心眼。" : order.CollectorComingTomorrow
-                ? "明天集市东头有个富商收综合至少 A 级的罗纹帘，你可以提前准备。"
-                : order.CollectorVisiting ? "富商今天就在集市东头，收综合至少 A 级的罗纹帘。" : "那位富商已经来过集市了，告示还替大家提着醒呢。";
-            view.SetContent(TeaTitle + " · 已完成", "王老板（感激地）：大学生就是有学问！告示写得明明白白，这下乡亲们不会再上当了。\n" +
-                $"茶水费 {WorkshopOrder.TeaNoticeReward} 元已领取 · 用时 {WorkshopOrder.TeaNoticeMinutes} 分钟 · 不耗体力\n\n「{tip}」");
-            view.SetTeaDraft("已张贴：请乡亲们留意以鉴宝为由骗走旧物的人。", null, false);
+            string tip = order.CollectorComingTomorrow ? "明天去<color=#FFD589>集市东头</color>，有富商收 A 级以上的罗纹帘。"
+                : order.CollectorVisiting ? "富商就在<color=#FFD589>集市东头</color>，收 A 级以上的罗纹帘。" : "";
+            view.SetContent(TeaTitle, "告示贴好了！这下乡亲们不会上当了。\n" + tip);
             ShowTeaTipButton(order);
             return;
         }
 
         string sentence = string.Join("  ", chosenWords.ConvertAll(index => TeaWords[index]));
         for (int i = chosenWords.Count; i < CorrectTeaOrder.Length; i++) sentence += "  ____";
-        view.SetContent(TeaTitle, Message("王老板（愁眉苦脸）：收古董的借鉴宝骗走了我的旧茶壶！我不识几个字，你是大学生，帮我写告示提醒乡亲们吧。\n" +
-            $"按顺序选 4 个词组 · 完成用时 {WorkshopOrder.TeaNoticeMinutes} 分钟 · 不耗体力 · 茶水费 {WorkshopOrder.TeaNoticeReward} 元"));
+        bool complete = chosenWords.Count == CorrectTeaOrder.Length;
+        bool valid = complete;
+        for (int i = 0; i < chosenWords.Count; i++)
+            valid &= chosenWords[i] == CorrectTeaOrder[i];
+        string advice = complete && !valid ? "句子还不通顺，先想想这张告示是写给谁的。"
+            : "有人借鉴宝骗走了我的茶壶。帮我挑<color=#FFD589>四个词组</color>，写张告示提醒乡亲们。";
+        view.SetContent(TeaTitle, Message(advice));
         for (int i = 0; i < TeaWords.Length; i++)
         {
             int index = i;
@@ -345,13 +342,13 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
             feedback = null;
             ShowTea(order);
         }, chosenWords.Count > 0);
-        view.SetTeaDraft($"告示草稿（{chosenWords.Count}/4）：{sentence}", () =>
+        view.SetTeaDraft($"{sentence}", () =>
         {
             if (chosenWords.Count > 0) chosenWords.RemoveAt(chosenWords.Count - 1);
             feedback = null;
             ShowTea(order);
         }, chosenWords.Count > 0);
-        view.SetPrimary("贴告示", () => PostTeaNotice(order), chosenWords.Count == CorrectTeaOrder.Length);
+        view.SetPrimary("贴告示", () => PostTeaNotice(order), valid);
         ShowTeaTipButton(order);
     }
 
@@ -360,16 +357,14 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         if (chosenWords.Count != CorrectTeaOrder.Length)
             return;
         for (int i = 0; i < CorrectTeaOrder.Length; i++)
+            if (chosenWords[i] != CorrectTeaOrder[i]) return;
+        if (order.TryFinishTeaNotice())
         {
-            if (chosenWords[i] == CorrectTeaOrder[i])
-                continue;
-            feedback = "王老板：这是提醒谁、留意什么人呢？可以撤回或清空重排。选错不扣时间，也不耗体力。";
-            ShowTea(order);
-            return;
+            WorkshopReceipt.Show("茶水费", WorkshopOrder.TeaNoticeReward);
+            feedback = null;
         }
-        string thanks = $"王老板给了你 {WorkshopOrder.TeaNoticeReward} 元茶水费。" +
-            (order.Days < WorkshopOrder.LastStoryDay ? "\n「明天集市东头有个富商收罗纹帘，你可以提前准备。」" : "");
-        Trade(order.TryFinishTeaNotice, thanks, "今天剩余时间不足 30 分钟，明早再来吧。");
+        else feedback = "天晚了，得等明早再贴。";
+        Refresh();
     }
 
     void ShowCollector(WorkshopOrder order)
@@ -378,20 +373,27 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         bool eligible = grade.HasValue && grade.Value <= WorkshopOrder.QualityGrade.A;
         if (order.CollectorBoughtToday)
         {
-            string receipt = order.CollectorSaleAmount > 0 ? $"本次到账 {order.CollectorSaleAmount} 元" : "货款已结清";
-            view.SetContent("富商收购罗纹帘", $"富商：多谢，今天这一张就够了。\n\n{receipt}    余额 ¥{order.Funds}");
+            view.SetContent("富商收购罗纹帘", "今天这一张就够了。多谢！");
             return;
         }
         string offer = eligible ? $"报价 {order.CollectorOffer} 元" : "暂无符合要求的帘子";
         view.SetContent("富商收购罗纹帘", Message(
-            $"富商：收一张综合至少 A 级的罗纹帘，底价 {WorkshopOrder.CollectorBasePrice} 元，按品相和用料加价。\n" +
+            $"富商：收一张<color=#FFD589>A 级及以上的罗纹帘</color>，底价 {WorkshopOrder.CollectorBasePrice} 元。\n" +
             $"手上罗纹帘 {(grade.HasValue ? WorkshopOrder.GradeText(grade.Value) : "无")}    {offer}"));
         view.SetPrimary("出售罗纹帘", () => Trade(order.TrySellToCollector, null), order.CollectorAvailable && eligible);
     }
 
     void Trade(Func<bool> transact, string success, string failure = "当前无法交易。")
     {
-        feedback = transact() ? success : failure;
+        int before = WorkshopOrder.Current.Funds;
+        bool done = transact();
+        int paid = WorkshopOrder.Current.Funds - before;
+        feedback = done ? success : failure;
+        if (done && paid > 0)
+        {
+            feedback = null;
+            WorkshopReceipt.Show(role == Role.Collector ? "帘款" : "货款", paid);
+        }
         Refresh();
     }
 }

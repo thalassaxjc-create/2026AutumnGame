@@ -91,12 +91,12 @@ public sealed class FeatureTutorialOverlay : MonoBehaviour
         }
         else
         {
-            caption.text = Lines("如果觉得等待太漫长，你可以去周边进行探索。", "或者，自己想办法让时间过得快一点。");
+            caption.text = Lines("等帘子阴干时，点<color=#FFD678>左上角的时钟</color>。", "可以调快时间，也可以去村里逛逛。");
             yield return Flash(clockIcon);
             clock.BeginTutorialPreview();
             // Give the first message a readable interval before replacing it.
             yield return new WaitForSecondsRealtime(2);
-            caption.text = Lines("如果你觉得今天已经获得了<size=100%><b><color=#FF633D>足够资金</color></b></size>，可以提前进入下一天。", "这一操作<color=#FF3535>不可逆</color>，请深思！");
+            caption.text = Lines("做完手头的事，就可以<color=#FFD678>进入下一天</color>。", "收工后不能回到今天。");
             yield return Flash(money);
             yield return Flash(clock.TutorialNextDayTarget);
         }

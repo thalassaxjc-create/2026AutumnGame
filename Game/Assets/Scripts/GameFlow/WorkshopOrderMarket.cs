@@ -60,7 +60,8 @@ public sealed partial class WorkshopOrder
     public bool CollectorVisiting => CanDoSideQuests && Days == collectorVisitDay;
     public bool CollectorAvailable => CollectorVisiting && !CollectorBoughtToday;
     public bool CollectorBoughtToday => collectorSaleDay == Days;
-    public bool CanStealSpottedBamboo => CanVisitSpottedGrove && !spottedGroveHarvested;
+    public bool CanStealSpottedBamboo => CanVisitSpottedGrove && !spottedGroveHarvested && !theftAttemptResolved;
+    internal bool GroveAttemptEnded => theftAttemptResolved || spottedGroveHarvested;
     public bool SpottedGroveHarvested => spottedGroveHarvested;
     public bool XiaoPiSabotaged => lastSabotageDay == Days;
     public bool BlackMarketOpen => CanDoSideQuests && Hour >= NightMarketOpeningHour;
@@ -109,6 +110,7 @@ public sealed partial class WorkshopOrder
         if (!CanExplore || HasUpgradedKnife || Funds < KnifeUpgradePrice)
             return false;
         HasUpgradedKnife = true;
+        MarkBagChanged();
         ChangeFunds(-KnifeUpgradePrice);
         return true;
     }
@@ -118,6 +120,7 @@ public sealed partial class WorkshopOrder
         if (!CanExplore || HasAutomaticShuttle || Funds < ShuttleUpgradePrice)
             return false;
         HasAutomaticShuttle = true;
+        MarkBagChanged();
         ChangeFunds(-ShuttleUpgradePrice);
         return true;
     }
@@ -126,6 +129,7 @@ public sealed partial class WorkshopOrder
     {
         if (!CanExplore || HasDrawingComb || Funds < DrawingCombPrice) return false;
         HasDrawingComb = true;
+        MarkBagChanged();
         ChangeFunds(-DrawingCombPrice);
         return true;
     }
@@ -164,6 +168,7 @@ public sealed partial class WorkshopOrder
         if (!CanExplore || Funds < SpottedBambooPurchasePrice)
             return false;
         SpottedBamboo++;
+        MarkBagChanged();
         ChangeFunds(-SpottedBambooPurchasePrice);
         WorkshopInventory.NotifyChanged();
         return true;
@@ -253,6 +258,7 @@ public sealed partial class WorkshopOrder
         {
             spottedGroveHarvested = true;
             SpottedBamboo += 2;
+            MarkBagChanged();
             Revision++;
             WorkshopInventory.NotifyChanged();
         }
@@ -273,6 +279,7 @@ public sealed partial class WorkshopOrder
         if (!BlackMarketOpen || Funds < BrightenerPrice)
             return false;
         Brightener++;
+        MarkBagChanged();
         ChangeFunds(-BrightenerPrice);
         WorkshopInventory.NotifyChanged();
         return true;

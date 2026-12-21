@@ -21,9 +21,12 @@ public class BambooWorkbenchView : MonoBehaviour
     float nextKnock;
     int steadyCuts;
     bool readyToRelease;
-    Text workHint, finishingNote;
+    Text workHint, amount;
+    RectTransform meter, notice;
+    float amountStart;
+    BambooCraftProgress.Step shownStep;
     Outline actionOutline;
-    Text instruction, stage, stats, quality, detail, prompt, action, speedLabel, inventory;
+    Text stage, stats, prompt, action, speedLabel;
     readonly Text[] processLabels = new Text[4];
     readonly RectTransform[] processMarks = new RectTransform[4];
     AudioSource scrapeSource, cutSource;
@@ -85,27 +88,22 @@ public class BambooWorkbenchView : MonoBehaviour
         Label(root, "篾竹", new Vector2(-670, 333), new Vector2(210, 92), 64, Ink);
         var seal = Paper(root, "CraftSeal", new Vector2(-414, 336), new Vector2(42, 58), BambooPaperGraphic.Material.Ribbon);
         Label(seal, "竹\n作", new Vector2(-13, 0), new Vector2(32, 54), 20, Cream);
-        instruction = Label(root, "", new Vector2(-358, 329), new Vector2(450, 44), 27, Ink);
-        Label(root, "ESC  返回工坊", new Vector2(448, 354), new Vector2(260, 38), 25, Ink);
-        Label(root, "自动保存进度", new Vector2(448, 316), new Vector2(260, 32), 21, new Color(.38f,.42f,.35f));
+        Label(root, "Esc  返回工坊", new Vector2(486, 329), new Vector2(224, 48), 24, Ink);
         string[] names = { "01  劈竹", "02  剐青", "03  剑门", "04  抽丝" };
         for (int i = 0; i < 4; i++) {
-            float x = -663 + i * 244;
+            float x = -663 + i * 363;
             processLabels[i] = Label(root, names[i], new Vector2(x, 249 + (i % 2 == 0 ? 0 : 3)), new Vector2(218, 43), 29, Ink);
             processMarks[i] = Panel(root, "ActiveInkStroke", new Vector2(x, 222), new Vector2(146, 4), new Color(.28f,.44f,.35f)).rectTransform;
             processMarks[i].pivot = new Vector2(0,.5f);
         }
-        Paper(root, "BambooWorkmat", new Vector2(-145, -79), new Vector2(1110, 558), BambooPaperGraphic.Material.Workmat);
-        Paper(root, "CraftLedger", new Vector2(560, -79), new Vector2(292, 558), BambooPaperGraphic.Material.Note);
-        Label(root, "加工手记", new Vector2(438, 170), new Vector2(240, 40), 27, Ink);
-        Panel(root, "LedgerRule", new Vector2(559, 147), new Vector2(242, 2), Ink);
+        Paper(root, "BambooWorkmat", new Vector2(0, -79), new Vector2(1410, 558), BambooPaperGraphic.Material.Workmat);
         var viewport = new GameObject("WorkAreaClip", typeof(RectTransform), typeof(RectMask2D)).GetComponent<RectTransform>();
         viewport.SetParent(root, false);
-        viewport.anchoredPosition = new Vector2(-145, -79);
-        viewport.sizeDelta = new Vector2(1104, 550);
+        viewport.anchoredPosition = new Vector2(0, -79);
+        viewport.sizeDelta = new Vector2(1404, 550);
         workRoot = new GameObject("MovingWorkContent", typeof(RectTransform), typeof(CanvasGroup)).GetComponent<RectTransform>();
         workRoot.SetParent(viewport, false);
-        workRoot.anchoredPosition = new Vector2(145, 79);
+        workRoot.anchoredPosition = new Vector2(0, 79);
         workRoot.sizeDelta = root.sizeDelta;
         workGroup = workRoot.GetComponent<CanvasGroup>();
         stage = Label(workRoot, "", new Vector2(-650, 170), new Vector2(985, 60), 38, Ink);
@@ -113,20 +111,20 @@ public class BambooWorkbenchView : MonoBehaviour
         backdropGo.transform.SetParent(workRoot, false);
         bench = backdropGo.AddComponent<BambooBenchGraphic>();
         bench.raycastTarget = false;
-        bench.rectTransform.anchoredPosition = new Vector2(-145, -96);
-        bench.rectTransform.sizeDelta = new Vector2(1048, 342);
+        bench.rectTransform.anchoredPosition = new Vector2(0, -96);
+        bench.rectTransform.sizeDelta = new Vector2(1334, 342);
         var surfaceGo = new GameObject("BambooSurface", typeof(RectTransform));
         surfaceGo.transform.SetParent(workRoot, false);
         surface = surfaceGo.AddComponent<BambooSurfaceGraphic>();
         surface.raycastTarget = false;
         surface.Progress = model;
-        surface.rectTransform.anchoredPosition = new Vector2(-145, -96);
-        surface.rectTransform.sizeDelta = new Vector2(996, 216);
-        workHint = Label(workRoot, "", new Vector2(-650, -332), new Vector2(985, 45), 25, Ink);
+        surface.rectTransform.anchoredPosition = new Vector2(0, -96);
+        surface.rectTransform.sizeDelta = new Vector2(1250, 216);
+        workHint = Label(workRoot, "", new Vector2(-650, -308), new Vector2(985, 45), 25, Ink);
         var field = new GameObject("BladeWindow", typeof(RectTransform), typeof(RectMask2D)).GetComponent<RectTransform>();
         field.SetParent(workRoot, false);
-        field.anchoredPosition = new Vector2(-145, -96);
-        field.sizeDelta = new Vector2(1048, 342);
+        field.anchoredPosition = new Vector2(0, -96);
+        field.sizeDelta = new Vector2(1334, 342);
         var finishingGo = new GameObject("BambooFinishingSurface", typeof(RectTransform));
         finishingGo.transform.SetParent(field, false);
         finishingSurface = finishingGo.AddComponent<BambooFinishingGraphic>();
@@ -134,38 +132,47 @@ public class BambooWorkbenchView : MonoBehaviour
         finishingSurface.raycastTarget = false;
         finishingSurface.rectTransform.sizeDelta = field.sizeDelta;
 
-        quality = Label(root, "", new Vector2(435, 130), new Vector2(260, 52), 31, Ink);
-        stats = Label(root, "", new Vector2(435, 86), new Vector2(260, 40), 25, Ink);
-        Panel(root, "ProgressTrack", new Vector2(557, 65), new Vector2(246, 9), new Color(0.75f, 0.76f, 0.64f));
-        coverageFill = Panel(root, "ProgressFill", new Vector2(434, 65), new Vector2(246, 9), new Color(0.28f, 0.45f, 0.25f)).rectTransform;
-        coverageFill.pivot = new Vector2(0, 0.5f);
-        detail = Label(root, "", new Vector2(435, 8), new Vector2(260, 80), 24, Ink);
-        speedLabel = Label(root, "", new Vector2(435, -65), new Vector2(250, 56), 24, Ink);
+        meter = Panel(workRoot, "工序进度", new Vector2(510, 136), new Vector2(270, 66), Color.clear).rectTransform;
+        stats = Label(meter, "", new Vector2(-128, 11), new Vector2(256, 40), 26, Ink);
+        stats.alignment = TextAnchor.MiddleRight;
+        Panel(meter, "ProgressTrack", new Vector2(0, -16), new Vector2(256, 9), new Color(.45f, .35f, .21f, .35f));
+        coverageFill = Panel(meter, "ProgressFill", new Vector2(-128, -16), new Vector2(256, 9), new Color(.18f, .37f, .27f)).rectTransform;
+        coverageFill.pivot = new Vector2(0, .5f);
+        speedLabel = Label(workRoot, "", new Vector2(-273, -308), new Vector2(545, 50), 26, Cinnabar);
+        speedLabel.alignment = TextAnchor.MiddleCenter;
         // A scraper rests next to the strip; during a drag its blade follows the cursor.
         knife = ToolGraphic(workRoot, "Scraper", new Vector2(210, 140));
         blade = knife.rectTransform;
         ParkKnife();
         basketRoot = new GameObject("BasketGroup", typeof(RectTransform)).GetComponent<RectTransform>();
         basketRoot.SetParent(root, false);
-        Paper(basketRoot, "WovenBasket", new Vector2(556, -153), new Vector2(175, 82), BambooPaperGraphic.Material.Basket);
-        Label(basketRoot, "竹青篓", new Vector2(514, -212), new Vector2(135, 32), 21, Ink);
-        finishingNote = Label(root, "", new Vector2(435, -167), new Vector2(250, 114), 25, Ink);
-        prompt = Label(workRoot, "", new Vector2(-645, -291), new Vector2(1000, 40), 22, Ink);
+        Paper(basketRoot, "竹青篓", new Vector2(564, -303), new Vector2(160, 78), BambooPaperGraphic.Material.Basket);
+        prompt = Label(workRoot, "", new Vector2(-410, -307), new Vector2(820, 50), 25, Ink);
         prompt.alignment = TextAnchor.MiddleCenter;
-        action = Label(workRoot, "", new Vector2(-645, 111), new Vector2(1000, 68), 28, Ink);
+        action = Label(workRoot, "", new Vector2(-350, 122), new Vector2(700, 68), 28, Ink);
         action.alignment = TextAnchor.MiddleCenter;
         actionOutline = action.gameObject.AddComponent<Outline>();
         actionOutline.effectColor = new Color32(49, 30, 16, 235);
         actionOutline.effectDistance = new Vector2(2, -2);
         actionOutline.enabled = false;
-        inventory = Label(root, "", new Vector2(-650, -418), new Vector2(1300, 36), 22, new Color(.37f,.41f,.35f));
-
+        amount = Label(root, "", new Vector2(0, 325), new Vector2(800, 74), 38, new Color(.16f,.37f,.25f));
+        amount.rectTransform.pivot = new Vector2(.5f, .5f);
+        amount.alignment = TextAnchor.MiddleCenter;
+        amount.fontStyle = FontStyle.Bold;
+        amount.enabled = false;
         for (int i = 0; i < peel.Length; i++)
         {
             peel[i] = ToolGraphic(root, "BambooPeeling", new Vector2(40, 24));
             peel[i].gameObject.SetActive(false);
             peelAge[i] = 1;
         }
+        notice = Panel(root, "初次剐青", new Vector2(0, -82), new Vector2(1200, 124), new Color32(30,48,42,246)).rectTransform;
+        Panel(notice, "金线", new Vector2(0, 58), new Vector2(1180, 2), new Color32(207,167,104,210));
+        var tip = Label(notice, "竹节处要慢些，剐得太快会留下划痕。残次竹片会降低成品售价。",
+            new Vector2(-584, 10), new Vector2(1168, 58), 32, Cream);
+        tip.alignment = TextAnchor.MiddleCenter;
+        Label(notice, "点击继续", new Vector2(-72, -34), new Vector2(144, 32), 21, new Color32(244,203,131,255)).alignment = TextAnchor.MiddleCenter;
+        notice.gameObject.SetActive(false);
         scrapeSource = gameObject.AddComponent<AudioSource>();
         cutSource = gameObject.AddComponent<AudioSource>();
         scrapeSource.playOnAwake = cutSource.playOnAwake = false;
@@ -187,6 +194,8 @@ public class BambooWorkbenchView : MonoBehaviour
 
     void ResetFeedback()
     {
+        shownStep = progress.Stage;
+        amount.enabled = false;
         lastFeedbackSerial = progress.FinishingFeedbackSerial;
         seenGates = progress.GatesCompleted;
         seenDraws = progress.DrawingGroupsCompleted;
@@ -273,9 +282,49 @@ public class BambooWorkbenchView : MonoBehaviour
     void ShowKnifeSpeed()
     {
         bool damaged = Time.unscaledTime < scarUntil;
-        speedLabel.text = damaged ? "撞节 · 留下深痕" : knifeFast ? "经过竹节请减速" :
-            steadyCuts > 0 ? $"平稳过节 ×{steadyCuts}" : "刀速平稳";
-        speedLabel.color = damaged || knifeFast ? Cinnabar : Ink;
+        speedLabel.text = damaged ? "竹节划伤" : knifeFast ? "竹节处放慢" : "";
+    }
+
+    internal void ScrapeNotice(bool show)
+    {
+        if (notice.gameObject.activeSelf == show) return;
+        notice.gameObject.SetActive(show);
+        action.enabled = !show;
+        blade.gameObject.SetActive(!show && progress.Stage == BambooCraftProgress.Step.Scraping);
+    }
+
+    void ShowYield(BambooCraftProgress.Step step)
+    {
+        if (shownStep == step) return;
+        shownStep = step;
+        int rejects = progress.BatchRejects;
+        string text = step switch
+        {
+            BambooCraftProgress.Step.Splitting => progress.IsSpottedBatch ? "斑竹 −1" : "青竹 −1",
+            BambooCraftProgress.Step.RoughReady => $"+{BambooCraftProgress.PiecesPerBatch} 粗竹片",
+            BambooCraftProgress.Step.BatchFinished => $"+{BambooCraftProgress.PiecesPerBatch - rejects} 精竹片" +
+                (rejects > 0 ? $"    残次片 +{rejects}" : ""),
+            BambooCraftProgress.Step.GateResult => $"竹条 +{progress.BatchGoodRods}    残条 +{BambooCraftProgress.ThreadsPerBatch - progress.BatchGoodRods}",
+            BambooCraftProgress.Step.CraftFinished => $"竹丝 +{BambooCraftProgress.ThreadsPerBatch - rejects}    残丝 +{rejects}",
+            _ => null
+        };
+        if (text == null) return;
+        amount.text = text;
+        amountStart = Time.unscaledTime;
+        amount.enabled = true;
+        AnimateYield();
+    }
+
+    void AnimateYield()
+    {
+        if (!amount.enabled) return;
+        float age = Time.unscaledTime - amountStart;
+        float pulse = Mathf.Clamp01(age / .24f);
+        float alpha = Mathf.Clamp01((1.62f - age) / .29f);
+        amount.rectTransform.localScale = Vector3.one * (.8f + pulse * .2f + .18f * Mathf.Sin(pulse * Mathf.PI));
+        amount.rectTransform.anchoredPosition = new Vector2(0, 312 + 18 * pulse + 12 * (1 - alpha));
+        amount.color = new Color(.14f, .34f, .23f, alpha);
+        amount.enabled = alpha > 0;
     }
 
     public void PlaySplit()
@@ -286,7 +335,7 @@ public class BambooWorkbenchView : MonoBehaviour
 
     void ParkKnife()
     {
-        blade.anchoredPosition = new Vector2(221, -179);
+        blade.anchoredPosition = new Vector2(514, -173);
         blade.localRotation = Quaternion.Euler(0, 0, -33);
     }
 
@@ -316,7 +365,7 @@ public class BambooWorkbenchView : MonoBehaviour
 
     public void SetFlowPresentation(float offset, float alpha, bool waitForRelease)
     {
-        workRoot.anchoredPosition = new Vector2(145 + offset, 79);
+        workRoot.anchoredPosition = new Vector2(offset, 79);
         workGroup.alpha = alpha;
         if (awaitingRelease == waitForRelease) return;
         awaitingRelease = waitForRelease;
@@ -356,6 +405,7 @@ public class BambooWorkbenchView : MonoBehaviour
         if (lastRevision == progress.Revision && lastRaw == raw && lastSpotted == spotted) return;
         lastRevision = progress.Revision; lastRaw = raw; lastSpotted = spotted;
         var step = progress.Stage;
+        ShowYield(step);
         if (progress.IsFinishingStage)
         {
             finishingSurface.SetVerticesDirty();
@@ -376,18 +426,22 @@ public class BambooWorkbenchView : MonoBehaviour
         bench.SetFinishing(finishing, progress.IsGateStage);
         surface.gameObject.SetActive(!waiting && !finishing);
         finishingSurface.gameObject.SetActive(finishing);
-        finishingNote.gameObject.SetActive(finishing);
-        basketRoot.gameObject.SetActive(!finishing && !waiting);
+        basketRoot.gameObject.SetActive(step == BambooCraftProgress.Step.Scraping || step == BambooCraftProgress.Step.StripFinished);
+        bool scraping = step == BambooCraftProgress.Step.Scraping;
+        bool measuring = scraping || step == BambooCraftProgress.Step.Drawing;
+        meter.gameObject.SetActive(measuring);
+        if (measuring)
+        {
+            float fraction = scraping ? progress.Coverage : progress.DrawProgress;
+            stats.text = (scraping ? "刮净  " : "抽丝  ") + Mathf.FloorToInt(fraction * 100) + "%";
+            coverageFill.sizeDelta = new Vector2(256 * Mathf.Clamp01(fraction), 9);
+        }
         blade.gameObject.SetActive(!waiting && !finishing && !BambooCraftFlow.CanContinue(step));
         string material = progress.IsSpottedBatch ? "斑竹" : "青竹";
         if (blade.gameObject.activeSelf)
             knife.SetKnife(step == BambooCraftProgress.Step.Splitting, brassKnife, knifeFast ||
                 Time.unscaledTime < scarUntil || (progress.SplittingStroke && !progress.SplitOnTrack));
-        instruction.text = waiting ? "选取竹材" : material + "加工";
-        instruction.color = progress.IsSpottedBatch && !waiting ? new Color(.40f,.29f,.45f) : Ink;
-        float accuracy = progress.SplittingStroke ? progress.StrokeAccuracy : progress.Accuracy;
-        quality.text = waiting ? "准确率 —" : "准确率 " + Mathf.RoundToInt(accuracy * 100) + "%";
-        speedLabel.color = Ink;
+        speedLabel.text = "";
         if (finishing)
         {
             lastFinishingStep = step;
@@ -403,30 +457,16 @@ public class BambooWorkbenchView : MonoBehaviour
             int round = Mathf.Min(progress.ScrapingRoundsCompleted + (step == BambooCraftProgress.Step.Scraping ? 1 : 0), rounds);
             stage.text = waiting ? "放置竹材" : splitting ? (result ? "劈竹完成" : "横向划开" + material)
                 : result ? "本轮刮青完成" : "刮净竹青";
-            workHint.text = waiting ? "每批消耗 1 根竹材" : splitting ? (result ? "获得 4 块粗竹片" : "")
-                : result ? $"合格 {progress.FineCount} 片    残次 {progress.DefectiveCount} 片"
-                : $"第 {round} / {rounds} 轮";
-            stats.text = waiting ? "目标 4 块粗片" : splitting ? $"粗片 {progress.Splits * 4} / 4" : $"刮净 {Mathf.FloorToInt(progress.Coverage * 100)}%";
-            coverageFill.sizeDelta = new Vector2(246 * (waiting ? 0 : splitting ? progress.SplitTravel : progress.Coverage), 9);
-            detail.text = waiting || splitting ? "" : $"深痕 {progress.Damage} 处\n残次风险 {Mathf.RoundToInt(progress.DefectChance * 100)}%";
-            if (progress.SplittingStroke)
-                detail.text = progress.SplitOnTrack ? $"走刀 {Mathf.FloorToInt(progress.SplitTravel * 100)}%" : "偏离竹纹";
-            if (step == BambooCraftProgress.Step.Scraping) ShowKnifeSpeed();
-            else if (progress.SplittingStroke)
-            {
-                speedLabel.text = progress.SplitOnTrack ? "" : "偏离竹纹";
-                speedLabel.color = progress.SplitOnTrack ? Ink : Cinnabar;
-            }
-            else speedLabel.text = result ? "本轮已完成" : "";
-            string spottedStock = spotted.HasValue ? $"    斑竹 {spotted.Value}" : "";
-            inventory.text = $"库存    青竹 {raw}{spottedStock}    粗片 {progress.RoughCount}    精片 {progress.FineCount}    残次片 {progress.DefectiveCount}";
+            workHint.text = scraping && rounds > 1 ? $"第 {round} / {rounds} 轮" : "";
+            if (scraping) ShowKnifeSpeed();
+            else if (progress.SplittingStroke && !progress.SplitOnTrack) speedLabel.text = "偏离竹纹";
             prompt.text = waiting ? (progress.Message == "没有完整青竹，请先到竹林采集" ? "青竹不足，请先采竹" : progress.Message == "背包没有斑竹" ? "斑竹不足，可到集市购买" : "")
                 : "";
-            action.text = waiting ? (spotted.HasValue ? "按空格放青竹    按 V 放斑竹" : "按空格放青竹") : "";
+            action.text = waiting ? (spotted is > 0 ? "按空格放青竹    按 V 放斑竹" : "按空格放青竹") : "";
         }
         if (BambooCraftFlow.CanContinue(step))
         {
-            prompt.text = step == BambooCraftProgress.Step.RoughReady ? "粗竹片已备好" : step == BambooCraftProgress.Step.BatchFinished ? "竹片已刮净" : step == BambooCraftProgress.Step.DrawingReady ? "竹条已备好" : "本轮已完成";
+            prompt.text = "";
             action.text = "";
         }
         if (step == BambooCraftProgress.Step.CraftFinished) firstBatch = false;
@@ -434,7 +474,7 @@ public class BambooWorkbenchView : MonoBehaviour
         bool coaching = guideGate && step == BambooCraftProgress.Step.GatePassing && progress.GatesCompleted == 0;
         bool drawingGuide = guideDraw && step == BambooCraftProgress.Step.Drawing;
         finishingSurface.Guided = coaching || drawingGuide;
-        action.rectTransform.anchoredPosition = new Vector2(-645, waiting ? -79 : 111);
+        action.rectTransform.anchoredPosition = new Vector2(-350, waiting ? -79 : 122);
         action.color = Ink;
         actionOutline.enabled = false;
         action.fontStyle = FontStyle.Normal;
@@ -444,7 +484,7 @@ public class BambooWorkbenchView : MonoBehaviour
             string cue = step switch
             {
                 BambooCraftProgress.Step.Splitting => !progress.SplittingStroke ? "在亮点按住左键" :
-                    !progress.SplitOnTrack ? "松开重试" : progress.CanFinishSplit ? "松开左键" :
+                    !progress.SplitOnTrack ? "松开左键" : progress.CanFinishSplit ? "松开左键" :
                     progress.SplitStart < .5f ? "向右拖动 →" : "← 向左拖动",
                 BambooCraftProgress.Step.Scraping when progress.ScrapingRoundsCompleted == 0 && progress.Coverage < .25f
                     => "按住左键  来回刮",
@@ -477,51 +517,26 @@ public class BambooWorkbenchView : MonoBehaviour
     void RefreshFinishing()
     {
         var step = progress.Stage;
-        inventory.text = $"库存    竹条 {progress.RodCount}    残条 {progress.DefectiveRodCount}    竹丝 {progress.ThreadCount}    残丝 {progress.DefectiveThreadCount}";
+        action.text = prompt.text = workHint.text = "";
         if (progress.IsGateStage)
         {
-            int done = progress.GatesCompleted, count = progress.GatePassCount;
-            bool result = step == BambooCraftProgress.Step.GateResult;
-            stage.text = result ? "竹条已理齐" : progress.WideBlade ? "过剑门  ·  宽刃" : "过剑门";
-            workHint.text = result ? $"合格 {progress.RodCount} 根    残次 {progress.DefectiveRodCount} 根"
-                : "";
-            quality.text = progress.IsSpottedBatch ? "斑竹条" : "青竹条";
-            stats.text = $"已过 {done} 道，共 {count} 道";
-            coverageFill.sizeDelta = new Vector2(246 * Mathf.Clamp01(progress.GateTravel / count), 9);
-            detail.text = $"合格  {progress.RodCount} 根\n残次  {progress.DefectiveRodCount} 根";
-            speedLabel.text = done == 0 ? "待进刀" : progress.LastHit switch
-            {
-                BambooCraftProgress.GateHit.Graze => "篾边有毛刺",
-                BambooCraftProgress.GateHit.Miss => "篾边有缺口",
-                _ => "篾边平整"
-            };
-            speedLabel.color = progress.GateDamaged ? Cinnabar : Ink;
-            finishingNote.text = $"已出条 {progress.RodCount + progress.DefectiveRodCount} 根\n带入残次 {progress.InheritedDefectivePieces} 片";
-            prompt.text = result ? "收好竹条，准备抽丝" : "";
-            action.text = "";
+            stage.text = step == BambooCraftProgress.Step.GateResult ? "竹条已理齐" : "过剑门";
             return;
         }
         bool complete = step == BambooCraftProgress.Step.CraftFinished;
-        bool ready = step == BambooCraftProgress.Step.DrawingReady;
-        int rounds = progress.DrawingPassCount;
-        bool warning = !complete && !ready && (progress.DrawNeedsRelease || progress.DangerActive || progress.DangerWarning);
-        stage.text = complete ? "本批加工完成" : ready ? (progress.DrawingGroupsCompleted == 0 ? "竹条已备好" : "本轮竹丝已入库")
-            : rounds == 1 ? "双排丝梳 · 并排抽丝" : "分段抽出竹丝";
-        workHint.text = complete ? $"本批产出 {BambooCraftProgress.ThreadsPerBatch} 根竹丝"
-            : ready ? $"合格竹条 {progress.RodCount} 根    残次竹条 {progress.DefectiveRodCount} 根"
-            : $"第 {Mathf.Min(progress.DrawingGroupsCompleted + 1, rounds)} / {rounds} 轮";
-        stats.text = complete ? "进度 100%" : $"抽丝 {Mathf.FloorToInt(progress.DrawProgress * 100)}%";
-        coverageFill.sizeDelta = new Vector2(246 * (complete ? 1 : progress.DrawProgress), 9);
-        detail.text = complete ? $"合格 {progress.ThreadCount} 根\n残次 {progress.DefectiveThreadCount} 根"
-            : $"张力 {Mathf.RoundToInt(progress.Tension * 100)}%\n受损 {progress.DrawErrors} 次";
-        speedLabel.text = complete ? "已入库" : ready ? "准备抽丝" : progress.DrawNeedsRelease ? "松手降张力"
-            : progress.DangerWarning ? "红区即将出现" : progress.DangerActive ? "避开红区" : "张力安全";
-        speedLabel.color = warning ? Cinnabar : Ink;
-        finishingNote.text = complete ? "可返回工坊编帘" : $"合格丝 {progress.ThreadCount}\n残次丝 {progress.DefectiveThreadCount}";
-        prompt.text = complete ? "竹丝已入库，进度已保存" : progress.DrawNeedsRelease ? "松开空格，等张力退回绿色刻度"
-            : progress.DangerWarning ? "留意即将出现的红区" : progress.DangerActive ? "松手回落，避开红区" : "";
-        action.text = complete ? "ESC  返回工坊\n空格  加工青竹" : "";
-        if (complete && lastSpotted is > 0) action.text = "ESC  返回工坊\n空格 青竹    V 斑竹";
+        stage.text = complete ? "抽丝完成" : "抽丝";
+        if (complete)
+        {
+            if (lastSpotted is > 0 || GreenBambooBag.Count > 0)
+                prompt.text = lastSpotted is > 0 ? "空格 放青竹    V 放斑竹" : "空格 放青竹";
+            return;
+        }
+        if (step != BambooCraftProgress.Step.Drawing) return;
+        if (progress.DrawingPassCount > 1)
+            workHint.text = $"第 {progress.DrawingGroupsCompleted + 1} / {progress.DrawingPassCount} 轮";
+        prompt.text = progress.DrawNeedsRelease ? "松开空格，等张力回落" :
+            progress.DangerWarning || progress.DangerActive ? "避开红纹" :
+            progress.Tension >= BambooCraftProgress.MaximumSafeTension - .10f ? "松开空格" : "";
     }
 
     void ImpactFeedback()
@@ -547,6 +562,7 @@ public class BambooWorkbenchView : MonoBehaviour
 
     void Update()
     {
+        AnimateYield();
         ImpactFeedback();
         Refresh();
         for (int i = 0; i < peel.Length; i++)
@@ -554,9 +570,8 @@ public class BambooWorkbenchView : MonoBehaviour
             if (peelAge[i] >= 1 || peel[i] == null) continue;
             peelAge[i] += Time.unscaledDeltaTime * 1.93f;
             float t = Mathf.Clamp01(peelAge[i]);
-            var end = new Vector2(521 + (i * 17) % 73, -158);
-            // Keep the curling shavings below the ledger as they settle into the basket.
-            Vector2 arc = new Vector2(279, -159 - i % 4 * 7);
+            var end = new Vector2(530 + (i * 17) % 69, -298);
+            Vector2 arc = new Vector2(320, -241 - i % 4 * 7);
             Vector2 middle = Vector2.Lerp(peelStart[i], arc, t) + Vector2.up * Mathf.Sin(t * Mathf.PI) * (37 + i * 3);
             peel[i].rectTransform.anchoredPosition = Vector2.Lerp(middle, Vector2.Lerp(arc, end, t), t);
             peel[i].rectTransform.localRotation = Quaternion.Euler(0, 0, t * 280 + i * 17);
