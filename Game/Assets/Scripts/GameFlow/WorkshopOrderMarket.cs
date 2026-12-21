@@ -90,7 +90,9 @@ public sealed partial class WorkshopOrder
         GamePersistence.SaveSafety.StateChanging();
         Funds += amount;
         TodayIncome += amount;
-        if (Funds >= 500) GrantTitle(2);
+        if (Funds >= 500) GrantTitle(Honor.Entrepreneur);
+        if (amount < 0 && Funds == 0) GrantTitle(Honor.Penniless);
+        if (HasUpgradedKnife && HasAutomaticShuttle && HasDrawingComb) GrantTitle(Honor.Equipped);
         Revision++;
     }
 
@@ -244,7 +246,7 @@ public sealed partial class WorkshopOrder
         if (!CanStealSpottedBamboo || theftAttemptResolved)
             return false;
         theftAttemptResolved = true;
-        GrantTitle(3);
+        GrantTitle(Honor.BambooSuspect);
         if (caught)
             ChangeFunds(-SpottedBambooPenalty);
         else

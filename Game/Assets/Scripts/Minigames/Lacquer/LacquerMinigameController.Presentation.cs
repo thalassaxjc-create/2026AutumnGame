@@ -75,9 +75,9 @@ public sealed partial class LacquerMinigameController
         dayLabel = Label(layout, "Day", "", 26, MutedInk, -103f, 396f, 364f, 46f, TextAnchor.MiddleRight, true);
 
         RectTransform header = CreateRect(layout, "ScoreCard", new Vector2(506f, 427f), new Vector2(636f, 96f));
-        scoreText = Metric(header, "Score", "分数", -210f, 0f);
-        comboText = Metric(header, "Combo", "连击", 0f, 0f);
-        accuracyText = Metric(header, "Accuracy", "准确率", 210f, 0f);
+        scoreText = Metric(header, "Score", "落漆", -210f, 0f);
+        comboText = Metric(header, "Combo", "连笔", 0f, 0f);
+        accuracyText = Metric(header, "Accuracy", "匀净度", 210f, 0f);
         Flat(header, "ScoreDivider", -105f, 1f, 1f, 67f, PaperRule);
         Flat(header, "AccuracyDivider", 105f, 1f, 1f, 67f, PaperRule);
         Rule(layout, "HeaderRule", -6f, 363f, 1654f);
@@ -152,10 +152,10 @@ public sealed partial class LacquerMinigameController
             new Color32(222, 195, 166, 255), new Color32(242, 221, 194, 255), Stamp, 10f);
         gradeSeal = seal;
         sealOpacity = seal.gameObject.AddComponent<CanvasGroup>();
-        Label(seal, "GradeLabel", "评级", 22, Stamp, 0f, 53f, 135f, 33f, TextAnchor.MiddleCenter);
+        Label(seal, "GradeLabel", "品相", 22, Stamp, 0f, 53f, 135f, 33f, TextAnchor.MiddleCenter);
         resultGrade = Label(seal, "Grade", "", 100, Stamp, 0f, -17f, 135f, 118f, TextAnchor.MiddleCenter, true);
-        resultAccuracy = Metric(result, "ResultAccuracy", "准确率", -25f, 29f);
-        resultCombo = Metric(result, "ResultCombo", "最高连击", 202f, 29f);
+        resultAccuracy = Metric(result, "ResultAccuracy", "匀净度", -25f, 29f);
+        resultCombo = Metric(result, "ResultCombo", "最长连笔", 202f, 29f);
         Flat(result, "ResultDivider", 89f, 29f, 1f, 61f, PaperRule);
         resultJudgements = Label(result, "Judgements", "", 24, Ink, 0f, -107f, 658f, 46f, TextAnchor.MiddleCenter);
         resultCost = Label(result, "Cost", "", 22, MutedInk, 0f, -149f, 650f, 39f, TextAnchor.MiddleCenter);
@@ -169,7 +169,7 @@ public sealed partial class LacquerMinigameController
 
     void PrepareIntro(int day)
     {
-        dayLabel.text = $"第 {Mathf.Max(1, day)} 天" + (shortRound ? "   ·   短挑战" : "");
+        dayLabel.text = $"第 {Mathf.Max(1, day)} 天";
     }
 
     void ShowResultDetails(LacquerResult result)
@@ -179,8 +179,8 @@ public sealed partial class LacquerMinigameController
         resultAccuracy.text = (result.accuracy * 100f).ToString("0.0") + "%";
         resultCombo.text = result.maxCombo.ToString();
         resultJudgements.text =
-            $"细润 {result.perfectCount}   匀顺 {result.greatCount}   擦边 {result.goodCount}   漏漆 {result.missCount}";
-        resultCost.text = $"用时 {result.gameMinutes} 游戏分钟";
+            $"细润 {result.perfectCount}   匀顺 {result.greatCount}   不匀 {result.goodCount}   漏漆 {result.missCount}";
+        resultCost.text = $"用时 {result.gameMinutes} 分钟";
         resultPanel.SetActive(true);
     }
 

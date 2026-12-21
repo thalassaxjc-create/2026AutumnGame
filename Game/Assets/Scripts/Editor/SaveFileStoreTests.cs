@@ -87,6 +87,36 @@ public sealed class SaveFileStoreTests
     }
 
     [Test]
+    public void HandbookRestoresProgressAndSelectedSealAndHandlesOlderSaves()
+    {
+        snapshot = NewSnapshot(5);
+        snapshot.Order.Festival.ZhouOrder = true;
+        snapshot.Order.Settlements[3].RequiredSheets = 3;
+        snapshot.Order.Festival.Titles = 1;
+        snapshot.Order.Festival.Samples = 2;
+        var book = snapshot.Order.Learning;
+        book.Signed = 0;
+        book.Skill[1] = 61;
+        book.Works.Add(new WorkshopOrder.Work { Day = 2, Pattern = CurtainPatternKind.Turtle,
+            Grade = WorkshopOrder.QualityGrade.B });
+        var save = Manual();
+        var read = store.ReadById(save.SaveId);
+        Assert.That(read.Success, Is.True, read.Message);
+        var copy = read.Value.Snapshot.Order.Learning;
+        Assert.That((copy.Signed, copy.Skill[1], copy.Works[0].Day), Is.EqualTo((0,61,2)));
+        MutatePayload(FileFor(save), p => ((JObject)p["Snapshot"]["Order"]).Remove("Learning"));
+        var legacy = store.ReadById(save.SaveId);
+        Assert.That(legacy.Success, Is.True, legacy.Message);
+        var recovered = WorkshopOrder.RestoreSnapshot(legacy.Value.Snapshot.Order,rules).CaptureSnapshot();
+        Assert.That(recovered.Learning.Works[0].Pattern, Is.EqualTo(CurtainPatternKind.Turtle));
+        Assert.That(recovered.Learning.Works[0].Grade, Is.Null);
+        Assert.That(recovered.Learning.Signed, Is.EqualTo(-1));
+        Assert.That(recovered.Festival.Titles & 1, Is.EqualTo(1));
+        recovered.Learning.Signed = 6;
+        Assert.Throws<ArgumentException>(() => WorkshopOrder.RestoreSnapshot(recovered, rules));
+    }
+
+    [Test]
     public void FullSnapshotAndUtcMetadataRoundTripWithoutInstallingState()
     {
         var previousOrder = WorkshopOrder.Current;

@@ -99,7 +99,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
         tutorial = false;
         liveGuide = null;
         ResetRound();
-        view.Prepare(number, sprint, lesson, automaticShuttle);
+        view.Prepare(number, lesson, automaticShuttle);
     }
 
     // A short broadband attack, two inharmonic wood resonances and a quieter string.
@@ -128,7 +128,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
         return clip;
     }
 
-    // 落梭声只跟手上的动作走，不受后半曲收窄的判定窗口影响。
+    // 落梭声只跟手上的动作走，不受后段收窄的判定窗口影响。
     void PlayWood(AudioClip clip, float gain)
     {
         if (music.clip)

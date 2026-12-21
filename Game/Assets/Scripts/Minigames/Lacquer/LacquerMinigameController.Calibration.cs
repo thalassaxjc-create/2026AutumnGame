@@ -123,9 +123,9 @@ public sealed partial class LacquerMinigameController
     void UpdateCalibrationLabels()
     {
         calibrationHelp.text = measuring
-            ? $"听到竹声，跟拍按 F 或 J     {sampleCount} / {offsets.Length}"
-            : "仅调整刷大漆的音乐播放时间";
-        offsetValue.text = candidateOffset == 0 ? "音乐同步   0 毫秒" :
-            (candidateOffset > 0 ? "音乐提前   " : "音乐延后   ") + Mathf.Abs(candidateOffset) + " 毫秒";
+            ? $"每听到一声竹响，按 F 或 J     {sampleCount} / {offsets.Length}"
+            : "仅调整漆台的声音与笔触同步";
+        offsetValue.text = candidateOffset == 0 ? "声音同步   0 毫秒" :
+            (candidateOffset > 0 ? "声音提前   " : "声音延后   ") + Mathf.Abs(candidateOffset) + " 毫秒";
     }
 }

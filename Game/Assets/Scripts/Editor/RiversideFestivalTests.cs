@@ -53,6 +53,7 @@ public sealed class RiversideFestivalTests
         bool loose = order.ThinCornerFollowsCurtain;
         Reload();
         Assert.That(order.DiagnoseTrial(!loose), Is.False);
+        Reload();
         Assert.That(order.DiagnoseTrial(loose), Is.True);
         Assert.That(order.TryFinishWarpRepair(), Is.False);
         Assert.That(order.TryFinishThreadRepair(), Is.True);
@@ -66,6 +67,21 @@ public sealed class RiversideFestivalTests
         Assert.That(order.PlainCurtains, Is.EqualTo(1));
         Assert.That(order.TodayIncome, Is.EqualTo(reward));
         Assert.That(order.DeliveredCount, Is.EqualTo(3));
+        Assert.That(order.CaptureSnapshot().Learning.Skill[5], Is.EqualTo(100));
+        Assert.That(order.EarnedTitles, Does.Contain("妙手回春").And.Not.Contain("火眼金睛"));
+    }
+
+    [Test]
+    public void HandbookFirstDiagnosisUnlocksOnlyAfterFindingTheActualCause()
+    {
+        Morning(4);
+        WorkshopOrderTests.CompleteBaseCurtain(order);
+        Assert.That(order.DiagnoseTrial(order.ThinCornerFollowsCurtain), Is.False);
+        Assert.That(order.TurnTrial(), Is.True);
+        Assert.That(order.DiagnoseTrial(order.ThinCornerFollowsCurtain), Is.True);
+        Reload();
+        Assert.That(order.EarnedTitles, Does.Contain("火眼金睛"));
+        Assert.That(order.CaptureSnapshot().Learning.Skill[5], Is.EqualTo(34));
     }
 
     [TestCase(Destination.Journal)]
@@ -91,6 +107,8 @@ public sealed class RiversideFestivalTests
         Assert.That(order.FirstPaperDestination, Is.EqualTo(destination));
         Assert.That(order.DeliveredCount, Is.EqualTo(1));
         Assert.That(order.TodayIncome, Is.EqualTo(240));
+        Assert.That(order.CaptureSnapshot().Learning.Skill[6], Is.EqualTo(100));
+        Assert.That(order.EarnedTitles, Does.Contain("非遗小师傅"));
     }
 
     [Test]

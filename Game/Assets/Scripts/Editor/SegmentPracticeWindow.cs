@@ -148,7 +148,7 @@ internal sealed class SegmentPracticeWindow : EditorWindow
         {
             "北街奇遇" => "支线 对话",
             "集市与支线" => "对话",
-            "编帘与刷漆" => "小游戏 minigame 音游",
+            "编帘与刷漆" => "小游戏 minigame 手艺 工坊",
             "采竹与篾竹" or "阴干与装饰" => "小游戏 minigame 工坊",
             "老周返修" => "对话 第四天 纸坊",
             "艾琳教学" => "对话 第五天",

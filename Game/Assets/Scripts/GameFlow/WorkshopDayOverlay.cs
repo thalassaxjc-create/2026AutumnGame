@@ -346,9 +346,11 @@ public sealed class WorkshopDayOverlay : MonoBehaviour
                 fit.aspectRatio = frame.picture.width / (float)frame.picture.height;
             }
         }
+        if (order.SignedIndex >= 0) epilogue += "\n落款　" + order.Signature;
         reportRows.text = epilogue;
         reportAction.text = "合上五天的账";
         alternateAction.gameObject.SetActive(false);
+        order.Journal.AddEvent("五日学艺录", order.LearningSummary(), announce: false);
         order.Journal.AddEvent(title, epilogue, announce: true);
     }
 

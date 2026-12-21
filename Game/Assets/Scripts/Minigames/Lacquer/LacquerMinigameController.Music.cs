@@ -56,7 +56,7 @@ public sealed partial class LacquerMinigameController
         {
             musicClip = null;
             musicChart = null;
-            Debug.LogWarning("刷大漆音乐或谱面无效 " + path, this);
+            Debug.LogWarning("漆台音频或落漆数据无效 " + path, this);
         }
         excerptStart = 0;
         if (shortRound && musicChart != null) SelectExcerpt(index + 1);

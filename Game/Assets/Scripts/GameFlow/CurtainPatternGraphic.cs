@@ -23,6 +23,7 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
     CurtainPatternDesign design;
     CurtainPatternDraft draft;
     VermilionTrimDraft trim;
+    internal bool AlbumView { get; set; }
     bool sample;
     bool guide;
     bool shuttleUnder;
@@ -79,12 +80,17 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             return;
 
         CurtainEdgePalette palette = CurtainEdgePalette.Get(edgeStyle);
-        Box(mesh, panel, palette.Frame);
-        Box(mesh, cloth, palette.Face);
-        float grainPitch = cloth.height / 57f;
-        for (int i = 1; i < 57; i++)
-            Box(mesh, new Rect(cloth.xMin, cloth.yMin + i * grainPitch, cloth.width, grainPitch * (i % 4 == 0 ? .28f : .14f)),
-                Grain);
+        if (AlbumView)
+            DrawAlbumFrame(mesh, panel, cloth, palette);
+        else
+        {
+            Box(mesh, panel, palette.Frame);
+            Box(mesh, cloth, palette.Face);
+            float grainPitch = cloth.height / 57f;
+            for (int i = 1; i < 57; i++)
+                Box(mesh, new Rect(cloth.xMin, cloth.yMin + i * grainPitch, cloth.width, grainPitch * (i % 4 == 0 ? .28f : .14f)),
+                    Grain);
+        }
         if (design != null)
             DrawPattern(mesh, cloth);
         if (edgeStyle != CurtainEdgeStyle.None)
@@ -94,6 +100,53 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             if (guide && !draft.CanConfirm)
                 DrawShuttleGuide(mesh, cloth);
             DrawMisplacedKnots(mesh, cloth);
+        }
+    }
+
+    // Close-up on the album page only. Leave the guides and interactive drafting surface untouched.
+    void DrawAlbumFrame(VertexHelper mesh, Rect board, Rect cloth, CurtainEdgePalette palette)
+    {
+        const int strips = 46;
+        float step = cloth.height / strips;
+        float rim = cloth.xMin - board.xMin;
+        var honey = new Color32(222, 183, 121, 255);
+        var shade = new Color32(79, 44, 25, 100);
+        var glint = new Color32(255, 238, 181, 127);
+        var cotton = new Color32(255, 245, 215, 244);
+        Box(mesh, new Rect(board.xMin + step, board.yMin - step, board.width, board.height),
+            new Color32(61, 34, 15, 46));
+        Box(mesh, board, palette.Frame);
+        Box(mesh, new Rect(board.xMin + 1, board.yMax - rim * .6f, board.width - 2, rim * .35f), glint);
+        Box(mesh, new Rect(board.xMin + 1, board.yMin + rim * .39f, board.width - 2, rim * .28f), glint);
+        Box(mesh, cloth, edgeStyle == CurtainEdgeStyle.None ? honey : palette.Face);
+        for (int i = 0; i < strips; i++)
+        {
+            float y = cloth.yMin + i * step;
+            var tint = new Color32(107, 65, 32, (byte)((i * 37) % 39));
+            Box(mesh, new Rect(cloth.xMin, y, cloth.width, step), tint);
+            Box(mesh, new Rect(cloth.xMin, y, cloth.width, step * .21f), shade);
+            Box(mesh, new Rect(cloth.xMin, y + step * .69f, cloth.width, step * .21f), glint);
+        }
+        if (design != null) return; // The selected decorative pattern supplies its own thread.
+        const int ties = 9;
+        for (int i = 0; i < ties; i++)
+        {
+            float x = cloth.xMin + (i + .5f) * cloth.width / ties;
+            Box(mesh, new Rect(x - step * .29f, cloth.yMin, step * .73f, cloth.height), shade);
+            Box(mesh, new Rect(x - step * .19f, cloth.yMin, step * .36f, cloth.height), cotton);
+            for (int j = 1; j < strips; j += 2)
+            {
+                float y = cloth.yMin + step * j;
+                Line(mesh, new Vector2(x - step * .31f, y - step * .27f),
+                    new Vector2(x + step * .29f, y + step * .29f), step * .23f, cotton);
+            }
+            if (edgeStyle != CurtainEdgeStyle.None) continue;
+            for (int wrap = -1; wrap <= 1; wrap++)
+            {
+                float left = x + step * wrap * .45f;
+                Box(mesh, new Rect(left, board.yMin, step * .27f, rim + step * .35f), cotton);
+                Box(mesh, new Rect(left, cloth.yMax - step * .35f, step * .27f, rim + step * .35f), cotton);
+            }
         }
     }
 

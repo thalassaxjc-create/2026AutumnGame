@@ -51,6 +51,8 @@ public sealed partial class WorkshopOrder
             return false;
         threadRepairCurtain = AddDriedStoryCurtain();
         ThreadRepaired = true;
+        Learn(Craft.Repair, ZhouOrder ? 34 : 50);
+        learning.Unread |= (int)BookMark.Works;
         StockChanged(10);
         Journal.AddEvent("第四天 · 补上断线", ZhouOrder ? "断口已经沿龟纹接好，只剩第二张翘边。" : "龟纹断掉的那一段顺着原路接了回去。这张还要改成扎花。", announce: !ZhouOrder);
         return true;
@@ -62,6 +64,9 @@ public sealed partial class WorkshopOrder
             return false;
         warpRepairCurtain = AddDriedStoryCurtain();
         WarpRepaired = true;
+        Learn(Craft.Repair, ZhouOrder ? 34 : 50);
+        learning.Unread |= (int)BookMark.Works;
+        if (ThreadRepaired) GrantTitle(Honor.Repair);
         StockChanged(10);
         Journal.AddEvent("第四天 · 压平翘边", ZhouOrder ? "松边已拉平，三张都交给老周验收。" : "翘边跟着帘走，松边拉平了。这张还要收一圈朱边青。", announce: !ZhouOrder);
         return true;
@@ -176,7 +181,11 @@ public sealed partial class WorkshopOrder
         FirstPaperDestination = destination;
         CurrentPhase = Phase.OrderComplete;
         ChangeFunds(LessonSucceeded ? 240 : 200);
-        if (PaperLesson) GrantTitle(8);
+        if (PaperLesson)
+        {
+            GrantTitle(Honor.Teacher);
+            learning.Unread |= (int)BookMark.Works;
+        }
         Journal.AddEvent(PaperLesson ? "第五天 · 艾琳的第一张纸" : "第五天 · 艾琳的第一张帘", LessonDescription + "\n" + LessonResult + "\n" + PaperDestinationText,
             announce: true);
         return true;

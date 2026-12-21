@@ -88,9 +88,9 @@ public sealed partial class WorkshopOrder
         void Rhythm(int day, bool weave, bool quick, bool shuttle = false)
         {
             string name = weave ? "编帘" : "刷大漆";
-            string version = shuttle ? "自动绑线木梭" : quick ? "第二张短挑战" : "整曲";
+            string version = shuttle ? "自动绑线木梭" : quick ? "第二张" : "第一张";
             Add("编帘与刷漆", day, name + " · " + version,
-                weave ? "空格开始，F / J 操作。确认成绩后可接着生产。" : "空格开始，F / J 操作。开始前按 C 可进入音频校准。",
+                weave ? "空格开始，F / J 操作。确认收帘后可接着制作。" : "空格开始，F / J 操作。开始前按 C 可进入音频校准。",
                 p => OpenRhythm(p, weave), s => {
                     var o = s.Order;
                     o.HasAutomaticShuttle = shuttle;

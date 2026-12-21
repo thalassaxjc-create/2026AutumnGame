@@ -116,6 +116,10 @@ public sealed partial class BambooCraftProgress
         return true;
     }
 
+    // The same saved flag commits both the work time and the skill gain once per batch.
+    internal bool HasNewBatch => !finishingCharged && Stage == Step.CraftFinished && DrawingGroupsCompleted == FinishingGroups;
+    internal bool PerfectBatch => InheritedDefectivePieces == 0 && PerfectGates == GatePassCount && drawingErrorsTotal == 0;
+
     internal int TakeCompletedWorkMinutes(int preparationMinutes, int finishingMinutes)
     {
         int minutes = 0;
@@ -124,7 +128,7 @@ public sealed partial class BambooCraftProgress
             preparationCharged = true;
             minutes += Mathf.Max(0, preparationMinutes - (ScrapingRounds - ScrapingRoundsCompleted) * ScrapeMinutesPerRound);
         }
-        if (!finishingCharged && Stage == Step.CraftFinished && DrawingGroupsCompleted == FinishingGroups)
+        if (HasNewBatch)
         {
             finishingCharged = true;
             minutes += Mathf.Max(0, finishingMinutes - (WideBlade ? GateMinutesPerPass : 0)

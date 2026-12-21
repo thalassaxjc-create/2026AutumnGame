@@ -122,8 +122,14 @@ internal static class WorkshopStoryUI
         if (record.Day == WorkshopOrder.LastStoryDay)
             text.Append($"\n五日名次    主角 第{record.RankOf(record.PlayerTotal)}    " +
                 $"小皮 第{record.RankOf(record.XiaoPiTotal)}    {WorkshopHudV2.DogName} 第{record.RankOf(record.XiaoBaiTotal)}");
-        string titles = order.EarnedTitles;
-        if (titles.Length != 0) text.Append("\n称号  " + titles);
+        if (record.Day == WorkshopOrder.LastStoryDay)
+            text.Append("\n\n").Append(order.LearningSummary());
+        else
+        {
+            string learned = order.LearningToday();
+            if (learned.Length > 0) text.Append("\n今日手艺　").Append(learned);
+            if (order.SignedIndex >= 0) text.Append("\n落款　").Append(order.Signature);
+        }
         return text.ToString();
     }
 

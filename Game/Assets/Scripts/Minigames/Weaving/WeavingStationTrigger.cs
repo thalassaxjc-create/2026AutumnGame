@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 编帘工作台的世界交互入口。负责玩家检测、交互提示与移动锁定；
-/// 具体的音游流程交给 WeavingMinigameController。
+/// 具体的编帘流程交给 WeavingMinigameController。
 /// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(BoxCollider), typeof(Rigidbody))]

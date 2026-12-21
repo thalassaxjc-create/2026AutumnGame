@@ -25,6 +25,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
     WorkshopDayOverlay dayOverlay;
     UnityAction openJournal;
     GameObject hud;
+    GameObject bookNews;
     GameObject modal;
     InventoryPaperView inventoryPaper;
     TMP_Text funds;
@@ -73,6 +74,9 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         footer.xiaoPi.onClick.AddListener(()=>Open("小皮"));
         footer.dog.onClick.AddListener(()=>Open(DogName));
         if(journalAction!=null)footer.journal.name="打开手册";
+        bookNews = HandbookInk.Add(footer.journal.transform,"手册新记号",new Rect(.75f,.74f,.2f,.23f),
+            HandbookInk.Motif.Dot).gameObject;
+        bookNews.SetActive(false);
         funds=footer.funds;clock=footer.clock;day=footer.day;
         gameObject.AddComponent<FeatureTutorialOverlay>().Initialize(this, overlay, footer);
         for (int i = 0; i < gainLabels.Length; i++)
@@ -332,6 +336,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
 
         if (displayedOrder != order || orderRevision != order.Revision || curtainRevision != order.CurtainRevision)
         {
+            bookNews.SetActive(order.HasBookNews);
             if (displayedOrder == null || displayedOrder == order)
                 AddGain("阴干素帘", order.DriedCurtains - previousDried);
             previousDried = order.DriedCurtains;

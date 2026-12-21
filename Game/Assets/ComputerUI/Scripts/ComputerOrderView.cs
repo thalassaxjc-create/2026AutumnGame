@@ -273,6 +273,7 @@ public sealed class ComputerOrderView : MonoBehaviour
             $"\n\n今日已交 {order.DeliveredCount}/{order.RequiredSheets} 张，当日净收入 {order.TodayIncome:+0;-0;0} 元" +
             (order.BatchBonus > 0 ? $"\n整批验收奖励 +{order.BatchBonus} 元" : "") +
             (allDelivered ? "\n还可以去集市交易，收工时点屏幕左上角。" : "");
+        if (order.SignedIndex >= 0) settlementText.text += "\n制帘人　" + order.Signature;
         settlement.SetActive(true);
     }
 

@@ -79,6 +79,7 @@ public sealed partial class WorkshopOrder
         public bool HasOfficialTip;
         public bool OfficialJobCompleted;
         public FestivalState Festival;
+        public LearningRecord Learning;
         public bool TrialTurned;
         public bool TrialResolved;
         public bool ThreadRepaired;
@@ -149,6 +150,7 @@ public sealed partial class WorkshopOrder
             HasOfficialTip = HasOfficialTip,
             OfficialJobCompleted = OfficialJobCompleted,
             Festival = festival.Copy(),
+            Learning = learning.Copy(),
             TrialTurned = TrialTurned,
             TrialResolved = TrialResolved,
             ThreadRepaired = ThreadRepaired,
@@ -413,6 +415,7 @@ public sealed partial class WorkshopOrder
             SnapshotGuard.Require(!order.HarvestStates.ContainsKey(bamboo.Id), "duplicate bamboo record");
             order.HarvestStates.Add(bamboo.Id, ChopableBamboo.CloneSnapshot(bamboo));
         }
+        order.RestoreLearning(data.Learning);
         order.running = null;
         order.Revision++; order.CurtainRevision++;
         return order;

@@ -55,7 +55,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(3);
         var weave = Object.FindFirstObjectByType<WeavingMinigameController>();
         var paint = Object.FindFirstObjectByType<LacquerMinigameController>();
-        const string path = "宣纸帘/工位试玩/短挑战/";
+        const string path = "宣纸帘/工位试玩/第二张/";
         string[] days = { "第一天", "第二天", "第三天" };
         foreach (var day in days)
         {

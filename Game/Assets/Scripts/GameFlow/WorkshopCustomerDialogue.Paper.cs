@@ -78,7 +78,7 @@ internal sealed partial class WorkshopCustomerDialogue
                 3 => "盯住朱红的两条边，一起提起。", 4 => "看靛蓝包边，左右都要平。",
                 _ => "看竹丝之间的水线，千万别一头高、一头低。"
             };
-            view.SetContent("示范 · " + style.Name, "你：" + note + "\n先带艾琳到工坊，教她刮青和编一道帘。想多教一道手艺也可以选扎花。");
+            view.SetContent("示范 · " + style.Name, "你：" + order.SampleStory(sample) + note + "\n先带艾琳到工坊，教她刮青和编一道帘。想多教一道手艺也可以选扎花。");
             view.SetOption(0, "带她去工坊", () => Begin(false));
             view.SetOption(1, "加教扎花再捞纸", () => Begin(true));
             view.SetClear(() => ChooseSample(order), true, "换张样帘");

@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 using Row = WeavingTablePreview.Row;
 using Side = WeavingTablePreview.KeySide;
 
-/// <summary>编帘工位负责选曲、订单和艾琳的课程，俯视编帘桌负责演奏和判定。</summary>
+/// <summary>编帘工位负责排梭、订单和艾琳的课程，俯视编帘桌负责落梭和判定。</summary>
 [DisallowMultipleComponent]
 public sealed class WeavingMinigameController : MonoBehaviour
 {
@@ -60,7 +60,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
     }
 
     // 依据缩短版《11月15日(1).wav》的明显起音制作：100 个目标覆盖 66.55 秒音乐。
-    // 保留原曲前 66 秒的落点，并在较长间隔补入半拍，避免把未加速的音乐整体压缩。
+    // 保留音频前 66 秒的落点，并在较长间隔补入半拍，避免把未加速的音乐整体压缩。
     static readonly float[] MusicBeatTimes =
     {
         0.511f, 1.045f, 1.579f, 2.415f, 3.135f, 3.808f, 4.330f, 4.853f, 5.550f, 6.072f,
@@ -282,7 +282,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             }
             string line = table.Woven < schedule.Length
                 ? "艾琳，等木梭进了圆环再按。中间有线结时，左右两边要一起按。"
-                : "艾琳，这一道跟着拍子。就这样编。";
+                : "艾琳，这一梭落得稳。就这样编。";
             RequestExit();
             AilinLessonTalk.Show(line, () =>
                 WorkshopOrder.Current?.CompleteLessonPass(WorkshopOrder.LessonBeat.Weave));
@@ -386,7 +386,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
         }
         if (!musicClip || excerptStart + beatTimes[count - 1] + TailMargin >= musicClip.length)
         {
-            Debug.LogWarning("编帘音乐或谱面无效 " + path, this);
+            Debug.LogWarning("编帘音频或落梭数据无效 " + path, this);
             musicClip = null;
         }
         else if (musicClip.loadState == AudioDataLoadState.Unloaded)

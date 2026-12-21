@@ -138,7 +138,9 @@ namespace GamePersistence
                 SnapshotGuard.Require(order.Settlements.Count == order.Days - 1 + (order.DayEnded ? 1 : 0), "settlement history length");
                 foreach (var day in order.Settlements)
                 {
-                    SnapshotGuard.Range(day.RequiredSheets, 1, WorkshopOrder.SheetsPerDay, "required sheets");
+                    // Old Zhou can sign off a new sheet and two repairs together on day four.
+                    int limit = day.Day == 4 && order.Festival?.ZhouOrder == true ? 3 : WorkshopOrder.SheetsPerDay;
+                    SnapshotGuard.Range(day.RequiredSheets, 1, limit, "required sheets");
                     SnapshotGuard.Range(day.DeliveredCount, 0, day.RequiredSheets, "delivered sheets");
                 }
                 foreach (var bamboo in order.HarvestStates)
@@ -186,8 +188,9 @@ namespace GamePersistence
                     p.Readable = p.Writable = true;
                     // Older one/two-pass bamboo saves predate Flight. RestoreSnapshot
                     // requires the full payload for every five/six-opening course.
-                    p.Required = type == typeof(BambooCraftProgress.Snapshot) && f.Name == nameof(BambooCraftProgress.Snapshot.Flight)
-                        ? Required.Default : Required.AllowNull;
+                    bool oldFlight = type == typeof(BambooCraftProgress.Snapshot) && f.Name == nameof(BambooCraftProgress.Snapshot.Flight);
+                    bool oldHandbook = type == typeof(WorkshopOrder.Snapshot) && f.Name == nameof(WorkshopOrder.Snapshot.Learning);
+                    p.Required = oldFlight || oldHandbook ? Required.Default : Required.AllowNull;
                     return p;
                 }).ToList();
         }

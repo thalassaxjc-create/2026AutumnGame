@@ -555,9 +555,9 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         if (order.GetStatus(WorkshopOrder.Stage.BambooFinishing) != WorkshopOrder.StageStatus.Complete)
             return "在篾竹区完成过剑门与抽丝";
         if (order.GetStatus(WorkshopOrder.Stage.Weaving) != WorkshopOrder.StageStatus.Complete)
-            return order.ShortWeave ? "编帘台 · 第二张短挑战" : "到编帘区完成编帘";
+            return "到编帘台编帘";
         if (order.GetStatus(WorkshopOrder.Stage.Lacquer) != WorkshopOrder.StageStatus.Complete)
-            return order.ShortCoat ? "大漆台 · 第二张短挑战" : "到刷漆区完成上漆";
+            return "到漆台给帘面刷大漆";
         return order.IsDrying && !order.CanStartDrying ? $"等待阴干（最快 {order.RemainingDryingMinutes / 60:00}:{order.RemainingDryingMinutes % 60:00}）· {order.StreetHint}"
             : "把漆帘放到晾晒架阴干";
     }

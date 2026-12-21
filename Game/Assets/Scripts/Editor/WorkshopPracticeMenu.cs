@@ -45,25 +45,25 @@ static class WorkshopPracticeMenu
     [MenuItem(MenuPath + "上漆边", false, 31)]
     static void Trim() => Open(() => Object.FindFirstObjectByType<VermilionTrimStation>()?.OpenForPractice());
 
-    [MenuItem(MenuPath + "短挑战/编帘 · 第一天", false, 41)]
+    [MenuItem(MenuPath + "第二张/编帘 · 第一天", false, 41)]
     static void QuickWeaving1() => OpenWeaving(1, true);
-    [MenuItem(MenuPath + "短挑战/编帘 · 第二天", false, 42)]
+    [MenuItem(MenuPath + "第二张/编帘 · 第二天", false, 42)]
     static void QuickWeaving2() => OpenWeaving(2, true);
-    [MenuItem(MenuPath + "短挑战/编帘 · 第三天", false, 43)]
+    [MenuItem(MenuPath + "第二张/编帘 · 第三天", false, 43)]
     static void QuickWeaving3() => OpenWeaving(3, true);
-    [MenuItem(MenuPath + "短挑战/刷大漆 · 第一天", false, 44)]
+    [MenuItem(MenuPath + "第二张/刷大漆 · 第一天", false, 44)]
     static void QuickLacquer1() => OpenLacquer(1, true);
-    [MenuItem(MenuPath + "短挑战/刷大漆 · 第二天", false, 45)]
+    [MenuItem(MenuPath + "第二张/刷大漆 · 第二天", false, 45)]
     static void QuickLacquer2() => OpenLacquer(2, true);
-    [MenuItem(MenuPath + "短挑战/刷大漆 · 第三天", false, 46)]
+    [MenuItem(MenuPath + "第二张/刷大漆 · 第三天", false, 46)]
     static void QuickLacquer3() => OpenLacquer(3, true);
 
-    [MenuItem(MenuPath + "短挑战/编帘 · 第一天", true)]
-    [MenuItem(MenuPath + "短挑战/编帘 · 第二天", true)]
-    [MenuItem(MenuPath + "短挑战/编帘 · 第三天", true)]
-    [MenuItem(MenuPath + "短挑战/刷大漆 · 第一天", true)]
-    [MenuItem(MenuPath + "短挑战/刷大漆 · 第二天", true)]
-    [MenuItem(MenuPath + "短挑战/刷大漆 · 第三天", true)]
+    [MenuItem(MenuPath + "第二张/编帘 · 第一天", true)]
+    [MenuItem(MenuPath + "第二张/编帘 · 第二天", true)]
+    [MenuItem(MenuPath + "第二张/编帘 · 第三天", true)]
+    [MenuItem(MenuPath + "第二张/刷大漆 · 第一天", true)]
+    [MenuItem(MenuPath + "第二张/刷大漆 · 第二天", true)]
+    [MenuItem(MenuPath + "第二张/刷大漆 · 第三天", true)]
     [MenuItem(MenuPath + "劈竹", true)]
     [MenuItem(MenuPath + "剐竹青", true)]
     [MenuItem(MenuPath + "过剑门", true)]

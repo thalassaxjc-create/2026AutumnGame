@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-internal sealed class WorkshopJournalView : MonoBehaviour
+internal sealed partial class WorkshopJournalView : MonoBehaviour
 {
     WorkshopJournal journal;
     GameObject page;
@@ -14,7 +14,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
     TMP_Text notes;
     TMP_Text position;
     int textPage=1;
-    RectTransform peopleTab,eventTab;
+    RectTransform entryPage;
     RawImage photo;
     GameObject pressedSheet;
     AspectRatioFitter aspect;
@@ -22,7 +22,9 @@ internal sealed class WorkshopJournalView : MonoBehaviour
     Button next;
     Texture2D display;
     byte[] loadedPhoto;
-    bool people;
+    enum Section { People, Events, Skills, Works, Honors }
+    Section section = Section.Events;
+    bool people => section == Section.People;
     int index;
     Coroutine capture;
 
@@ -131,7 +133,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
 
         if (journal.Unread.Count > 0)
         {
-            people = false;
+            section = Section.Events;
             WorkshopJournal.Entry selected = null;
             int count = journal.Unread.Count;
             for (int i = 0; i < count; i++)
@@ -143,10 +145,8 @@ internal sealed class WorkshopJournalView : MonoBehaviour
             journal.RestoredUnread.Remove(selected);
             index = Mathf.Max(0, journal.Events.IndexOf(selected));
         }
-        else
-        {
+        else if (section is Section.People or Section.Events)
             index = Mathf.Max(0, Entries.Count - 1);
-        }
         page.SetActive(true); textPage=1; RenderPage();
         modal.BeginSettlement(page);
     }
@@ -156,14 +156,9 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         page = WorkshopStoryUI.Panel(transform, "宣纸帘手册", new Rect(0, 0, 1, 1),
             new Color32(30, 24, 18, 209), true).gameObject;
         var sheet = PaperUI.Art(page.transform,"手册素材",new Rect(.22f,.035f,.56f,.92f)).rectTransform;
-        Button Tab(string name,string caption,bool person, float x, Color color) {
-            var button=WorkshopStoryUI.Button(sheet,name,caption,new Rect(x,.88f,.22f,.08f),color,28,()=>Select(person));
-            button.gameObject.AddComponent<Outline>().effectColor=PaperUI.Ink;
-            return button;
-        }
-        peopleTab=(RectTransform)Tab("人物书签","人物",true,.29f,new Color32(177,152,101,255)).transform;
-        eventTab=(RectTransform)Tab("事件书签","事件",false,.53f,new Color32(88,123,103,255)).transform;
-        var photoArea=PaperUI.Region(sheet,"截图区域",new Rect(.29f,.53f,.48f,.29f));
+        BuildBookmarks(sheet);
+        entryPage = PaperUI.Region(sheet, "见闻内页", new Rect(0,0,1,1));
+        var photoArea=PaperUI.Region(entryPage,"截图区域",new Rect(.29f,.53f,.48f,.29f));
         photo=PaperUI.Region(photoArea,"事件截图",new Rect(0,0,1,1)).gameObject.AddComponent<RawImage>();photo.raycastTarget=false;
         aspect=photo.gameObject.AddComponent<AspectRatioFitter>();aspect.aspectMode=AspectRatioFitter.AspectMode.FitInParent;
         var inset = WorkshopStoryUI.Panel(photoArea, "夹入的宣纸", new Rect(.15f,.04f,.70f,.92f),
@@ -178,35 +173,38 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         WorkshopStoryUI.Label(stamp.transform, "印文", "河湾\n村印", new Rect(0,0,1,1),
             32, WorkshopStoryUI.Paper, bold:true);
         inset.localRotation = Quaternion.Euler(0,0,-3);
-        title=PaperUI.Text(sheet,"条目标题","",new Rect(.2f,.44f,.62f,.08f),30);
-        notes=PaperUI.Text(sheet,"记录","",new Rect(.23f,.16f,.50f,.27f),24);notes.alignment=TextAlignmentOptions.TopLeft;
+        title=PaperUI.Text(entryPage,"条目标题","",new Rect(.2f,.44f,.62f,.08f),30);
+        notes=PaperUI.Text(entryPage,"记录","",new Rect(.23f,.16f,.50f,.27f),24);notes.alignment=TextAlignmentOptions.TopLeft;
         notes.overflowMode=TextOverflowModes.Page;notes.lineSpacing=5;
-        position=PaperUI.Text(sheet,"页码","",new Rect(.34f,.10f,.34f,.05f),18);
-        previous=PaperUI.Arrow(sheet,"上一页",new Rect(.19f,.10f,.09f,.06f),90,()=>Turn(-1));
-        next=PaperUI.Arrow(sheet,"下一页",new Rect(.71f,.10f,.09f,.06f),-90,()=>Turn(1));
+        position=PaperUI.Text(sheet,"页码","",new Rect(.33f,.124f,.34f,.05f),18);
+        previous=PaperUI.Arrow(sheet,"上一页",new Rect(.207f,.122f,.072f,.054f),90,()=>Turn(-1));
+        next=PaperUI.Arrow(sheet,"下一页",new Rect(.721f,.122f,.072f,.054f),-90,()=>Turn(1));
         page.SetActive(false);
     }
 
     void Select(bool showPeople)
     {
-        people = showPeople;
-        index = 0; textPage=1;
-        RenderPage();
+        Browse(showPeople ? Section.People : Section.Events);
     }
 
     void Turn(int offset)
     {
+        if (section is Section.Skills or Section.Works or Section.Honors)
+        {
+            TurnHandbook(offset);
+            return;
+        }
         notes.ForceMeshUpdate();
         int pages=Mathf.Max(1,notes.textInfo.pageCount);
         if(offset>0 && textPage<pages) {textPage++;RenderPage();return;}
         if(offset<0 && textPage>1) {textPage--;RenderPage();return;}
         if(offset>0) {
             if(index+1<Entries.Count) index++;
-            else if(people && journal.Events.Count>0) {people=false;index=0;} else return;
+            else if(people && journal.Events.Count>0) {section=Section.Events;index=0;} else return;
             textPage=1;
         } else {
             if(index>0) index--;
-            else if(!people && journal.People.Count>0) {people=true;index=journal.People.Count-1;} else return;
+            else if(!people && journal.People.Count>0) {section=Section.People;index=journal.People.Count-1;} else return;
             textPage=int.MaxValue;
         }
         RenderPage();
@@ -214,6 +212,7 @@ internal sealed class WorkshopJournalView : MonoBehaviour
 
     void RenderPage()
     {
+        if (RenderHandbook()) return;
         int count = Entries.Count;
         var entry = count == 0 ? null : Entries[index];
         bool inserted = entry?.Title == "第五天 · 艾琳的第一张纸" &&
@@ -241,7 +240,6 @@ internal sealed class WorkshopJournalView : MonoBehaviour
         notes.rectTransform.anchorMax = new Vector2(.73f,hasPhoto?.43f:.75f);
         if(!hasPhoto) {title.rectTransform.anchorMin=new Vector2(.2f,.75f);title.rectTransform.anchorMax=new Vector2(.82f,.83f);}
         else {title.rectTransform.anchorMin=new Vector2(.2f,.44f);title.rectTransform.anchorMax=new Vector2(.82f,.52f);}
-        peopleTab.anchoredPosition=new Vector2(0,people?10:0);eventTab.anchoredPosition=new Vector2(0,people?0:10);
         Canvas.ForceUpdateCanvases();notes.ForceMeshUpdate();
         textPage=Mathf.Clamp(textPage,1,Mathf.Max(1,notes.textInfo.pageCount));notes.pageToDisplay=textPage;
         previous.gameObject.SetActive(textPage>1||index>0||!people&&journal.People.Count>0);

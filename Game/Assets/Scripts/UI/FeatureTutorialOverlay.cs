@@ -86,7 +86,7 @@ public sealed class FeatureTutorialOverlay : MonoBehaviour
         }
         else if (id == Handbook)
         {
-            caption.text = Lines("你拥有一本“手册”，可以记录你遇到的人和事，包括你积累到的一切有关宣纸帘的工艺与事项。", "按“N”或点击“手册”图标可以随时查看。", "这也许会影响你未来的命运喔！");
+            caption.text = Lines("手册记着你在河湾遇见的人和事，也收着你做过的作品。", "按“N”或点击“手册”图标可以随时查看。", "翻到手艺页看进境，去称号页选落款。");
             yield return Flash(book);
         }
         else

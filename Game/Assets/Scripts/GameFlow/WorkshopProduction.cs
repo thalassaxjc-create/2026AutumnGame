@@ -193,6 +193,7 @@ public sealed partial class WorkshopOrder
             return;
         int inventoryRevision = WorkshopInventory.Revision;
         WorkshopInventory.CaptureCraft(craft);
+        LearnBamboo(craft);
         if (Days == 1 && craft.Stage == BambooCraftProgress.Step.CraftFinished && !festival.SmithTipSeen)
             festival.SmithTipPending = true;
         if (WorkshopInventory.Revision != inventoryRevision)
@@ -212,7 +213,8 @@ public sealed partial class WorkshopOrder
         curtainStock.Add(woven);
         if (ZhouOrder) festival.TrialId = woven.Id;
         festival.WovenToday++;
-        if (result.missCount == 0 && result.accuracy > 0) GrantTitle(0);
+        Learn(Craft.Weave, PracticeGain(grade));
+        if (result.missCount == 0 && result.accuracy > 0) GrantTitle(Honor.NoMiss);
         running = null;
         StockChanged(result.gameMinutes);
     }
@@ -224,7 +226,8 @@ public sealed partial class WorkshopOrder
             return;
         curtain.Lacquer = (QualityGrade)result.grade;
         festival.CoatedToday++;
-        if (curtain.Lacquer <= QualityGrade.S) GrantTitle(1);
+        Learn(Craft.Coat, PracticeGain(curtain.Lacquer));
+        if (curtain.Lacquer <= QualityGrade.S) GrantTitle(Honor.LacquerMaster);
         curtain.State = CurtainState.Lacquered;
         running = null;
         StockChanged(result.gameMinutes);
@@ -262,6 +265,7 @@ public sealed partial class WorkshopOrder
             if (curtain.State != CurtainState.OnRack) continue;
             curtain.State = CurtainState.Dried;
             curtain.DryAt = 0;
+            KeepWork(curtain);
         }
         StockChanged();
         return true;
@@ -292,6 +296,7 @@ public sealed partial class WorkshopOrder
             return false;
         curtain.Pattern = PatternDraft.Kind;
         curtain.PatternGrade = PatternDraft.Grade;
+        KeepWork(curtain, Craft.Pattern);
         curtain.PatternDrafts.Clear();
         curtain.TrimDrafts.Clear();
         if (IsTeachingDay)
@@ -323,6 +328,7 @@ public sealed partial class WorkshopOrder
             !curtain.TrimDrafts.ContainsValue(TrimDraft) || MinutesUntilClose < TrimMinutes)
             return false;
         curtain.Edge = TrimDraft.Style;
+        KeepWork(curtain, Craft.Trim);
         curtain.TrimDrafts.Clear();
         curtain.PatternDrafts.Clear();
         PatternDraft = null;

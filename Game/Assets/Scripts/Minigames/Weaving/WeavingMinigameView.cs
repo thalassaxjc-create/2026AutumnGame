@@ -71,10 +71,10 @@ internal sealed class WeavingMinigameView
         Rule(left, 307, 206);
         dayLabel = Label("天数", "", left, 263, 29, Muted);
         mode = Label("本轮", "", left, 209, 25, Gold, 246);
-        Label("得分", "得  分", right, 452, 23, Gold);
+        Label("得分", "齐 整 度", right, 452, 23, Gold);
         points = Label("分数", "", right, 376, 65, Silk, 368, true);
         Rule(right, 307, 252);
-        Label("连击", "连  击", right, 253, 23, Muted);
+        Label("连击", "连  梭", right, 253, 23, Muted);
         chain = Label("连击数", "", right, 197, 50, Gold);
         feedback = Label("落梭", "", 0, 0, 60, Gold, 460, true);
         var judgementOutline = feedback.gameObject.AddComponent<Outline>();
@@ -126,11 +126,11 @@ internal sealed class WeavingMinigameView
         loom.SetVerticesDirty();
     }
 
-    internal void Prepare(int day, bool sprint, bool lesson, bool automatic)
+    internal void Prepare(int day, bool lesson, bool automatic)
     {
         dayLabel.text = day >= 1 && day <= 5 ? "第 " + "一二三四五"[day - 1] + " 天" : $"第 {day} 天";
-        mode.text = lesson ? "给艾琳示范" : sprint ? "短挑战" : "整曲编帘";
-        upgrade.text = automatic ? $"自动木梭 · {WeavingMinigameController.SPlusAccuracy * 100f:0}% 零漏织可获 S+" : "";
+        mode.text = lesson ? "给艾琳示范" : "";
+        upgrade.text = automatic ? $"自动木梭已装好" : "";
         var card = (RectTransform)intro.transform;
         card.sizeDelta = new Vector2(708, automatic ? 228 : 182);
         card.anchoredPosition = new Vector2(0, automatic ? -356 : -379);
@@ -155,9 +155,9 @@ internal sealed class WeavingMinigameView
     internal void ShowResult(WeavingMinigameController.WeavingResult result, bool order)
     {
         grade.text = WorkshopOrder.GradeText((WorkshopOrder.QualityGrade)result.grade);
-        accuracy.text = $"合拍率  {result.accuracy * 100f:0.#}%";
-        resultStats.text = $"最高连击  {result.maxCombo}      得分  {result.score}";
-        judgements.text = $"精准 {result.perfectCount}    稳 {result.greatCount}    擦边 {result.goodCount}    漏织 {result.missCount}";
+        accuracy.text = $"齐整度  {result.accuracy * 100f:0.#}%";
+        resultStats.text = $"一气连编  {result.maxCombo} 道";
+        judgements.text = $"齐整 {result.perfectCount}    稳当 {result.greatCount}    稍偏 {result.goodCount}    脱线 {result.missCount}";
         cost.text = order ? $"确认后消耗 {result.consumedThreads} 根竹丝  ·  用时 {result.gameMinutes} 分钟" : "试玩不消耗竹丝和时间";
         confirm.text = order ? "空格 / Enter   确认收帘       R   重编" : "空格 / Enter   返回       R   重编";
         actions.enabled = false;
@@ -172,7 +172,7 @@ internal sealed class WeavingMinigameView
         int value = row.points;
         feedback.text = value < 0 ? (pulled ? "松早了" : "脱线") :
             pulled ? "收线" : row.finale ? "金结收帘" : row.returning ? "回梭" :
-            row.sustain ? "换梭" : value == 100 ? "严丝合缝" : "合拍";
+            row.sustain ? "换梭" : value == 100 ? "严丝合缝" : value == 85 ? "稳当" : "稍偏";
         feedback.color = value == 100 ? Gold : value > 0 ? Jade : Miss;
         feedback.canvasRenderer.SetAlpha(1f);
         feedback.rectTransform.localScale = Vector3.one * 1.17f;
@@ -181,7 +181,7 @@ internal sealed class WeavingMinigameView
 
     internal void UpdateScore(int score, int combo, int woven, int total)
     {
-        points.text = score.ToString("D5");
+        points.text = table.Next == 0 ? "—" : Mathf.RoundToInt((float)score / table.Next) + "%";
         chain.text = combo.ToString();
         count.text = $"{woven}  /  {total}";
         bar.localScale = new Vector3(woven / (float)total, 1f, 1f);

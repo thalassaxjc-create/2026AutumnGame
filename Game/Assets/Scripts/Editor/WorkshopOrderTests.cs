@@ -281,6 +281,53 @@ public sealed class WorkshopOrderTests
         }
     }
 
+    [Test]
+    public void HandbookCountsConfirmedWorkOnceAndKeepsOneBestExampleAcrossDays()
+    {
+        var settings = ScriptableObject.CreateInstance<WorkshopOrderSettings>();
+        try
+        {
+            var order = new WorkshopOrder(settings);
+            StartProduction(order);
+            var craft = CompleteBamboo(order, false);
+            var first = order.CaptureSnapshot().Learning;
+            Assert.That(first.Skill[0], Is.GreaterThan(0));
+            order.ObserveBamboo(craft);
+            order.ObserveBamboo(BambooCraftProgress.RestoreSnapshot(craft.CaptureSnapshot()));
+            Assert.That(order.CaptureSnapshot().Learning.Skill[0], Is.EqualTo(first.Skill[0]));
+            Assert.That(order.Begin(WorkshopOrder.Stage.Weaving));
+            order.Leave(WorkshopOrder.Stage.Weaving);
+            Assert.That(order.CaptureSnapshot().Learning.Skill[1], Is.Zero);
+            Assert.That(order.Begin(WorkshopOrder.Stage.Weaving));
+            var result = new WeavingMinigameController.WeavingResult
+                { grade = WeavingMinigameController.WeavingGrade.B, accuracy = .8f, missCount = 1 };
+            order.ConfirmWeaving(result);
+            order.ConfirmWeaving(result);
+            LacquerCurtain(order, LacquerMinigameController.LacquerGrade.B);
+            Assert.That(order.BeginDrying());
+            order.AdvanceTime(order.RemainingDryingMinutes);
+            Assert.That(order.TryCollectDried());
+            Assert.That(order.TryCollectDried(), Is.False);
+            Assert.That(order.EarnedTitles, Does.Contain("工坊学徒"));
+            Assert.That(order.Submit());
+            var before = order.CaptureSnapshot();
+            Assert.That(before.Learning.Skill[1], Is.EqualTo(20));
+            Assert.That(before.Learning.Works.Count, Is.EqualTo(1));
+            Assert.That(order.CloseDay());
+            Assert.That(order.TryStartNextDay());
+            Assert.That(order.CaptureSnapshot().Learning.Today, Is.Zero);
+            CompleteBaseCurtain(order);
+            var after = order.CaptureSnapshot().Learning;
+            Assert.That(after.Skill[1], Is.GreaterThanOrEqualTo(40));
+            Assert.That(after.Works.Count, Is.EqualTo(1));
+            Assert.That(after.Works[0].Grade, Is.EqualTo(WorkshopOrder.QualityGrade.S));
+            Assert.That(before.Learning.Works[0].Grade, Is.EqualTo(WorkshopOrder.QualityGrade.B));
+            Assert.That(before.Learning.Skill[1], Is.EqualTo(20));
+            Assert.That(order.EarnedTitles, Does.Contain("工坊熟手"));
+        }
+        finally { Object.DestroyImmediate(settings); }
+    }
+
     static void StartProduction(WorkshopOrder order)
     {
         order.CompleteOpening();

@@ -801,7 +801,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
                 points = 65;
                 goodCount++;
                 combo++;
-                ShowFeedback("擦边", new Color32(223, 188, 127, 255));
+                ShowFeedback("不匀", new Color32(223, 188, 127, 255));
                 break;
             default:
                 points = 0;
@@ -937,7 +937,7 @@ public sealed partial class LacquerMinigameController : MonoBehaviour
 
         float accuracy = score / Mathf.Max(1f, judgedCount * 100f);
         progressText.text = $"{judgedCount} / {TotalMarks}";
-        scoreText.text = score.ToString("D6");
+        scoreText.text = (judgedCount - missCount).ToString();
         comboText.text = combo.ToString();
         accuracyText.text = judgedCount == 0 ? "—" : Mathf.RoundToInt(accuracy * 100f) + "%";
 

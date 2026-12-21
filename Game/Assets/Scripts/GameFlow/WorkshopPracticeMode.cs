@@ -7,7 +7,8 @@ public static class WorkshopPracticeMode
 #if UNITY_EDITOR
     public const string PreferenceKey = "AutumnGame.WorkshopPractice";
     public static bool Enabled { get; private set; }
-    internal static bool IsSandbox => Enabled || SegmentPractice.Active;
+    // Without a domain reload the last workshop toggle can outlive Play Mode.
+    internal static bool IsSandbox => Application.isPlaying && (Enabled || SegmentPractice.Active);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void StartSession()

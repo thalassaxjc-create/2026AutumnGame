@@ -60,8 +60,16 @@ public sealed partial class WorkshopOrder
 
     public bool DiagnoseTrial(bool looseEdge)
     {
-        if (!PendingTrial || !TrialTurned || looseEdge != ThinCornerFollowsCurtain) return false;
+        if (!PendingTrial || !TrialTurned) return false;
+        if (looseEdge != ThinCornerFollowsCurtain)
+        {
+            learning.Misdiagnosed = true;
+            Revision++;
+            return false;
+        }
         TrialResolved = true;
+        if (!learning.Misdiagnosed) GrantTitle(Honor.Diagnosis);
+        Learn(Craft.Repair, 34);
         Revision++;
         Journal.AddEvent("转帘试捞", looseEdge ? "薄角跟着帘转。拉平松边，纸厚就匀了。" :
             "薄角留在原位。把夹架调平，帘面不用拆。", false);
@@ -121,6 +129,7 @@ public sealed partial class WorkshopOrder
         if (!PaperLesson || !CanTeachLesson || !LessonAdviceGiven || !AilinCurtainWoven ||
             from != PaperStep || from < 0 || from >= 3) return false;
         festival.PaperStep++;
+        Learn(Craft.Paper, 34);
         Revision++;
         return true;
     }
@@ -144,7 +153,7 @@ public sealed partial class WorkshopOrder
     {
         if (!JobOpen(StreetJob.Scholarship) || RegistrationRound >= 3) return false;
         if (correct) festival.RegistrationRound++;
-        else GrantTitle(7);
+        else GrantTitle(Honor.Outdone);
         Revision++;
         return correct;
     }
@@ -155,7 +164,7 @@ public sealed partial class WorkshopOrder
         int pay = job == StreetJob.Review ? 15 : job == StreetJob.Scuffle ? 25 : 20;
         festival.QuestBits |= 1 << (int)job;
         ChangeFunds(pay);
-        GrantTitle(job == StreetJob.Review ? 5 : job == StreetJob.Scuffle ? 4 : 6);
+        GrantTitle(job == StreetJob.Review ? Honor.Ghostwriter : job == StreetJob.Scuffle ? Honor.Fighter : Honor.Human);
         Journal.AddEvent(job switch { StreetJob.Review => "小白的五星好评", StreetJob.Scuffle => "北街风波",
             _ => "请证明你不是狗" }, note + $"\n入账 {pay} 元。", true);
         return true;
@@ -164,24 +173,16 @@ public sealed partial class WorkshopOrder
         JobOpen(StreetJob.Scuffle) ? "北街铁匠铺旁有人闹事" :
         JobOpen(StreetJob.Review) ? "茶摊旁有顾客找人代笔" :
         !TeaNoticeCompleted ? "可去茶摊帮王老板写告示" : "可逛集市或备下一批竹丝";
-    static readonly string[] Titles = { "一梭不漏", "漆艺大师", "返乡创业青年", "竹林可疑人员",
-        "北街第一高手", "高学历代笔员", "人类认证", "竞争不过狗", "非遗小师傅" };
-    void GrantTitle(int index)
-    {
-        if ((festival.Titles & (1 << index)) != 0) return;
-        festival.Titles |= 1 << index;
-        Journal.AddEvent("称号 · " + Titles[index], DayName + "，河湾村给你记了一笔。", false);
-    }
     public string EarnedTitles
     {
         get
         {
             var result = new System.Text.StringBuilder();
-            for (int i = 0; i < Titles.Length; i++)
-                if ((festival.Titles & (1 << i)) != 0)
+            for (int i = 0; i < Honors.Length; i++)
+                if (HasHonor(i))
                 {
                     if (result.Length != 0) result.Append(" · ");
-                    result.Append(Titles[i]);
+                    result.Append(Honors[i].name);
                 }
             return result.ToString();
         }
