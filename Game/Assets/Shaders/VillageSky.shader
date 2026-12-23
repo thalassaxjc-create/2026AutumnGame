@@ -49,6 +49,14 @@ Shader "Game/Riverside Sky"
                 half3 silk = lerp(horizon, half3(1, 0.97, 0.87), 0.44 * (1 - night));
                 silk = lerp(silk, half3(1, 1, 1), clearDay);
                 sky = lerp(sky, silk, body * 0.53 * smoothstep(0.01, 0.14, y));
+                // Two distant blue-green washes fade into the same horizon as the real hills.
+                float2 bearing = d.xz / max(.001,length(d.xz));
+                float high = .047 + .064*VillageCloud(bearing*float2(13.,9.));
+                float low = .018 + .045*VillageCloud(3.6+bearing*float2(17.,24.));
+                float nearInk = 1.-smoothstep(low-.012,low+.005,y);
+                float farInk = 1.-smoothstep(high-.018,high+.008,y);
+                half3 ridge = lerp(horizon,_VillageZenith.rgb,.63) * half3(.51,.703,.759);
+                sky = lerp(sky, ridge, .28*farInk+.26*nearInk);
                 return half4(sky, 1);
             }
             ENDHLSL

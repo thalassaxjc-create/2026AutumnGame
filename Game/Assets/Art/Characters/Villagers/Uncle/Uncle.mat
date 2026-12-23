@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Uncle
-  m_Shader: {fileID: 4800000, guid: d3ae3d60bdfc89a41b5397c48bfdb0a9, type: 3}
+  m_Shader: {fileID: 4800000, guid: b1ab7f7fdfb549e45bb2db9afd3a6579, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -86,6 +86,10 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _PaperUV: 0
+    - _RuledInk: 0.6
+    - _Apricot: 0.34
+    - _Lamplight: 0
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0

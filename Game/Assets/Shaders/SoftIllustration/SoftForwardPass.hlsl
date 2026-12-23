@@ -3,6 +3,7 @@
 // Reuse URP's vertex path, normal mapping, lightmaps, LOD cross-fade and decal helpers.
 #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 #include "SoftLighting.hlsl"
+#include "Assets/Shaders/HuiStreet.hlsl"
 
 Varyings PrintPassVertex(Attributes input
 #if defined(_PRINT_VERTEX_COLOR)
@@ -60,6 +61,7 @@ void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
 #endif
     InitializeBakedGIData(input, inputData);
     half4 color = SoftFragment(inputData, surfaceData);
+    color.rgb = HuiStreet(color.rgb, surfaceData.albedo, inputData.positionWS, inputData.normalWS);
     color.rgb = MixFog(VillageAir(color.rgb, inputData.positionWS), inputData.fogCoord);
     color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent(_Surface));
     outColor = color;

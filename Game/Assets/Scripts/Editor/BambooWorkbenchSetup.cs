@@ -116,6 +116,8 @@ public static class BambooWorkbenchSetup
                 case "render-depth": PrintStyleValidation.CaptureDepth(); break;
                 case "render-depth-colors": PrintStyleValidation.CaptureDepthColors(); break;
                 case "render-environment": PrintStyleValidation.CaptureEnvironment(); break;
+                case "align-thresholds": WorkshopWhiteboxBuilder.AlignThresholds(); break;
+                case "render-houses": VillageAtmospherePreview.CaptureHouses(); break;
                 case "render-daylight": VillageAtmospherePreview.Capture(); break;
                 case "capture": ScreenCapture.CaptureScreenshot(DirectoryPath + "/workbench-" + BambooCraftSession.Current.Stage + ".png"); break;
                 case "press-e": PressPreviewKey(Key.E); break;

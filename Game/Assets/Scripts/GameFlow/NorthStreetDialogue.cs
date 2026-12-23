@@ -37,34 +37,22 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
     internal static void Populate(WorkshopOrder current)
     {
         // Use the stall keepers' ground and the gate elder's feet as anchors, not the player's height.
-        Spawn(Job.Review, "茶客徐姐", "王老板", new Vector3(4.55f,0,-.86f), new Color32(59,131,128,255));
-        Spawn(Job.Scuffle, "北街阿旺", "铁匠", new Vector3(-4.28f,0,-1.15f), new Color32(151,68,46,255));
-        Spawn(Job.Scholarship, "补贴登记员", "村口大爷", new Vector3(-3.45f,-1f,-2.6f), new Color32(68,91,126,255));
+        Spawn(Job.Review, "茶客徐姐", "王老板", new Vector3(4.55f,0,-.86f));
+        Spawn(Job.Scuffle, "北街阿旺", "铁匠", new Vector3(-4.28f,0,-1.15f));
+        Spawn(Job.Scholarship, "补贴登记员", "村口大爷", new Vector3(-3.45f,-1f,-2.6f));
 
-        void Spawn(Job kind, string title, string anchorName, Vector3 offset, Color robe)
+        void Spawn(Job kind, string title, string anchorName, Vector3 offset)
         {
             if (!current.JobOpen(kind)) return;
             var anchor = GameObject.Find(anchorName);
             if (!anchor || GameObject.Find(title)) return;
             var npc = new GameObject(title);
             npc.transform.position = anchor.transform.position + offset;
-            void Part(PrimitiveType type, string label, Vector3 pos, Vector3 scale, Color color)
-                => WorkshopOrderGuide.CreatePrimitivePart(npc.transform,type,label,pos,scale,color);
-            var skin = new Color32(235,183,129,255);
-            var hair = new Color32(60,40,33,255);
-            Part(PrimitiveType.Capsule,"短褂",new Vector3(0,.72f,0),new Vector3(.65f,.68f,.62f),robe);
-            Part(PrimitiveType.Sphere,"脸",new Vector3(0,1.50f,0),Vector3.one*.54f,skin);
-            Part(PrimitiveType.Sphere,"发髻",new Vector3(0,1.68f,.04f),new Vector3(.59f,.32f,.58f),hair);
-            for (int i=-1;i<=1;i+=2)
-            {
-                Part(PrimitiveType.Sphere,"眼",new Vector3(i*.10f,1.5f,-.255f),new Vector3(.043f,.071f,.04f),hair);
-                Part(PrimitiveType.Capsule,"衣袖",new Vector3(i*.30f,.95f,-.08f),new Vector3(.21f,.24f,.22f),robe);
-                Part(PrimitiveType.Sphere,"手",new Vector3(i*.29f,.73f,-.16f),Vector3.one*.184f,skin);
-            }
-            if (kind == Job.Scuffle)
-                Part(PrimitiveType.Cylinder,"头巾",new Vector3(0,1.62f,0),new Vector3(.59f,.056f,.59f),robe);
-            else
-                Part(PrimitiveType.Cube,"文书",new Vector3(.08f,.84f,-.33f),new Vector3(.50f,.35f,.052f),Paper);
+            // Keep the original torso footprint; the animated costume belongs to NpcCharacter.
+            var body = npc.AddComponent<CapsuleCollider>();
+            body.center = new Vector3(0, .72f, 0);
+            body.radius = .325f;
+            body.height = 1.36f;
             npc.AddComponent<NpcCharacter>().Configure(title);
             var dialogue = npc.AddComponent<NorthStreetDialogue>();
             dialogue.job = kind;

@@ -50,4 +50,33 @@ public sealed class VillagerVisualTests
             Assert.That(clip.length, Is.GreaterThan(0f), state);
         }
     }
+
+    [TestCase("MadamXu")]
+    [TestCase("AhWang")]
+    [TestCase("Clerk")]
+    [TestCase("Collector")]
+    public void StreetVisitorHasRigAndMatchingClips(string id)
+    {
+        string path = $"StreetVisitors/{id}/{id}";
+        var visitor = Resources.Load<GameObject>(path + "_Bound");
+        var coat = Resources.Load<Material>("StreetVisitors/StreetDyes");
+        var controller = Resources.Load<UnityEditor.Animations.AnimatorController>(path);
+        Assert.That(visitor && coat && coat.mainTexture && controller, Is.True, id);
+        Assert.That(UnityEditor.ShaderUtil.ShaderHasError(coat.shader), Is.False);
+        Assert.That(visitor.GetComponentsInChildren<Collider>(true), Is.Empty);
+        var skin = visitor.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        Assert.That(skin && skin.sharedMesh && skin.sharedMesh.HasVertexAttribute(
+            UnityEngine.Rendering.VertexAttribute.TexCoord1), Is.True);
+        Assert.That(skin.bones.Length, Is.EqualTo(skin.sharedMesh.bindposeCount).And.Positive);
+        Assert.That(skin.bones.All(b => b != null), Is.True);
+        Assert.That(controller.parameters.Any(p => p.name == "Talking"
+            && p.type == AnimatorControllerParameterType.Bool), Is.True);
+        foreach (string state in new[] { "Idle", "Talk" })
+        {
+            var clip = controller.animationClips.Single(c => c && c.name == state);
+            Assert.That(clip.isLooping && clip.length > 0f, Is.True);
+            Assert.That(UnityEditor.AssetDatabase.GetAssetPath(clip), Is.EqualTo(
+                UnityEditor.AssetDatabase.GetAssetPath(visitor)));
+        }
+    }
 }

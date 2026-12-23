@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// 固定斜俯视跟随。镜头锁死不转、不晃，角色大致在画面中下，世界跟着平移。
@@ -32,6 +32,9 @@ public class CameraFollow : MonoBehaviour
     [SerializeField, Min(4f), Tooltip("已不再使用正交。")]
     float orthographicSize = 13f;
 
+    [SerializeField, Tooltip("北街茶摊。只在这间铺子附近收近镜头。")]
+    WangTeaStall teaStall;
+
     bool warnedMissingTarget;
     Camera lens;
     Transform dialogueFocus;
@@ -39,8 +42,15 @@ public class CameraFollow : MonoBehaviour
 
     public void SetDialogueFocus(Transform focus)
     {
+        if (teaStall)
+            teaStall.SetGuestView(focus && focus == teaStall.Owner ? target : null);
         dialogueFocus = focus;
         returningFromDialogue = true;
+    }
+
+    void OnDisable()
+    {
+        if (teaStall) teaStall.SetGuestView(null);
     }
 
     public Transform Target => target;
@@ -86,7 +96,9 @@ public class CameraFollow : MonoBehaviour
         Vector3 focus = inDialogue ? dialogueFocus.position : target.position;
         Vector3 desired = LockedPosition(focus);
         Quaternion rotation = LockedRotation(focus);
-        if (inDialogue)
+        if (inDialogue && teaStall && teaStall.Owner == dialogueFocus)
+            teaStall.ConversationView(lens.aspect, out desired, out rotation);
+        else if (inDialogue)
         {
             float distance = Vector3.Distance(desired, focus);
             // Dialogue now spans the bottom edge. Keep the speaker centred above it.
@@ -128,13 +140,20 @@ public class CameraFollow : MonoBehaviour
 
     Vector3 LockedPosition(Vector3 focus)
     {
-        return focus + new Vector3(0f, height, -horizontalDistance);
+        Vector3 wide = focus + new Vector3(0f, height, -horizontalDistance);
+        if (!teaStall || !teaStall.isActiveAndEnabled || !teaStall.Owner) return wide;
+
+        Vector3 delta = focus - teaStall.Owner.position;
+        float proximity = Mathf.InverseLerp(10.5f, 3.2f, new Vector2(delta.x, delta.z).magnitude);
+        proximity = Mathf.SmoothStep(0, 1, proximity);
+        // Dolly along the existing line of sight so that walking directions stay fixed.
+        return Vector3.Lerp(wide, focus + new Vector3(0f, 10.1f, -11.25f), proximity);
     }
 
     Quaternion LockedRotation(Vector3 focus)
     {
         Vector3 lookAt = focus + new Vector3(0f, lookAtHeight, lookAhead);
-        Vector3 towardFocus = lookAt - LockedPosition(focus);
+        Vector3 towardFocus = lookAt - (focus + new Vector3(0f, height, -horizontalDistance));
         if (towardFocus.sqrMagnitude < 0.0001f)
             towardFocus = Vector3.forward;
         return Quaternion.LookRotation(towardFocus, Vector3.up);

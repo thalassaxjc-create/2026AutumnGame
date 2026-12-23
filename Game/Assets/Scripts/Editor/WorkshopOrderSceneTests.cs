@@ -1355,6 +1355,58 @@ public sealed class WorkshopOrderSceneTests
     }
 
     [UnityTest]
+    public IEnumerator TeaStallLeavesAThroughRouteAndRestoresTheGuest()
+    {
+        OpenTestScene(SceneTransitionState.WorldScenePath);
+        yield return new EnterPlayMode();
+        var order = WorkshopOrder.Current;
+        SetMorningClock(order);
+        Object.FindFirstObjectByType<OpeningSequence>().CompleteImmediately();
+        order.CloseIntroduction(WorkshopOrder.Phase.Village);
+        order.CloseIntroduction(WorkshopOrder.Phase.Home);
+        order.SetClockSpeed(WorkshopOrder.ClockSpeed.Paused);
+        yield return Frames(3);
+
+        var tea = Object.FindFirstObjectByType<WangTeaStall>();
+        var npc = MarketNpc(VillageMarketDialogue.Role.TeaOwner);
+        Assert.That(tea.Owner, Is.SameAs(npc.transform));
+        Assert.That(tea.transform.Find("王家茶棚/Notice").gameObject.activeSelf, Is.False);
+        var player = Object.FindFirstObjectByType<PlayerController>();
+        var controller = player.GetComponent<CharacterController>();
+        var follow = Camera.main.GetComponent<CameraFollow>();
+        MoveTo(tea.transform.TransformPoint(3.4f, 1.04f, -3.58f));
+        for (int i = 0; i < 40; i++)
+            controller.Move(-.1f * tea.transform.right + .01f * Vector3.down);
+        Assert.That(tea.transform.InverseTransformPoint(player.transform.position).x, Is.LessThan(-.48f),
+            "从北街走过茶凳前沿应能抵达王老板");
+        player.transform.rotation = tea.transform.rotation;
+        follow.SnapToTarget();
+        yield return Frames(4);
+        ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/wang-approach.png");
+        yield return Frames(2);
+
+        var actor = player.GetComponentsInChildren<SkinnedMeshRenderer>().First(r => r.enabled && !r.forceRenderingOff);
+        var interaction = npc.GetComponent<NpcDialogueInteraction>();
+        Assert.That(interaction.TryBeginInteraction(), Is.True);
+        float deadline = Time.realtimeSinceStartup + .85f;
+        while (Time.realtimeSinceStartup < deadline) yield return Frames(1);
+        Assert.That(actor.forceRenderingOff, Is.True);
+        var bowl = tea.transform.Find("王家茶棚/Celadon").GetComponent<MeshRenderer>();
+        var menu = GameObject.Find("告示与交易");
+        Assert.That(menu, Is.Not.Null);
+        float panelTop = menu.GetComponent<RectTransform>().anchorMax.y;
+        Vector3 low = bowl.bounds.center - bowl.bounds.extents.y * Vector3.up;
+        Assert.That(Camera.main.WorldToViewportPoint(low).y, Is.GreaterThan(panelTop + .01f),
+            "碗底应在拼字面板上方");
+        ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/wang-conversation.png");
+        yield return Frames(3);
+        Click(GameObject.Find("离开"));
+        yield return Frames(3);
+        Assert.That(actor.forceRenderingOff, Is.False);
+        Assert.That(player.enabled, Is.True);
+    }
+
+    [UnityTest]
     public IEnumerator VillageMarketAndSpottedBambooWorkAcrossDays()
     {
         OpenTestScene(SceneTransitionState.WorldScenePath);
@@ -1458,6 +1510,7 @@ public sealed class WorkshopOrderSceneTests
         yield return Frames(2);
         Assert.That(GameObject.Find("宣纸帘手册"), Is.Null);
         Assert.That(teaHint.enabled, Is.False, "完成茶摊支线后清除指路文字");
+        Assert.That(GameObject.Find("王老板茶摊/王家茶棚/Notice"), Is.Not.Null, "完成的告示要贴在茶棚上");
         var collectorHint = GameObject.Find("富商情报提示").GetComponent<Text>();
         Assert.That(collectorHint.enabled, Is.True);
         Assert.That(collectorHint.text, Does.Contain("明天").And.Contain("集市东头").And.Contain("罗纹"));

@@ -25,7 +25,6 @@ namespace CurtainVillageArt
                 WorkMat(mesh, At(-10.12f, -3.22f), 3.60f, 5.68f, Finish.GreenCloth);
                 WorkMat(mesh, At(2.23f, -4.73f), 6.65f, 3.85f, Finish.WarmPlaster);
                 WorkMat(mesh, At(12.07f, 6.67f), 2.95f, 2.16f, Finish.Canvas);
-                mesh.Box(Finish.Moss, At(0, -.9f, -.92f), new Vector3(43, .55f, 31.8f));
                 mesh.Box(Finish.Stone, At(0, 0, -.53f), new Vector3(30.35f, .95f, 20.34f));
                 for (int i = 0; i < 6; i++)
                 {
@@ -40,9 +39,6 @@ namespace CurtainVillageArt
                     mesh.Box(Finish.DarkWood, At(14.57f, z, 1.68f), new Vector3(.39f, 3.36f, .23f));
                     mesh.Box(Finish.LightWood, At(14.57f, z, .29f), new Vector3(.46f, .24f, .33f));
                 }
-                Blocks(mesh, At(11, -11.83f, -.012f), 2.90f, 3.65f, 3, 5, Finish.Stone, Finish.Slate);
-                for (int i = 0; i < 4; i++)
-                    mesh.Box(Finish.Stone, At(-16.24f - i * .61f, 6.5f, -.035f), new Vector3(.56f, .14f, 2.77f));
                 for (int side = -1; side <= 1; side += 2)
                 {
                     mesh.Box(Finish.DarkWood, At(-14.91f, 6.5f + side * 1.56f, 1.42f), new Vector3(.28f, 2.84f, .25f));
@@ -285,7 +281,6 @@ namespace CurtainVillageArt
                 Blocks(mesh, At(0, 0, .051f), 17.48f, 13.49f, 8, 20, Finish.LightWood, Finish.Wood);
                 Blocks(mesh, At(0, 11, .051f), 11.46f, 7.45f, 11, 8, Finish.Gravel, Finish.Stone);
                 Blocks(mesh, At(-2, -12.5f, .051f), 9.46f, 10.45f, 5, 15, Finish.LightWood, Finish.Wood);
-                mesh.Box(Finish.Moss, At(0, 0, -.83f), new Vector3(37.8f, .52f, 47.9f));
                 mesh.Box(Finish.Stone, At(0, 0, -.59f), new Vector3(18.37f, .94f, 14.29f));
                 mesh.Box(Finish.Stone, At(-2, -12.5f, -.61f), new Vector3(10.28f, .94f, 11.27f));
                 mesh.Box(Finish.Stone, At(0, 11, -.60f), new Vector3(12.27f, .94f, 8.28f));

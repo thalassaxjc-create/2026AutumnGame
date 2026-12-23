@@ -88,5 +88,61 @@ public sealed class VillageAtmosphereTests
         }
     }
 
+    [Test]
+    public void SceneryKeepsCollisionAndRestoresExistingMeshesInAllThreeScenes()
+    {
+        var setup = EditorSceneManager.GetSceneManagerSetup();
+        try
+        {
+            foreach (var (path, area, feature) in new[]
+            {
+                (SceneTransitionState.WorldScenePath, "Town", "Town_Forgemaster"),
+                (SceneTransitionState.HomeScenePath, "Home", "Home_Embers"),
+                (SceneTransitionState.WorkshopScenePath, "Workshop", "Workshop_EastLight")
+            })
+            {
+                EditorSceneManager.OpenScene(path);
+                var solids = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None);
+                var old = System.Array.Find(Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None),
+                    m => m.sharedMesh && m.sharedMesh.name.StartsWith("OrchardTree", System.StringComparison.Ordinal)
+                        && m.GetComponent<MeshRenderer>().enabled);
+                if (area == "Town") Assert.IsNotNull(old);
+                using (var lighting = new VillageLighting(Camera.main))
+                {
+                    lighting.Apply(12);
+                    var set = GameObject.Find("河湾 · " + area);
+                    Assert.IsNotNull(set, path);
+                    Assert.IsEmpty(set.GetComponentsInChildren<Collider>(true));
+                    var parts = set.GetComponentsInChildren<MeshRenderer>();
+                    Assert.IsTrue(System.Array.Exists(parts, m => m.name == feature));
+                    if (area == "Town")
+                        Assert.IsTrue(System.Array.Exists(parts, m => m.name.EndsWith("_Leaves")));
+                    else
+                    {
+                        Assert.AreEqual(CameraClearFlags.SolidColor, Camera.main.clearFlags);
+                        Assert.IsFalse(System.Array.Exists(parts, m => m.name.EndsWith("_Leaves") ||
+                            m.name.EndsWith("_Yard") || m.name.EndsWith("_Lane") || m.name.EndsWith("_Roofscape")));
+                    }
+                    foreach (var part in parts)
+                    {
+                        StringAssert.StartsWith(area + "_", part.name);
+                        Assert.IsFalse(ShaderUtil.ShaderHasError(part.sharedMaterial.shader), part.name);
+                    }
+                    if (old) Assert.IsFalse(old.GetComponent<MeshRenderer>().enabled);
+                    CollectionAssert.AreEquivalent(solids, Object.FindObjectsByType<Collider>(FindObjectsSortMode.None));
+                }
+                if (old) Assert.IsTrue(old.GetComponent<MeshRenderer>().enabled);
+                Assert.IsTrue(GameObject.Find("河湾 · " + area) == null);
+                Assert.Zero(Shader.GetGlobalFloat("_HuiRoom"));
+            }
+        }
+        finally
+        {
+            if (System.Array.Exists(setup, s => s.isLoaded && s.isActive && !string.IsNullOrEmpty(s.path)))
+                EditorSceneManager.RestoreSceneManagerSetup(setup);
+            else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        }
+    }
+
     static int Count<T>() where T : Object => Resources.FindObjectsOfTypeAll<T>().Length;
 }

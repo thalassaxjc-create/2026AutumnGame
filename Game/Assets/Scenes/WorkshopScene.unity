@@ -687,12 +687,10 @@ MeshRenderer:
   m_Materials:
   - {fileID: 2100000, guid: 8a0c3230c4ce4f541bfe1d53a045252a, type: 2}
   - {fileID: 2100000, guid: 62854194a77ce1540bd9658d2a6dac99, type: 2}
-  - {fileID: 2100000, guid: b335ee57b88976d42a25ad3bfd1a33d8, type: 2}
   - {fileID: 2100000, guid: 1c218ebbc3cdce343b2e8cc7980cc507, type: 2}
   - {fileID: 2100000, guid: ae5c4cd9832406548b049af7a357bfea, type: 2}
   - {fileID: 2100000, guid: 4ae613edff91a9b4d8980b8f5a4c80c0, type: 2}
   - {fileID: 2100000, guid: deea84171d671054fba79b863fb6c5a9, type: 2}
-  - {fileID: 2100000, guid: 57bb1ae59f5679641abbfba8f360dced, type: 2}
   - {fileID: 2100000, guid: 8e98f726c18708948960d78478441c21, type: 2}
   - {fileID: 2100000, guid: 4433a6f7a28c8374baca724334318a0a, type: 2}
   - {fileID: 2100000, guid: b2405991179cd884fbb3536e4e7b921a, type: 2}
@@ -9534,7 +9532,7 @@ Transform:
   m_GameObject: {fileID: 1189034484}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -11, y: -0.020000001, z: 10}
+  m_LocalPosition: {x: 0, y: 0.03, z: 0}
   m_LocalScale: {x: 2.8, y: 0.06, z: 0.6}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -10289,7 +10287,7 @@ Transform:
   m_GameObject: {fileID: 1315774782}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 6.499999, y: -0.020000001, z: 15.000003}
+  m_LocalPosition: {x: 0, y: 0.03, z: 0}
   m_LocalScale: {x: 2.8, y: 0.06, z: 0.6}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -15365,7 +15363,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WeavingStationTrigger
   minigameCanvas: {fileID: 542876655}
   minigameController: {fileID: 1899857729}
-  promptText: "\u6309 E \u5F00\u59CB\u7F16\u5E18"
 --- !u!114 &1899857729
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16446,6 +16443,7 @@ MonoBehaviour:
   lookAhead: 4.4
   fieldOfView: 44
   orthographicSize: 13
+  teaStall: {fileID: 0}
 --- !u!1 &2095911965
 GameObject:
   m_ObjectHideFlags: 0

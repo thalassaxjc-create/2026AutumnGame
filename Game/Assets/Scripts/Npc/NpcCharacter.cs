@@ -66,6 +66,16 @@ public class NpcCharacter : MonoBehaviour
         if (visualAnimator && visualAnimator.isActiveAndEnabled) visualAnimator.SetBool(Walking, value);
     }
 
+#if UNITY_EDITOR
+    // Used only on the temporary additive copy for landscape photography.
+    public void PreviewCostume()
+    {
+        if (Application.isPlaying) return;
+        var model = TryGetComponent<VillageMarketDialogue>(out var merchant) ? merchant.BodyRoot : gameObject;
+        if (model) InstallVisual(model.transform);
+    }
+#endif
+
     void InstallVisual(Transform body)
     {
         // The original nodes use feet, torso or pet pivots. Heights and offsets
@@ -77,6 +87,10 @@ public class NpcCharacter : MonoBehaviour
             "李婶" => ("AuntLi", 1.89f, 0f, 160f),
             "小皮" => ("XiaoPi", 1.71f, -1.12f, 202f),
             // The visible paving stones rise slightly above the level collision mesh.
+            "集市东头富商" => ("Collector", 2.04f, .13f, 196f),
+            "茶客徐姐" => ("MadamXu", 1.90f, .115f, 171f),
+            "北街阿旺" => ("AhWang", 1.94f, .115f, 191f),
+            "补贴登记员" => ("Clerk", 1.91f, .11f, 171f),
             "黑衣小贩" => ("NightTrader", 1.90f, .125f, 166f),
             "府上管事" => ("OfficialSteward", 2.14f, .13f, 189f),
             "铁匠" => ("Blacksmith", 2.02f, .11f, 190f),
@@ -93,13 +107,25 @@ public class NpcCharacter : MonoBehaviour
         Transform visual = body.Find(asset);
         if (!visual || !visual.TryGetComponent<Animator>(out _))
         {
-            var prefab = Resources.Load<GameObject>("Villagers/" + asset);
-            if (!prefab)
+            bool street = asset is "Collector" or "MadamXu" or "AhWang" or "Clerk";
+            string path = street ? $"StreetVisitors/{asset}/{asset}" : "Villagers/" + asset;
+            var prefab = Resources.Load<GameObject>(street ? path + "_Bound" : path);
+            var coat = street ? Resources.Load<Material>("StreetVisitors/StreetDyes") : null;
+            var motion = street ? Resources.Load<RuntimeAnimatorController>(path) : null;
+            if (!prefab || (street && (!coat || !motion || !prefab.GetComponentInChildren<SkinnedMeshRenderer>(true))))
             {
                 Debug.LogWarning("缺少人物外观 " + asset, this);
                 return;
             }
             visual = Instantiate(prefab, body, false).transform;
+            if (street)
+            {
+                var animator = visual.GetComponent<Animator>() ?? visual.gameObject.AddComponent<Animator>();
+                animator.runtimeAnimatorController = motion;
+                animator.applyRootMotion = false;
+                animator.updateMode = AnimatorUpdateMode.UnscaledTime;
+                visual.GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMaterial = coat;
+            }
             visual.name = asset;
         }
         visual.localScale = Vector3.one;
@@ -108,6 +134,7 @@ public class NpcCharacter : MonoBehaviour
         visual.localScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z) * (height * .5f);
         visual.position = body.position + Vector3.up * footOffset;
         visualAnimator = visual.GetComponent<Animator>();
+        PrepareGaze(asset, visual);
         if ((footOffset > 0f || asset == "Ailin") && labelPivot)
         {
             // Merchants and Ailin use a floor pivot. Keep text clear of hats and hair
@@ -148,8 +175,67 @@ public class NpcCharacter : MonoBehaviour
         return false;
     }
 
+    // A very small response on top of the existing five household rigs.
+    // Restore the sampled head pose before Animator writes again, including on cull/pause.
+    Transform visitor, face;
+    SkinnedMeshRenderer portrait;
+    Quaternion sampled, adjusted;
+    float turn, tip, inclination, response;
+    bool posed;
+
+    void PrepareGaze(string asset, Transform visual)
+    {
+        (inclination, response) = asset switch
+        {
+            "Uncle" => (3f, 4.2f),
+            "AuntLi" => (-5f, 4.8f),
+            "VillageGrandpa" => (2f, 3.1f),
+            "XiaoPi" => (6f, 6.5f),
+            "Dog" => (-12f, 8.3f),
+            _ => (0f, 0f)
+        };
+        if (response == 0) return;
+        var player = GameObject.FindWithTag("Player");
+        if (!player || player.scene != gameObject.scene) return;
+        visitor = player.transform;
+        portrait = visual.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (portrait) face = System.Array.Find(portrait.bones, bone => bone && bone.name == "head");
+    }
+
+    void ReleaseGaze()
+    {
+        if (posed && face && face.localRotation == adjusted) face.localRotation = sampled;
+        posed = false;
+    }
+
+    void Update() => ReleaseGaze();
+    void OnDisable() => ReleaseGaze();
+
+    void Greet()
+    {
+        if (!face || !visitor || !portrait || !portrait.isVisible ||
+            !visualAnimator || !visualAnimator.isActiveAndEnabled) return;
+        Transform body = visualAnimator.transform;
+        Vector3 delta = visitor.position - body.position;
+        delta.y = 0;
+        if (delta.sqrMagnitude > 36f && Mathf.Abs(turn) + Mathf.Abs(tip) < .03f) return;
+        Vector3 direction = body.InverseTransformDirection(delta);
+        float attention = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(5.4f, 1.75f, delta.magnitude))
+                        * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.26f, .82f, direction.z));
+        float yaw = Mathf.Clamp(Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg, -21f, 21f);
+        float weight = 1f - Mathf.Exp(-response * Time.deltaTime);
+        turn = Mathf.Lerp(turn, yaw * attention, weight);
+        tip = Mathf.Lerp(tip, inclination * attention * attention, weight);
+        sampled = face.localRotation;
+        face.rotation = Quaternion.AngleAxis(turn, Vector3.up) *
+                        Quaternion.AngleAxis(tip, body.forward) * face.rotation;
+        adjusted = face.localRotation;
+        posed = true;
+    }
+
     void LateUpdate()
     {
+        Greet();
         if (labelPivot == null)
             return;
 

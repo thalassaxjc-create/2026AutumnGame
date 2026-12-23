@@ -35,6 +35,12 @@ public static class RiversideCastBuilder
             AssetDatabase.CreateAsset(material, Root + "RiverDyes.mat");
         }
         var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(Dyes);
+        material.shader = Shader.Find("GuiLian/Ink Figures") ??
+            throw new System.InvalidOperationException("找不到村民材质着色器。");
+        material.SetFloat("_PaperUV", 1f);
+        material.SetFloat("_RuledInk", .66f);
+        material.SetFloat("_Apricot", .28f);
+        material.SetFloat("_Lamplight", 0f);
         material.mainTexture = texture;
         if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
         EditorUtility.SetDirty(material);

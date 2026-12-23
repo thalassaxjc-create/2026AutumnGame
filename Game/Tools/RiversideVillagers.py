@@ -11,6 +11,7 @@ from collections import defaultdict
 from array import array
 
 OUT=Path(__file__).resolve().parents[1]/'Assets/Art/Characters/Villagers'
+if '--staging' in sys.argv:OUT=Path(sys.argv[sys.argv.index('--staging')+1]).resolve()
 WORK=Path(sys.argv[sys.argv.index('--')+1]).resolve()
 WORK.mkdir(exist_ok=True, parents=True)
 palette={}
@@ -276,7 +277,9 @@ def night():
     rope([(x,y+5,z+12) for x,y,z in band],16,navy,12,4,.84)
     rope([(x,y-8,z+20) for x,y,z in band],[1,3,3,3,3,3,1],rim,7,4)
     rope([(459,484,126),(516,456,170),(616,429,198)],[.7,3,.5],shine,7,4)
+    extra('brow.L',(760,540,f(760,540)),(760,515,f(760,540)))
     line(f,[(725,551),(745,535),(776,532),(794,538)],[5,14,10,1],eye,7)
+    bind('head')
     patch(f,[(718,591),(752,569),(829,546),(810,597),(777,602)],'fff1d8',6,1)
     iris(f,794,576,19,26,'979548','47451c','dacc60',.19)
     line(f,[(708,596),(766,566),(829,545)],[2,6,4],eye,22)
@@ -299,6 +302,9 @@ def night():
         for k in [.82,1.005]:rope([lerp(b,c,k-.018),lerp(b,c,k+.012)],45.5,rim,18)
     neck(711,shade,56)
     shirt=torso([(705,63,54),(732,100,80),(761,115,85),(844,98,85),(933,108,87),(990,105,87),(1014,99,80)],navy)
+    dry_stroke(shirt,[(759,800),(741,860),(724,892)],3,'505473',6)
+    dry_stroke(shirt,[(741,826),(713,889),(702,927)],2,'414562',6)
+    seam(shirt,(650,913),(716,786),7,'9b9bae',12)
     line(shirt,[(592,730),(644,778),(673,822)],17,shade,3)
     line(shirt,[(592,730),(644,778),(673,822)],3,rim,14)
     line(shirt,[(753,732),(677,815),(615,941)],19,shade,5,7)
@@ -330,7 +336,9 @@ def steward():
         line(f,[(x-50,637),(x,635),(x+50,635)],[1,5,1],ink,10)
         line(f,[(x-40,648),(x,652),(x+34,654)],[.5,2,.25],'975d48',6)
         line(f,[(mid+18*s,618),(mid+s*61,682),(mid+s*83,709)],[.4,2.6,.5],'ac6e50',6)
+        extra('brow'+side(s),(mid+s*85,542,f(mid+s*85,542)),(mid+s*85,518,f(mid+s*85,542)))
         patch(f,[(mid+s*u,v) for u,v in [(18,537),(76,518),(142,538),(162,556),(120,552),(147,566),(81,561),(21,570),(48,547)]],hair,9,11,(mid+s*85,542),edge='3e302f')
+        bind('head')
     patch(f,[(624,717),(698,667),(764,720),(768,807),(783,852),(722,815),(702,875),(673,818),(642,858),(630,791)],hair,10,35,(697,757),edge='443332',bevel=.10)
     for i in range(3):line(f,[(658+i*35,717),(656+i*35,758),(650+i*35,800)],[.5,2.5,.2],'8f7861',42-i*2)
     # The monocle is an open gilt frame, so the pupil stays readable.
@@ -347,6 +355,12 @@ def steward():
     robe=torso([(747,70,64),(774,104,87),(852,137,104),(985,127,116),(1082,135,122),(1210,151,132),(1274,155,131),(1291,151,128)],wine,.8,.013)
     line(robe,[(768,775),(706,843),(650,948)],[14,16,15],bronze,5,6)
     bind('pelvis')
+    seam(robe,(571,1260),(824,1260),7,'edb867',22)
+    # Broken gold fret, alternating in mirror pairs at the hem.
+    for j in (-3,-2,-1,0,1,2,3):
+        x=mid+j*35
+        line(robe,[(x-17,1248),(x-17,1230),(x+8,1230),(x+8,1240),(x-5,1240)],2.45,'bf8445',6,1,6)
+        line(robe,[(x-14,1248),(x+17,1248)],1.6,'edb867',6,1,5)
     loft([(1271,156,134),(1285,157,134),(1290,151,131)],dark,.8)
     loft([(1065,146,130),(1107,146,130)],dark,.84)
     for i in range(2):
@@ -381,9 +395,13 @@ def smith():
         ear(mid+218*s,568,s)
         x=mid+113*s
         blush(f,mid+155*s,606,28,'e4966d')
+        eyelid(s,x,564,f(x,564))
         iris(f,x,564,31,54,'728cca','304672','9ac4e9',s*.06)
+        extra('lash'+side(s),(x,518,f(x,518)),(x,496,f(x,518)))
         line(f,[(x-44*s,530),(x-17*s,512),(x+19*s,517),(x+48*s,552)],[3,9,8,1],eye,18,4)
+        extra('brow'+side(s),(x,480,f(x,480)),(x,458,f(x,480)))
         line(f,[(mid+s*57,502),(mid+s*119,483),(mid+s*168,468)],[15,12,4],hair,10)
+        bind('head')
         patch(f,[(mid+u*s,v) for u,v in [(143,666),(162,662),(155,631),(192,648),(181,677),(162,686)]],hair,6,6,(mid+s*170,662))
     for j in range(-3,4):
         line(f,[(mid+j*15-9,575+abs(j)*2),(mid+j*15+15,592+abs(j)*2)],2,'ce7e59',4,1)
@@ -401,6 +419,9 @@ def smith():
         for t in [.42,.52,.6]:rope([lerp(b,c,t),lerp(b,c,t+.016)],35,'bb7754',13)
     neck(693,skin,43)
     shirt=torso([(696,55,56),(714,95,76),(763,108,83),(885,113,95),(943,118,99),(973,105,91)],tee)
+    for x,y,d in [(727,880,2),(752,899,4),(762,892,2),(749,886,1.4),(721,861,3),(667,910,1.5),(762,870,1)]:
+        oval(shirt,x,y,d*1.2,d,'867361',5,1,n=8)
+    dry_stroke(shirt,[(767,920),(774,910),(790,888)],3,'a3937e',5)
     line(shirt,[(606,850),(628,884),(657,915)],[1,4,.4],'a99e8b',3)
     bind('pelvis')
     sash=loft([(941,116,99),(954,120,106),(994,119,103),(1010,110,98)],blue,.79,32,[1.05,1,.96,.86],fold=.016)
@@ -417,56 +438,123 @@ def smith():
         x=mid+s*59
         rope([(x,706,0),(x+5*s,712,53),(x+6*s,752,82),(x,825,92)],[22,23,24,25],tow,14,4,.56)
         rope([(x-12*s,707,30),(x-5*s,724,80),(x-15*s,782,102),(x-14*s,821,104)],[.5,4,3,1],'5392ae',7,4)
+        for j in range(-3,4):
+            rope([(x+6*j,806,100),(x+6*j+1,821,103),(x+6*j+1.5*sin(j),831+3*cos(5*j),105)],
+                 [2.5,2,1],'abd1dc' if j%2 else '77aac5',6,2)
         rope([(x+1,804,91),(x,810,92)],26,'b1dfeb',14,flat=.68)
+
+def dry_stroke(f,path,size,pigment,depth=5):
+    """Taper the two ends independently, like a split brush lifting off the silk."""
+    line(f,path,[.35]+[size]*(len(path)-2)+[.18],pigment,depth,2,5)
+
+def seam(f,a,b,lift,thread,count):
+    for i in range(count):
+        lo=(i+.12)/count;hi=(i+.68+.1*sin(5*i))/count
+        x,y=a;dx,dy=b[0]-x,b[1]-y
+        line(f,[(x+dx*lo,y+dy*lo),(x+dx*hi,y+dy*hi+.9*cos(i))],1.15,thread,lift,1,5)
+
+def eyelid(s,x,y,depth):
+    extra('lid'+side(s),(x,y,depth),(x,y-24,depth))
 
 def wang():
     configure(732,306,1225,710,1005,64,1181,[(87,762,-4),(157,870,3),(193,984,28)])
-    red='e45939';band='f6c331';hair='b8ab88';shade='76634e';leafc='afbb54'
-    prof=[(364,32,49),(403,156,133),(464,194,170),(536,217,193),(620,220,187),(669,208,172),(696,174,144),(707,114,103),(711,43,59)]
-    f=face(prof,'f2d09b',.74)
-    hairline(prof,[(496,586),(557,503),(851,495),(951,585)],670,shade,hair)
+    red='c84d34';band='edb24c';hair='c4b499';shade='6d5445';leafc='a6ad52'
+    # Broad lower cheeks with a long, uneven jaw. Keep the nose spectacles clear.
+    prof=[(364,32,49),(403,156,133),(464,194,170),(530,213,190),(569,216,191),
+          (594,220,190),(623,224,188),(652,219,181),(679,204,165),(699,167,146),
+          (707,114,108),(711,43,59)]
+    f=face(prof,'f0ca9d',.696)
+    hairline(prof,[(496,589),(557,509),(851,496),(951,585)],670,shade,hair,3)
     extra('braid',(777,646,-117),(936,760,-77))
     for i in range(6):
         ball((802+i*22,677+i*12,-106+i*5),(23-i*2,25-i*2,24-i*2),hair if i%2 else shade,12,8,tilt=-.58)
     rope([(916,742,-79),(939,737,-73),(969,709,-77)],[9,15,1],hair,12,3)
     rope([(916,741,-79),(938,755,-63),(961,759,-60)],[9,12,1],hair,10,3)
+    rope([(910,738,-76),(921,743,-76)],[15,14],'a63828',12)
     bind('head')
-    hat=[(316,30,31),(320,79,78),(335,125,114),(370,170,149),(406,201,183),(455,221,212),(494,226,215)]
-    cap=loft(hat,red,.96,48,[1,1.05,1.04,1.02,1,.97,.9])
-    loft([(465,227,217),(469,231,221),(498,231,221),(504,229,216)],band,.96,48,[.89,1.06,1,.83])
-    ball((718,317,21),(19,16,19),band)
+    hat=[(314,29,37,720),(321,76,87,720),(339,123,124,722),(368,166,161,728),
+         (416,204,191),(451,220,209),(499,226,215)]
+    def lean(p,a,i):
+        x,y,z=p
+        return x,y-.045*(x-mid)-.034*z+2*sin(3*a+.2),z
+    loft(hat,red,.902,48,[.96,1.08,1.06,1,.97,.91,.85],lean,.013)
+    def cap(x,y):return surface(hat,.902)(x,y+(x-mid)*.045+6)
+    belt=[(466,227,217),(469,231,221),(494,231,221),(502,229,216)]
+    loft(belt,band,.94,48,[.83,1.03,.99,.78],lean)
+    ball((716,318,21),(17,17,20),band)
+    stud((711,309,34),6,'ffe6a5')
     for i in range(6):
         a=(i+.5)*tau/6
-        rope([(mid+(rx+2)*sin(a),y-1,(rd+2)*cos(a)) for y,rx,rd in hat[:-1]],3,'b8392c',7,2)
-    for x,y,w,a in [(605,437,22,-.58),(728,406,40,-.27),(863,387,19,-.78)]:leaf(cap,x,y,w,11,a,leafc,6)
+        path=[lean((cx+(rx+3)*power(sin(a),.902),y-1,(rd+3)*power(cos(a),.902)),a,0)
+              for y,rx,rd,cx,z in (sec(row) for row in hat[:-1])]
+        rope(path,[.8,1.8,2.3,2.1,2.4,1.4],'953325',7,2)
+        rope([(x-3,y,z+1) for x,y,z in path[1:]],[.2,1.45,1.65,1.3,.4],'ee8655',6,2)
+    trim=surface(belt,.94)
+    line(trim,[(542,478),(655,469),(757,464),(874,460),(929,460)],[1,2,2,2,1],'ffda80',2,4)
+    seam(trim,(572,500),(887,486),3,'b66432',24)
+    for x,y,w,a in [(605,437,22,-.58),(728,406,39,-.27),(863,387,19,-.78)]:leaf(cap,x,y,w,11,a,leafc,6)
+    dry_stroke(cap,[(646,391),(673,363),(704,352)],2.6,'eb8959',7)
+    dry_stroke(cap,[(643,385),(656,369),(670,361)],1.7,'ed9663',7)
     for s in SIDES:
         ear(mid+222*s,607,s)
-        x=mid+s*132
-        oval(f,x,591,43,33,'abe1e4',4,3,angle=s*.06,e=.61,edge='#5d3d35')
-        oval(f,x,578,19,20,'356677',9,2)
-        oval(f,x-25,591,7,10,white,10,2,angle=-.6)
-        line(f,[(x-52*s,568),(x-11*s,563),(x+48*s,576)],[2,8,4],eye,14)
-        line(f,[(x-41*s,610),(x,621),(x+39*s,614)],[1,3,1],ink,12)
-        line(f,[(x-35*s,627),(x-16*s,637),(x+18*s,628)],[.6,2,.5],'af7959',6)
-        patch(f,[(mid+s*u,v) for u,v in [(47,537),(85,501),(82,523),(150,493),(183,526),(148,514),(83,557)]],hair,7,8,(mid+s*98,529),edge=shade)
-        line(f,[(mid+s*53,624),(mid+s*87,658),(mid+s*105,672)],[.5,2,1],'b47d5b',5)
+        x=mid+s*131; y=588-s*3
+        # Dry rouge at the cheekbones, red graphite hatching across the bridge.
+        for i in range(6):
+            u=mid+s*(166+i*5.6);v=605+i*1.6+sin(i*2)*4
+            dry_stroke(f,[(u-5,v+8),(u,v),(u+3,v-7)],1.3,'cd7451',4)
+        for i in range(7):
+            u=mid+s*(3+i*8);v=582+i*1.6+sin(i)*2
+            dry_stroke(f,[(u-8,v+8),(u,v),(u+9,v-8)],1.05,'ce7953',5)
+            if i<5:dry_stroke(f,[(u-9,v-6),(u,v+1),(u+7,v+8)],.82,'d78a60',5)
+        eyelid(s,x,y+7,f(x,y))
+        oval(f,x,y,42,30,'b4d9d8',5,3,angle=s*.075,e=.64,edge='65453b')
+        oval(f,x-s*4,y-10,18,19,'375e68',9,2)
+        oval(f,x-s*5,y-12,10,13,'273945',12,1)
+        oval(f,x-24,y+1,7,9,white,11,2,angle=-.6)
+        extra('lash'+side(s),(x,y-26,f(x,y-26)),(x,y-46,f(x,y-26)))
+        line(f,[(x-51*s,y-20),(x-9*s,y-27),(x+33*s,y-20),(x+55*s,y-12)],[1,8,5,1],eye,18)
+        bind('lid'+side(s))
+        line(f,[(x-41*s,y+20),(x,y+30),(x+41*s,y+24)],[1,3.6,1],ink,12)
+        bind('head')
+        line(f,[(x-35*s,627),(x-16*s,637),(x+18*s,628)],[.6,2,.5],'a5674f',6)
+        dry_stroke(f,[(x+38*s,608),(x+48*s,603),(x+55*s,597)],1.6,'854834',5)
+        extra('brow'+side(s),(x,532,f(x,532)),(x,508,f(x,532)))
+        patch(f,[(mid+s*u,v+4-s*3) for u,v in [(47,537),(85,501),(82,523),(150,493),(183,526),(148,514),(83,557)]],hair,7,8,(mid+s*98,530),edge=shade)
+        dry_stroke(f,[(x-61*s,543),(x-38*s,534),(x-14*s,520)],2.4,'efe0b8',16)
+        bind('head')
+        line(f,[(mid+s*53,624),(mid+s*87,658),(mid+s*105,672)],[.5,2,1],'a8654a',5)
     line(f,[(715,613),(728,610),(750,613)],2.8,'52342a',14)
     for x in [705,752]:
         oval(f,x,613,13,12,ink,10,3)
         oval(f,x,612,10,9,'9fd9db',14,4)
         oval(f,x-3,608,3,3,white,18,1,n=12)
-    patch(f,[(610,722),(648,678),(690,658),(734,652),(777,656),(826,677),(855,715),(799,704),(785,724),(747,709),(703,737),(688,708)],hair,16,30,(731,684),edge=shade,bevel=.065)
+    extra('whiskers',(729,669,154),(729,693,155))
+    patch(off(f,7),[(606,719),(648,678),(690,658),(734,652),(777,656),(826,677),(859,719),(799,704),(785,724),(747,709),(703,737),(688,708)],hair,16,30,(731,684),edge=shade,bevel=.065)
     for i in range(3):
-        line(f,[(707+46*i,674),(688+46*i,693),(669+46*i,708)],[1,4,1],shade,42-i*3)
+        line(f,[(707+46*i,674),(688+46*i,693),(669+46*i,708)],[1,4,1],shade,49-i*3)
+        dry_stroke(f,[(712+39*i,667),(706+39*i,678),(687+39*i,696)],2,'efe0b8',51)
     for s in SIDES:
-        feet(s,mid+64*s,1181,58,'793f31','404d59',981,57)
+        feet(s,mid+64*s,1181,58,'723833','374653',981,57)
         arm(s,arms[s],[38,44,48],red,band,31)
+        bind('forearm'+side(s))
+        a,b,c=arms[s]
+        rope([lerp(b,c,.672),lerp(b,c,.70)],51,'8c3527',18)
+        rope([lerp(b,c,.73),lerp(b,c,.75)],54,'ffe29c',18)
+        bind('foot'+side(s))
+        rope([(mid+s*78,1187,56),(mid+s*76,1197,81),(mid+s*88,1201,97)],[2,2.9,.45],'bd7346',8,3)
     neck(714,skin)
-    g=torso([(700,60,66),(728,95,78),(780,88,86),(843,94,90),(967,121,109),(1026,126,109)],red)
-    line(g,[(723,717),(721,743),(717,776)],[4,4,2],'90241b')
-    for y in [738,753]:line(g,[(704,y),(738,y+4)],3,'78231d',8)
-    line(g,[(631,1006),(681,939),(735,907),(768,797)],[3,4,3,1],'adb05b',4,6)
-    for x,y,w,a in [(670,970,25,-.56),(743,959,19,-.39),(691,887,34,-1.05),(754,874,41,-.66),(741,798,24,-1.42),(781,782,32,-.88)]:leaf(g,x,y,w,12,a,'d3cd71',7)
+    g=torso([(700,60,66),(728,95,78),(780,91,86),(843,98,93),(910,112,105),(966,122,112),(1016,125,112),(1026,126,109)],red,.83,.018)
+    line(g,[(723,717),(721,743),(717,776)],[4,4,2],'812b24')
+    for y in [738,753]:
+        line(g,[(704,y),(738,y+4)],3,'742723',8)
+        stud(point(g,736,y+4,10),4,'ffd686')
+    line(g,[(631,1006),(681,939),(735,907),(768,797)],[3,4,3,1],'97743d',5,6)
+    for x,y,w,a in [(670,970,25,-.56),(743,959,19,-.39),(691,887,34,-1.05),(754,874,41,-.66),(741,798,24,-1.42),(781,782,32,-.88)]:
+        leaf(g,x,y,w,12,a,'c5c369',8)
+        dry_stroke(g,[(x-6,y-3),(x-1,y-6),(x+6,y-11)],1.55,'ffe694',13)
+    dry_stroke(g,[(832,906),(817,957),(793,990)],5,'a43c2e',4)
+    dry_stroke(g,[(829,939),(821,962),(813,977)],2.2,'eb8959',6)
+    seam(g,(638,1010),(828,1011),4,'ffb56c',19)
 
 def shop():
     configure(729,270,1258,791,1010,59,1229,[(75,848,-5),(119,927,1),(152,1018,20)])
@@ -480,7 +568,9 @@ def shop():
         x=mid+122*s
         blush(f,x,696,54,'f3a184')
         line(f,[(x-47*s,681),(x-22*s,651),(x+7*s,648),(x+28*s,663),(x+45*s,698),(x+63*s,686)],[2,8,9,8,6,.6],eye,10,4)
+        extra('brow'+side(s),(x,597,f(x,597)),(x,570,f(x,597)))
         line(f,[(x-63*s,594),(x-27*s,593),(x+4*s,599),(x+35*s,615)],[6,10,7,1],hair,10)
+        bind('head')
         # Tapered loose locks beside the cheeks.
         path=[(mid+202*s,581,23),(mid+209*s,662,65),(mid+205*s,751,64),(mid+201*s,799,72),(mid+175*s,821,90)]
         rope(path,[27,27,24,22,1],hair,15,3,1.25)
@@ -498,6 +588,11 @@ def shop():
         a=tau*j/9
         rope([(725+51*sin(a),406,-32+38*cos(a)),(736+70*sin(a),343,-35+64*cos(a)),(725+48*sin(a+.35),303,-39+39*cos(a+.35)),(738,286,-38)],[19,37,30,15],light if j%2==0 else hair,12,4,1.3)
     rope([(584,424,-71),(801,350,-49),(942,307,-32)],[4,7,11],'865636',12)
+    extra('pendant',(939,308,-32),(939,358,-29))
+    rope([(940,308,-32),(941,355,-26),(939,395,-20)],1.8,'c78738',6)
+    for y in (328,345,361):stud((941,y,-27),5,'eabb70')
+    ball((939,382,-20),(9,16,9),'74bfab',12,7)
+    bind('head')
     stud((942,307,-32),12,'af773e')
     for s in SIDES:
         feet(s,mid+s*59,1229,42,'594b3a',skin,1122,34)
@@ -509,6 +604,13 @@ def shop():
     loft([(934,83,72),(956,86,74)],yellow,.81)
     bind('pelvis')
     g=loft([(993,87,77),(1012,97,82),(1067,109,97),(1174,114,101),(1195,115,106),(1201,110,100)],skirt,.86,40,[1,1,1.05,1,.92,.8],fold=.021)
+    # A single stalk stitched in the folds of the skirt.
+    seam(g,(652,1174),(813,1174),8,'88c2ae',16)
+    dry_stroke(g,[(667,1167),(683,1131),(712,1102)],2,'ddd08e',8)
+    for j in range(4):
+        x,y=676+j*8,1146-j*11
+        leaf(g,x+7,y,5,11,-.9,'e6c674',9)
+        leaf(g,x-7,y-7,4,9,.38,'c2d5ad',9)
     line(g,[(811,1010),(784,1079),(753,1125),(720,1148)],[1,5,4,.3],'2c646e',5,6)
     bind('chest')
     rope([(631,975,30),(625,961,-22),(720,867,-86),(788,827,-46),(792,824,43)],18,'384f50',14,5,.42)
@@ -533,12 +635,15 @@ def ailin():
         x=mid+111*s
         oval(f,x+s*11,699,34,25,'f3aa96',8,2.5,angle=-s*.12)
         for u,v in [(1,4),(14,-6),(-7,-10)]:oval(f,x+s*(9+u),697+v,3.4,4,'874133',12,1,n=9)
+        eyelid(s,x,627,f(x,627))
         oval(f,x,627,35,51,'543131',6,3,angle=s*.045,e=.78)
         oval(f,x,626,31,47,'90e7d7',10,2,angle=s*.045,e=.78)
         oval(f,x,605,30,24,'6bb7ad',14,2,s*.05)
         line(f,[(x-25,612),(x-10,623),(x+9,624),(x+24,612)],[1,3,3,1],'215050',18,3)
         line(f,[(x-28*s,586),(x+6*s,592),(x+26*s,604)],[2,5,2],white,17,3)
+        extra('lash'+side(s),(x,581,f(x,581)),(x,560,f(x,581)))
         line(f,[(x-40*s,583),(x-17*s,576),(x+17*s,584),(x+50*s,612)],[1,7,9,2],eye,21,4)
+        bind('head')
         line(f,[(x+15*s,670),(x+21*s,680)],[3,.6],eye,9,1)
         line(f,[(x+5*s,671),(x+6*s,681)],[2.6,.6],eye,9,1)
         patch(f,[(mid+s*u,v) for u,v in [(73,543),(100,535),(112,542),(81,560),(71,558)]],'ceb463',7,5,sub=2,edge='95743c')
@@ -588,6 +693,13 @@ def ailin():
         return [('pelvis',1-w),('thigh.L',w*side_mix),('thigh.R',w*(1-side_mix))]
     bind(skirt_skin)
     skirt=loft([(908,95,77),(937,112,86),(987,125,100),(1074,141,127),(1101,143,128),(1112,134,123)],pink,.88,48,[.9,.97,1,1,.93,.84],fold=.026)
+    seam(skirt,(535,1081),(752,1081),8,'f7d1d7',20)
+    for dx in (-92,-46,0,46,92):
+        x,y=mid+dx,1057+cos(dx*.08)*4
+        for j in range(5):
+            a=tau*j/5
+            oval(skirt,x+sin(a)*7,y+cos(a)*7,4.4,4.8,'fce5da',8,1,n=8)
+        oval(skirt,x,y,3.7,3.7,'e8aa49',9,1,n=8)
     loft([(1090,144,130),(1097,144,131),(1104,142,129)],'#b44970',.88,48,fold=.026)
     bind('pelvis')
     ball((mid,937,103),(40,18,28),edge)
@@ -612,12 +724,16 @@ def zhou():
         x=mid+119*s
         y=549+9*s
         b=22+6*s
+        eyelid(s,x,y,f(x,y))
         oval(f,x,y,52,b,'fff2d9',4,2,e=.72)
         oval(f,x,y,33,b+1,'70949e',8,3,e=.75)
         oval(f,x+2,y-2,7,b*.74,'223142',12,2,e=.74)
         oval(f,x-14,y-6,7,4,white,14,2,n=12)
+        extra('lash'+side(s),(x,y-b,f(x,y-b)),(x,y-b-24,f(x,y-b)))
         line(f,[(x-59,y-b+5),(x+1,y-b-6),(x+43,y-b),(x+64,y-b+13)],[2,8,7,1],eye,16)
+        bind('lid'+side(s))
         line(f,[(x-56,y+b+1),(x-3,y+b-2),(x+58,y+b+6)],[1,5,1],'57382d',10)
+        bind('head')
         line(f,[(x-32*s,y+b+11),(x,y+b+24),(x+21*s,y+b+19)],[.6,2,.4],'9a5d42',6)
         line(f,[(mid+s*39,572),(mid+s*81,635)],[.8,2.6],'ac714c',5)
         for i in range(4):
@@ -642,6 +758,10 @@ def zhou():
     line(d+44,[(x-3,y-9),(x,y),(x+8,y)],1.5,'353033',1,1)
     neck(708,tan,37)
     g=torso([(729,49,48),(744,81,60),(783,93,73),(816,94,78),(932,116,104),(998,121,109),(1020,119,106)],shirt)
+    patch(g,[(723,859),(774,852),(777,906),(754,919),(726,911)],'f4eace',4,1,(749,888))
+    seam(g,(725,865),(774,858),9,'bfa579',6)
+    dry_stroke(g,[(588,921),(601,951),(642,984)],3,'dac7a9',6)
+    dry_stroke(g,[(592,947),(604,971),(617,978)],2,'e6d7ba',6)
     ball((692,744,45),(37,33,31),tan)
     line(g,[(625,746),(614,766),(614,807),(608,834)],5,'efe8d0',2)
     line(g,[(757,746),(769,766),(770,807),(776,834)],5,'efe8d0',2)
@@ -672,15 +792,19 @@ def animate(rig,nm,index):
             q=Quaternion((0,0,1),radians(z))@Quaternion((1,0,0),radians(x))@Quaternion((0,1,0),radians(y))
             p.rotation_quaternion=basis.inverted()@q@basis
             p.keyframe_insert(data_path='rotation_quaternion',frame=frame)
-        for frame in range(1,frames+2,2 if mode=='Walk' else 3):
+        for frame in range(1,frames+2,1 if 'lid.L' in pb else 2 if mode=='Walk' else 3):
             t=tau*(frame-1)/frames
             talk=mode=='Talk';walk=mode=='Walk'
             r=sin(t);sway=sin(t-.43)
             beat=.5-.5*cos(t)
             rot('spine',.75*r, .45*sway, (.7 if not walk else -4)*r)
             rot('chest',.5*r+1.1*beat*talk, .48*sway, (1 if not walk else -3)*r)
-            rot('head',-10+(3.6*sin(2*t-.4) if talk else 1.45*sway),
-                (2.4 if talk else 1.05)*r, (1.1 if walk else 4 if talk else 2.1)*cos(t)*(-1 if index%2 else 1))
+            # Quick glances, an appraising tilt, the smith's short nod and Zhou's slow answer.
+            tilt=(-9,-12,-11,-14,-10,-12,-9)[index]
+            answer=(2.2,2.5,4.7,3.6,3.1,3.8,2.9)[index]
+            turn=(6.2,-3.8,1.5,0,-3.5,4.2,5.3)[index]*beat
+            rot('head',tilt+(answer*sin(2*t-.4) if talk else 1.45*sway),
+                (2.4 if talk else 1.05)*r, (1.1 if walk else 4 if talk else 2.1)*cos(t)*(-1 if index%2 else 1)+(0 if walk else turn))
             if nm=='Ailin' and not walk:
                 p=pb['pelvis']
                 p.location=Vector((0,0,0))
@@ -696,7 +820,7 @@ def animate(rig,nm,index):
             for sign in SIDES:
                 suf=side(sign)
                 if nm!='OfficialSteward':
-                    gesture=beat if talk and sign==[1,1,-1,1,1,-1,-1][index] else 0
+                    gesture=beat*(.64,0,.9,1,.78,.85,.59)[index] if talk and sign==[1,1,-1,1,1,-1,-1][index] else 0
                     rot('arm'+suf,(21*r*sign if walk else 1.1*sway*sign-gesture*22),-sign*(1+.9*r+gesture*10),0)
                     rot('forearm'+suf,-4-gesture*(46+5*sin(2*t))-(10 if walk else 0),sign*gesture*7,-sign*gesture*12)
                     rot('hand'+suf,-4*gesture,sign*gesture*7,0)
@@ -709,9 +833,37 @@ def animate(rig,nm,index):
                     rot('foot'+suf,15*swing-bend*.58)
                 if 'plait'+suf in pb:rot('plait'+suf,5*sin(2*t-.5) if walk else 2*r,sign*(2+1.5*sway),2*r)
                 if 'tie'+suf in pb:rot('tie'+suf,3*sway,sign*(4+3*r))
+            # The pivot of each lid is at the crease, so the eyeliner stays
+            # visible when the iris folds shut. Animate at 30 Hz across a blink.
+            def pulse(begin,end):
+                return math.sin(pi*clamp(((frame-1)/frames-begin)/(end-begin)))**2
+            blink=(.30,.52,.17,.72,.40,.56,.35)[index]
+            close=pulse(blink,blink+(.14 if talk else .11)) if not walk else 0.
+            travel={'Blacksmith':51,'TeaOwner':32,'Clerk':42,'AhWang':42,'Ailin':52,'Collector':32}.get(nm,24)
+            for sign in SIDES:
+                key='lid'+side(sign)
+                if key in pb:
+                    joint=pb[key]
+                    joint.scale=(1,1-.933*close,1)
+                    joint.keyframe_insert(data_path='scale',frame=frame)
+                    joint.location=joint.bone.matrix_local.to_quaternion().inverted()@Vector((0,unit*(11 if nm=="TeaOwner" else 22)*close,0))
+                    joint.keyframe_insert(data_path='location',frame=frame)
+                key='lash'+side(sign)
+                if key in pb:
+                    lash=pb[key]
+                    lash.location=lash.bone.matrix_local.to_quaternion().inverted()@Vector((0,-unit*6*close,-unit*(travel if nm!='LaoZhou' else 22+6*sign)*close))
+                    lash.keyframe_insert(data_path='location',frame=frame)
+                key='brow'+side(sign)
+                if key in pb:
+                    brow=pb[key]
+                    lift=pulse(.03,.45) if talk else pulse(.39,.68)
+                    brow.location=(0,unit*((15 if sign>0 else 5)*lift-3*close),0)
+                    brow.keyframe_insert(data_path='location',frame=frame)
+            if 'whiskers' in pb:rot('whiskers',(-3-6*sin(3*t))*talk+1.4*sway,1.4*r,2*sway)
             if 'braid' in pb:rot('braid',3*sway,3*r)
             if 'sash' in pb:rot('sash',-1+.9*sway,2*r)
             if 'fob' in pb:rot('fob',-5,2.8*sway)
+            if 'pendant' in pb:rot('pendant',4*sway,5*sin(t+.22))
         rig.animation_data.action=None
         track=rig.animation_data.nla_tracks.new()
         track.name=mode
@@ -734,6 +886,15 @@ def create(nm,fn,index,mat):
     for idx,face in enumerate(faces):
         for v in face:uv.extend((clamp((tints[v]-.5)/.7,.015,.985),(colors[idx]+.5)/256))
     layer.data.foreach_set('uv',uv)
+    # Project ink on the rest mesh. Strokes follow the arm as it bends and
+    # the colour-atlas UV remains strictly inside each swatch.
+    paper=m.uv_layers.new(name='Paper')
+    coords=array('f')
+    for idx in m.loops:
+        x,y,z=verts[idx.vertex_index]
+        coords.extend((x+.43*y+.035*sin(z*9),z-.29*y+.017*cos(x*15)))
+    paper.data.foreach_set('uv',coords)
+    m.uv_layers.active_index=0
     bm=bmesh.new();bm.from_mesh(m)
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
     bm.to_mesh(m);bm.free()

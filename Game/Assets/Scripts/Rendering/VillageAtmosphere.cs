@@ -57,16 +57,16 @@ public sealed class VillageLighting : IDisposable
     static readonly Key[] Day =
     {
         // hour  elevation / azimuth   energy   sun       sky       horizon   wash     low mist
-        new( 6,    19, -76,   .87f, 0xffbd83, 0x869acc, 0xffdfc9, 0xf2e4fa, .88f),
-        new( 8,    33, -62,  1.16f, 0xffdfaf, 0x459ff1, 0xb6e6ff, 0xfff4ec, .17f),
-        new(12,    49, -32,  1.40f, 0xfff0dd, 0x2186ec, 0x98dcff, 0xffffff, .03f),
-        new(15,    44,   9,  1.31f, 0xffe7bc, 0x308ff1, 0xa6e2ff, 0xfff9ed, .05f),
-        new(16,    37,  29,  1.24f, 0xffd999, 0x479deb, 0xc0e5ff, 0xffefdd, .10f),
-        new(17,    27,  49,  1.06f, 0xffb15f, 0x8785ba, 0xffc593, 0xffdab7, .36f),
-        new(18,    19,  71,   .86f, 0xff9554, 0x685f9e, 0xffa681, 0xffc9bb, .50f),
-        new(19,    23,  97,   .58f, 0xb0bbff, 0x393975, 0x996f99, 0xb1afe9, .52f),
-        new(20,    34, 118,   .55f, 0x9cc9ff, 0x192855, 0x566b99, 0x839fe1, .38f),
-        new(24,    52, 159,   .49f, 0x8ebcff, 0x0e183d, 0x415780, 0x718fce, .48f)
+        new( 6,    19, -76,   .86f, 0xffc18f, 0x91a9b2, 0xffe1c6, 0xf3e8ee, .83f),
+        new( 8,    33, -62,  1.12f, 0xffdeb3, 0x78b2c4, 0xf0e9d3, 0xfff3e8, .33f),
+        new(12,    49, -32,  1.29f, 0xfff6e7, 0x64aabf, 0xd4e7df, 0xf6fbff, .09f),
+        new(15,    44,   9,  1.28f, 0xffe9c2, 0x72aebc, 0xe3e8d3, 0xfff8ed, .14f),
+        new(16,    37,  29,  1.21f, 0xffdc9e, 0x82adb5, 0xf6e2c0, 0xffefdd, .21f),
+        new(17,    27,  49,  1.03f, 0xffb877, 0x918da9, 0xffc499, 0xffdbb9, .39f),
+        new(18,    19,  71,   .85f, 0xff9f64, 0x645e88, 0xf5ad86, 0xffcfbd, .51f),
+        new(19,    23,  97,   .58f, 0xb1c2e6, 0x394164, 0xb6898e, 0xb9bbdc, .48f),
+        new(20,    34, 118,   .54f, 0xa5d2eb, 0x213452, 0x627f93, 0x90aedd, .35f),
+        new(24,    52, 159,   .48f, 0x9cc9ed, 0x102442, 0x486179, 0x819ecc, .42f)
     };
 
     static readonly int Pigment = Shader.PropertyToID("_VillagePigment");
@@ -90,6 +90,8 @@ public sealed class VillageLighting : IDisposable
     readonly bool temperature, outside;
     readonly Quaternion rotation;
     readonly List<Light> lamps = new();
+    readonly RiverTrades trades;
+    readonly HewanScenery scenery;
     float lastHour = -1;
     bool disposed;
 
@@ -112,7 +114,9 @@ public sealed class VillageLighting : IDisposable
             background = camera.backgroundColor;
             if (!outside) camera.clearFlags = CameraClearFlags.SolidColor;
         }
+        scenery = new HewanScenery(scene);
         if (!outside) return;
+        trades = new RiverTrades(scene, scenery.Ready);
         var paintedSky = Resources.Load<Material>("Rendering/VillageSky");
         if (paintedSky != null)
         {
@@ -126,7 +130,7 @@ public sealed class VillageLighting : IDisposable
             Lamp("悬灯牌楼", new Vector3(side * 1.35f, 2.78f, -.73f));
             Lamp("门前双灯", new Vector3(side * 1.53f, 1.66f, -.42f));
         }
-        Lamp("王老板茶摊", new Vector3(-.8f, 2.25f, -1.74f));
+        Lamp("王老板茶摊", new Vector3(-2.38f, 2.38f, -1.884f));
         Lamp("杂货摊", new Vector3(-.8f, 2.25f, -1.74f));
         Lamp("铁匠铺外炉", new Vector3(-.8f, 2.25f, -1.74f));
         Lamp("WorkshopSouthMarker", new Vector3(0, 2.5f, .6f));
@@ -154,6 +158,7 @@ public sealed class VillageLighting : IDisposable
         if (disposed || hour == lastHour || scene != SceneManager.GetActiveScene()) return;
         lastHour = hour;
         owner = this;
+        scenery.Bind();
         int i = 1;
         while (hour > Day[i].hour) ++i;
         Key a = Day[i - 1], b = Day[i];
@@ -191,8 +196,10 @@ public sealed class VillageLighting : IDisposable
         }
         else
         {
-            // The cutaway rooms expose a large area beyond the floor at the top of the frame.
-            if (camera != null) camera.backgroundColor = Color.Lerp(zenith, horizon, .45f) * .52f;
+            // Leave the paper around the room empty, dimming it as the lanterns come on.
+            if (camera != null)
+                camera.backgroundColor = Color.Lerp(new Color32(239, 231, 212, 255),
+                    new Color32(117, 108, 98, 255), Mathf.SmoothStep(0, 1, Mathf.InverseLerp(17, 20, hour)));
             wash = Color.Lerp(Color.white, wash, .36f);
             RenderSettings.ambientSkyColor = sky * wash;
             RenderSettings.ambientEquatorColor = middle * wash;
@@ -211,6 +218,7 @@ public sealed class VillageLighting : IDisposable
     static void Clear()
     {
         owner = null;
+        HewanScenery.Reset();
         Shader.SetGlobalVector(Pigment, Vector4.zero);
         Shader.SetGlobalVector(Air, Vector4.zero);
         Shader.SetGlobalVector(Zenith, Vector4.zero);
@@ -222,6 +230,8 @@ public sealed class VillageLighting : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        trades?.Dispose();
+        scenery?.Dispose();
         foreach (var light in lamps)
         {
             if (light == null) continue;

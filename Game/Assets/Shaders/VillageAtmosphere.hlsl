@@ -24,7 +24,14 @@ float VillageCloud(float2 p)
 
 half3 VillageAir(half3 color, float3 world)
 {
-    if (_VillageAir.x < 0.5) return color;
+    if (_VillageAir.x < 0.5)
+    {
+        // The two cutaway rooms look down through the exterior garden.
+        half veil=smoothstep(26.,48.,length(world.xz))*_VillagePigment.a;
+        half edge=smoothstep(31.,72.,length(world.xz))*_VillagePigment.a;
+        half3 haze=lerp(_VillageZenith.rgb,_VillageHorizon.rgb,.45);
+        return lerp(color,haze*half3(.52,.669,.717),(.359*veil+.492*edge));
+    }
     float depth = max(0, -TransformWorldToView(world).z);
     float mist = _VillageAir.y;
     float wind = _VillageAir.z * 3.1;
@@ -33,15 +40,19 @@ half3 VillageAir(half3 color, float3 world)
     float2 projected = world.xz - _VillageOrb.xz * world.y / max(0.25, _VillageOrb.y);
     float cloud = VillageCloud(projected * float2(0.13, 0.22) + float2(wind, wind * 0.31));
     float clearDay = ClearDay();
-    color *= 1 - smoothstep(0.52, 0.78, cloud) * lerp(0.105, 0.035, clearDay) * (1 - night);
+    color *= 1 - smoothstep(0.52, 0.78, cloud) * lerp(0.12, 0.074, clearDay) * (1 - night);
 
     // The follow target is about 29 m from the lens. Reserve the stronger wash for the far bank.
-    float veil = smoothstep(30, 61, depth) * (0.25 + 0.39 * mist - 0.14 * clearDay);
+    float veil = smoothstep(31, 62, depth) * (0.39 + 0.33 * mist - 0.084 * clearDay);
     float reeds = VillageCloud(world.xz * float2(0.24, 0.67) + float2(-wind * 1.25, wind * 0.4));
     float low = (1 - smoothstep(0.2, 6.5, world.y)) * smoothstep(20, 46, depth);
     float ribbon = smoothstep(0.28, 0.76, reeds);
     float fog = veil + low * mist * (0.09 + 0.28 * ribbon);
     half3 haze = lerp(_VillageHorizon.rgb, _VillageZenith.rgb, 0.20 + 0.28 * night);
-    return lerp(color, haze, saturate(fog));
+    // Each farther ridge loses contrast before it loses its silhouette.
+    float farRidge = smoothstep(43.,94.,depth);
+    half3 mineral = lerp(haze, _VillageZenith.rgb * half3(.61,.81,.85), .48);
+    haze = lerp(haze, mineral, farRidge*(1.-night*.52));
+    return lerp(color, haze, saturate(fog+.225*farRidge));
 }
 #endif

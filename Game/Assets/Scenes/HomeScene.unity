@@ -4370,7 +4370,6 @@ MeshRenderer:
   - {fileID: 2100000, guid: ae5c4cd9832406548b049af7a357bfea, type: 2}
   - {fileID: 2100000, guid: 4ae613edff91a9b4d8980b8f5a4c80c0, type: 2}
   - {fileID: 2100000, guid: deea84171d671054fba79b863fb6c5a9, type: 2}
-  - {fileID: 2100000, guid: 57bb1ae59f5679641abbfba8f360dced, type: 2}
   - {fileID: 2100000, guid: 8e98f726c18708948960d78478441c21, type: 2}
   - {fileID: 2100000, guid: 4433a6f7a28c8374baca724334318a0a, type: 2}
   - {fileID: 2100000, guid: cd85cd0b23776dc43aabc2851535648d, type: 2}
@@ -7409,6 +7408,7 @@ MonoBehaviour:
   lookAhead: 4.4
   fieldOfView: 44
   orthographicSize: 13
+  teaStall: {fileID: 0}
 --- !u!1 &2049869226
 GameObject:
   m_ObjectHideFlags: 0

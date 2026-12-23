@@ -241,17 +241,49 @@ public static class WorkshopWhiteboxBuilder
         CreateBox(parent, prefix + "Lintel", new Vector3(doorX, doorHeight + lintelHeight * 0.5f, center.z), new Vector3(doorWidth, lintelHeight, WallThickness), material, true);
     }
 
+    // CreateBox takes a world position. Older furnished rooms baked both sills at (0,.03,0).
+    internal static void AlignThresholds()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("请先退出播放模式。");
+        Scene room = SceneManager.GetSceneByPath(WorkshopScenePath);
+        bool opened = !room.isLoaded;
+        if (opened) room = EditorSceneManager.OpenScene(WorkshopScenePath, OpenSceneMode.Additive);
+        try
+        {
+            if (room.isDirty) throw new InvalidOperationException("工坊有未保存的修改，未改动。");
+            var root = Array.Find(room.GetRootGameObjects(), o => o.name == RootName);
+            if (!root) throw new InvalidOperationException("未找到工坊。");
+            bool changed = false;
+            foreach (string door in new[] { "DoorA", "DoorB" })
+            {
+                var sill = root.transform.Find($"Doors/{door}/{door}Sill");
+                if (!sill || sill.position.sqrMagnitude > .1f || sill.parent.position.sqrMagnitude < 1f) continue;
+                sill.localPosition = new Vector3(0f, .03f, 0f);
+                changed = true;
+            }
+            if (changed)
+            {
+                EditorSceneManager.MarkSceneDirty(room);
+                if (!EditorSceneManager.SaveScene(room)) throw new IOException("工坊门槛未保存。");
+            }
+        }
+        finally
+        {
+            if (opened && room.isLoaded) EditorSceneManager.CloseScene(room, true);
+        }
+    }
+
     static void BuildDoors(Transform parent)
     {
         Transform doorA = CreateGroup(parent, "DoorA");
         doorA.position = new Vector3(DoorACenter.x, 0.05f, DoorACenter.z);
         doorA.rotation = Quaternion.LookRotation(Vector3.back, Vector3.up);
-        CreateBox(doorA, "DoorASill", new Vector3(0f, 0.03f, 0f), new Vector3(DoorWidth, 0.06f, 0.6f), Palette.Wood, false);
+        CreateBox(doorA, "DoorASill", doorA.position + Vector3.up * 0.03f, new Vector3(DoorWidth, 0.06f, 0.6f), Palette.Wood, false);
 
         Transform doorB = CreateGroup(parent, "DoorB");
         doorB.position = new Vector3(DoorBCenter.x, 0.05f, DoorBCenter.z);
         doorB.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
-        CreateBox(doorB, "DoorBSill", new Vector3(0f, 0.03f, 0f), new Vector3(DoorWidth, 0.06f, 0.6f), Palette.Wood, false);
+        CreateBox(doorB, "DoorBSill", doorB.position + Vector3.up * 0.03f, new Vector3(DoorWidth, 0.06f, 0.6f), Palette.Wood, false);
     }
 
     static void BuildBambooArea(Transform parent)
