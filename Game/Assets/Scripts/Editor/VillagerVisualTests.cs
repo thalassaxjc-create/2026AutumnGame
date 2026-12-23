@@ -9,6 +9,13 @@ public sealed class VillagerVisualTests
     [TestCase("XiaoPi")]
     [TestCase("Dog")]
     [TestCase("AuntLi")]
+    [TestCase("NightTrader")]
+    [TestCase("OfficialSteward")]
+    [TestCase("Blacksmith")]
+    [TestCase("TeaOwner")]
+    [TestCase("GoodsMerchant")]
+    [TestCase("Ailin")]
+    [TestCase("LaoZhou")]
     public void VisualHasBoundMeshAndBothDialogueStates(string id)
     {
         var prefab = Resources.Load<GameObject>("Villagers/" + id);
@@ -32,7 +39,11 @@ public sealed class VillagerVisualTests
         Assert.That(controller, Is.Not.Null);
         Assert.That(controller.parameters.Any(p => p.name == "Talking"
             && p.type == AnimatorControllerParameterType.Bool), Is.True);
-        foreach (var state in new[] { "Idle", "Talk" })
+        if (id == "Ailin")
+            Assert.That(controller.parameters.Any(p => p.name == "Walking"
+                && p.type == AnimatorControllerParameterType.Bool), Is.True);
+        var states = id == "Ailin" ? new[] { "Idle", "Talk", "Walk" } : new[] { "Idle", "Talk" };
+        foreach (var state in states)
         {
             var clip = controller.animationClips.Single(c => c.name == state);
             Assert.That(clip.isLooping, Is.True, state);

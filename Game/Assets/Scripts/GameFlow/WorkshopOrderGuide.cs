@@ -611,23 +611,19 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     {
         // The guest waits beside the east window, clear of the hall trigger
         // and the family group. Leave an approach from both the left and south.
-        Vector3 window = uncleTransform.position + new Vector3(5.32f, 0f, 2.62f);
+        Vector3 window = uncleTransform.position + new Vector3(4.14f, 0f, 2.30f);
         if (day != 4)
         {
             WorkshopOrder order = WorkshopOrder.Current;
             if (order != null && order.LessonPrepared && !order.TaughtLesson.HasValue)
                 AilinCompanion.JoinPlayer();
             else
-                AilinCompanion.Ensure(window);
+                AilinCompanion.Ensure(window - Vector3.up * 1.12f);
             return;
         }
         string customerName = "老周";
         var customer = new GameObject(customerName);
         customer.transform.position = window;
-        CreatePrimitivePart(customer.transform, PrimitiveType.Capsule, "Body", Vector3.zero,
-            new Vector3(.64f, .9f, .64f), day == 4 ? new Color32(92, 113, 78, 255) : new Color32(148, 86, 94, 255));
-        CreatePrimitivePart(customer.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, .94f, 0f),
-            Vector3.one * .55f, new Color32(230, 190, 152, 255));
         var collider = customer.AddComponent<CapsuleCollider>();
         collider.center = Vector3.up * .15f;
         collider.height = 2.1f;

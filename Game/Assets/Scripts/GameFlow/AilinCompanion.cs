@@ -7,6 +7,8 @@ public sealed class AilinCompanion : MonoBehaviour
     const float FollowDistance = 1.35f;
     PlayerController player;
     CharacterController body;
+    NpcCharacter character;
+    bool walking;
 
     public static void JoinPlayer()
     {
@@ -14,6 +16,8 @@ public sealed class AilinCompanion : MonoBehaviour
         Vector3 position = player != null
             ? player.transform.position + player.transform.right * .9f
             : Vector3.zero;
+        if (player && player.TryGetComponent<CharacterController>(out var controller) && controller.enabled)
+            position.y = controller.bounds.min.y;
         Ensure(position);
     }
 
@@ -22,11 +26,8 @@ public sealed class AilinCompanion : MonoBehaviour
         if (GameObject.Find("艾琳") != null)
             return;
         var root = new GameObject("艾琳");
-        root.transform.position = position;
-        CreatePart(root.transform, PrimitiveType.Capsule, "Body", Vector3.zero,
-            new Vector3(.64f, .9f, .64f), new Color32(148, 86, 94, 255));
-        CreatePart(root.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, .94f, 0f),
-            Vector3.one * .55f, new Color32(230, 190, 152, 255));
+        // Both the imported character and the follow controller use a foot pivot.
+        root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, 198f, 0f));
         var body = root.AddComponent<CharacterController>();
         body.height = 1.7f;
         body.radius = .3f;
@@ -43,20 +44,35 @@ public sealed class AilinCompanion : MonoBehaviour
     void Awake()
     {
         body = GetComponent<CharacterController>();
+        character = GetComponent<NpcCharacter>();
     }
 
     void OnEnable() => RefreshTalk(WorkshopOrder.Current);
+    void OnDisable() => SetWalking(false);
+
+    void SetWalking(bool moving)
+    {
+        if (walking == moving) return;
+        walking = moving;
+        if (character) character.SetWalking(moving);
+    }
 
     void LateUpdate()
     {
         WorkshopOrder order = WorkshopOrder.Current;
         RefreshTalk(order);
         if (order == null || !order.LessonPrepared || order.TaughtLesson.HasValue || SceneTransitionState.IsLoading)
+        {
+            SetWalking(false);
             return;
+        }
         if (player == null)
             player = FindFirstObjectByType<PlayerController>();
         if (player == null || body == null)
+        {
+            SetWalking(false);
             return;
+        }
 
         Vector3 follow = player.transform.position - player.transform.forward * FollowDistance;
         Vector3 offset = follow - transform.position;
@@ -65,10 +81,13 @@ public sealed class AilinCompanion : MonoBehaviour
             ? Vector3.zero
             : Vector3.ClampMagnitude(offset, 8f * Time.deltaTime);
         motion.y = body.isGrounded ? -1.5f * Time.deltaTime : -8f * Time.deltaTime;
+        Vector3 previous = transform.position;
         body.Move(motion);
-        Vector3 facing = new Vector3(motion.x, 0f, motion.z);
-        if (facing.sqrMagnitude > .0004f)
-            transform.rotation = Quaternion.LookRotation(facing);
+        Vector3 facing = transform.position - previous;
+        facing.y = 0f;
+        SetWalking(facing.sqrMagnitude > .000001f);
+        if (walking)
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(facing), 720f * Time.deltaTime);
     }
 
     void RefreshTalk(WorkshopOrder order)
@@ -81,18 +100,4 @@ public sealed class AilinCompanion : MonoBehaviour
         talk.enabled = introduce || debrief;
     }
 
-    static void CreatePart(Transform parent, PrimitiveType type, string name, Vector3 localPosition, Vector3 scale, Color color)
-    {
-        var part = GameObject.CreatePrimitive(type);
-        part.name = name;
-        part.transform.SetParent(parent, false);
-        part.transform.localPosition = localPosition;
-        part.transform.localScale = scale;
-        Destroy(part.GetComponent<Collider>());
-        var renderer = part.GetComponent<Renderer>();
-        var properties = new MaterialPropertyBlock();
-        properties.SetColor("_BaseColor", color);
-        properties.SetColor("_Color", color);
-        renderer.SetPropertyBlock(properties);
-    }
 }

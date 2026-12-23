@@ -69,7 +69,7 @@ namespace GuiLian.Riverside
             var liDoor=Attach("StreetHouse_CEntranceMarker",li,P(0,0,-3.16f));
             var liFront=Attach("李婶家",liDoor,Vector3.zero);
             Attach("李婶",liFront,P(-.63f,0,-1.04f));
-            Attach("府上管事",official,P(-.76f,0,-4.35f));
+            Attach("府上管事",official,P(-2.118f,0,-4.765f));
             Attach("茶摊招牌",Tea,P(2.60f,2.25f,-.66f));
             Attach("铁匠铺招牌",Smith,P(2.60f,2.25f,-.60f));
             Attach("杂货摊招牌",Goods,P(2.57f,2.25f,-.60f));

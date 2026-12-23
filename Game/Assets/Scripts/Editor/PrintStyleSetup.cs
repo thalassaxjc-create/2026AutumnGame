@@ -121,7 +121,7 @@ public static class PrintStyleSetup
         for (int i = 0; i < passes.Length; i++) material.SetShaderPassEnabled(passes[i], enabled[i]);
     }
 
-    static void Backup(PrintStyleMaterialBackup backups, Material material)
+    internal static void Backup(PrintStyleMaterialBackup backups, Material material)
     {
         if (backups.entries.Exists(entry => entry.target == material)) return;
         var original = new Material(material) { name = material.name + "_Original" };
