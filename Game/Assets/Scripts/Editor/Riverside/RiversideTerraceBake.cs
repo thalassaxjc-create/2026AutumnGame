@@ -139,9 +139,7 @@ namespace GuiLian.Riverside
             }
             var plants = map.Find("阶边 · 果木与矮灌") ?? Group(map,"阶边 · 果木与矮灌");
             PlantBanks(plants);
-            PlantPockets(map.Find("果树 · 巷口与溪岸"),true);
-            PlantPockets(map.Find("竹丛 · 篱落与石埠"),false);
-            PlantPockets(plants,false);
+            RestoreGarden(map);
             BakeStoneLight();
         }
 

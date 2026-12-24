@@ -146,6 +146,31 @@ public static class VillageAtmospherePreview
                 Place("Lane",new Vector3(-46.1f,2.62f,37.39f),12.59f,32f);
                 Place("BambooGate",new Vector3(-66.12f,1.28f,43.2f),13.18f,23f,-19f);
                 Place("Forest",new Vector3(-65.91f,1.614f,41.8f),23.46f,35f);
+                Place("WestGrove",new Vector3(-84.42f,1.6f,37.2f),18.6f,30f,-12f);
+                Place("PathToGrove",new Vector3(-73.31f,1.6f,33.5f),17.7f,35f,16f);
+                Place("RearLane",new Vector3(-49.43f,2.07f,19.4f),19.2f,51f);
+                Place("RearPlan",new Vector3(-50f,1.82f,19.2f),26.9f,86f);
+                Place("MarketStalls",new Vector3(-35.4f,6.7f,51.63f),24f,33f);
+                var follow = lens.GetComponent<CameraFollow>();
+                if (follow.Target)
+                {
+                    Vector3 spawn = follow.Target.position;
+                    follow.Target.position = new Vector3(-46.51f,2.04f,16.29f);
+                    follow.SnapToTarget();
+                    lighting.UpdateSightline(1f);
+                    Shot("BackWalk",12);
+                    Shot("BackWalk",6);
+                    var focus = new Vector3(-48.26f,2.51f,19.82f);
+                    var angle = Quaternion.Euler(35,0,0);
+                    lens.transform.SetPositionAndRotation(focus-angle*Vector3.forward*15.2f,angle);
+                    lighting.UpdateSightline(1f);
+                    Shot("BackWalkDetail",12);
+                    Shot("BackWalkDetail",6);
+                    follow.Target.position = spawn;
+                    follow.SnapToTarget();
+                    lighting.UpdateSightline(1f);
+                }
+                lens.transform.rotation=Quaternion.Euler(35,0,0);
                 var tea = GameObject.Find("王老板茶摊").transform;
                 lens.transform.position = tea.position + new Vector3(10, 20.7f, -29);
                 foreach (int hour in new[] { 6, 12, 18, 19, 22 }) Shot("Market", hour);

@@ -33,7 +33,6 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
 
     public Role MerchantRole => role;
     internal GameObject BodyRoot => role == Role.XiaoPiBucket ? null : appearance;
-    public bool UsesOrdinaryInteractionMarker => role is Role.Blacksmith or Role.GoodsMerchant;
     static bool BeforeFirstUncle(WorkshopOrder order) => order.Days == 1 &&
         order.CurrentPhase is WorkshopOrder.Phase.Village or WorkshopOrder.Phase.Home;
 
@@ -45,12 +44,29 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
             Role.Collector => order.CollectorVisiting,
             Role.NightTrader => order.BlackMarketOpen,
             Role.XiaoPiBucket => order.CanDoSideQuests && order.HasCompletedFirstWeave,
-            Role.Blacksmith or Role.GoodsMerchant => order.CanExplore &&
-                (order.Days > 1 || order.CurrentPhase != WorkshopOrder.Phase.Home),
+            Role.Blacksmith or Role.GoodsMerchant => BeforeFirstUncle(order) || order.CanExplore,
             Role.OfficialSteward => BeforeFirstUncle(order) || order.OfficialStewardAvailable,
             _ => order.CanExplore
         }
         : false;
+
+    // A shop stays usable even when all its conversations are known.
+    internal bool? OutstandingRequest(WorkshopOrder order)
+    {
+        if (BeforeFirstUncle(order) && role is Role.TeaOwner or Role.OfficialSteward)
+            return null;
+        return role switch
+        {
+            Role.TeaOwner => !order.TeaNoticeCompleted ||
+                (order.OfficialTipUnlocked && !order.HasOfficialTip && !order.OfficialJobCompleted),
+            Role.OfficialSteward => order.CanInspectOfficialPaper,
+            Role.Collector => order.CollectorAvailable,
+            // With no bottle, the bucket only has one explanation to read.
+            Role.XiaoPiBucket when order.XiaoPiSabotaged => false,
+            Role.XiaoPiBucket when order.CanSabotageXiaoPi => true,
+            _ => null
+        };
+    }
 
     public void Configure(Role value, GameObject model)
     {
@@ -154,6 +170,15 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         {
             view.SetContent("小皮的编帘水桶", $"小皮在这里给编帘用的线过水。\n想找增白剂，可以从村口开始正式游戏，{WorkshopOrder.NightMarketOpeningHour:00}:00 后找牌楼旁的黑衣小贩。");
             view.SetExpandedBody();
+            return;
+        }
+
+        if (BeforeFirstUncle(order) && role is (Role.Blacksmith or Role.GoodsMerchant))
+        {
+            if (role == Role.Blacksmith)
+                view.SetContent("铁匠", "铁匠：回来啦？你舅舅那把篾刀刚磨好。等你接了活，来挑把趁手的家伙。");
+            else
+                view.SetContent("杂货商", "杂货商：还记得这带斑点的竹子吗？编花纹帘可少不了它。接了活就来找我吧。");
             return;
         }
 
@@ -262,12 +287,12 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         string description = order.OfficialJobCompleted ? "府上的纸验完了，管事已经结清工钱。"
             : order.HasOfficialTip
             ? $"<color=#FFD589>{WorkshopOrder.OfficialOpeningHour:00}:00 后</color>，到中街溪边的府门找管事验纸。"
-            : "府里缺个验纸的人。付了茶钱，我给你带个准信。";
+            : $"府里缺个验纸的人。付了茶钱，我给你带个准信。\n茶钱 <color=#FFD589>{WorkshopOrder.OfficialTipPrice} 元</color>　身上 {order.Funds} 元";
         view.SetContent("府上的消息", Message(description));
         view.SetHeaderAction("返回告示", () => { viewingOfficialTip = false; feedback = null; Refresh(); });
         if (!order.HasOfficialTip)
             view.SetPrimary($"打听消息  ¥{WorkshopOrder.OfficialTipPrice}",
-                () => Trade(order.TryBuyOfficialTip, "已打听到府上的差事。"), order.CanBuyOfficialTip);
+                () => Trade(order.TryBuyOfficialTip, $"{WorkshopOrder.OfficialOpeningHour:00}:00 后，到中街溪边的府门找管事验纸。"), order.CanBuyOfficialTip);
     }
 
     void ShowOfficialSteward(WorkshopOrder order)
@@ -300,9 +325,12 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
 
     void ShowTeaTipButton(WorkshopOrder order)
     {
-        if (order.OfficialTipUnlocked)
-            view.SetHeaderAction(order.HasOfficialTip ? "府上差事" : "打听消息",
-                OpenTeaTip);
+        if (!order.OfficialTipUnlocked || order.OfficialJobCompleted) return;
+        string label = order.HasOfficialTip ? "府上差事" : "打听消息";
+        if (order.TeaNoticeCompleted)
+            view.SetPrimary(label, OpenTeaTip);
+        else
+            view.SetHeaderAction(label, OpenTeaTip);
     }
 
     void ShowTea(WorkshopOrder order)
@@ -311,7 +339,10 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
         {
             string tip = order.CollectorComingTomorrow ? "明天去<color=#FFD589>集市东头</color>，有富商收 A 级以上的罗纹帘。"
                 : order.CollectorVisiting ? "富商就在<color=#FFD589>集市东头</color>，收 A 级以上的罗纹帘。" : "";
-            view.SetContent(TeaTitle, "告示贴好了！这下乡亲们不会上当了。\n" + tip);
+            string news = order.OfficialTipUnlocked && !order.HasOfficialTip && !order.OfficialJobCompleted
+                ? "府里有个<color=#FFD589>验纸的差事</color>，想打听打听吗？"
+                : "告示贴好了！这下乡亲们不会上当了。";
+            view.SetContent(TeaTitle, string.IsNullOrEmpty(tip) ? news : news + "\n" + tip);
             ShowTeaTipButton(order);
             return;
         }
@@ -324,6 +355,8 @@ public sealed class VillageMarketDialogue : MonoBehaviour, IDialogueEntryPoint, 
             valid &= chosenWords[i] == CorrectTeaOrder[i];
         string advice = complete && !valid ? "句子还不通顺，先想想这张告示是写给谁的。"
             : "有人借鉴宝骗走了我的茶壶。帮我挑<color=#FFD589>四个词组</color>，写张告示提醒乡亲们。";
+        if (order.OfficialTipUnlocked && !order.HasOfficialTip && !order.OfficialJobCompleted)
+            advice += "  <color=#FFD589>也能打听府上的消息。</color>";
         view.SetContent(TeaTitle, Message(advice));
         for (int i = 0; i < TeaWords.Length; i++)
         {

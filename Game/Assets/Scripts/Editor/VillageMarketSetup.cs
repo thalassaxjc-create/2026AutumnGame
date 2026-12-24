@@ -87,8 +87,67 @@ public static class VillageMarketSetup
                     new Vector3(.006f, .97f, .15f), palette.Roof);
             bucket.gameObject.AddComponent<XiaoPiBucketVisual>().Configure(
                 bucket.Find("水面").GetComponent<Renderer>(), curtain.GetComponent<Renderer>());
+            FitRack(rack, "样帘", Vector3.zero, new Vector3(1.8f, 1.72f, .28f));
             return true;
         });
+    }
+
+    [MenuItem("宣纸帘/工坊/校准水桶和帘架碰撞")]
+    internal static void ConfigureWorkshopSolids()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+            throw new InvalidOperationException("请先退出播放模式。");
+        ConfigureScene(SceneTransitionState.WorkshopScenePath, scene =>
+        {
+            Transform bucket = Find(scene, "小皮的编帘水桶");
+            Transform sample = bucket.Find("小皮今日帘架");
+            Transform station = Find(scene, "DryingStation");
+            Transform area = Find(scene, "WeavingArea");
+            if (!sample || !station || !area) throw new InvalidOperationException("未找到工坊帘架。");
+
+            // The short, non-uniformly scaled primitive capsule lets the controller
+            // step up onto its rounded top. Use a vertical side at full world scale.
+            bool changed = FitBucket(bucket);
+            changed |= FitRack(sample, "样帘", Vector3.zero, new Vector3(1.8f, 1.72f, .28f));
+            changed |= FitRack(station, "阴干台", new Vector3(4.4f, 0f, -5.6f), new Vector3(2.24f, 2.36f, .9f));
+            // HewanScenery's two freestanding A-frames have no scene renderers.
+            changed |= FitRack(station, "南侧晾架", new Vector3(8.223f, 0f, -7.07f), new Vector3(2.95f, 2.92f, 1.36f));
+            changed |= FitRack(area, "西侧晾架", new Vector3(-14.02f, 0f, -5.003f), new Vector3(1.36f, 2.92f, 2.38f));
+            return changed;
+        });
+    }
+
+    static bool FitBucket(Transform bucket)
+    {
+        var old = bucket.Find("桶身").GetComponent<CapsuleCollider>();
+        if (!bucket.TryGetComponent(out CapsuleCollider solid))
+            solid = bucket.gameObject.AddComponent<CapsuleCollider>();
+        else if ((!old || !old.enabled) && solid.enabled && !solid.isTrigger &&
+                 solid.radius == .405f && solid.height == 1.25f && solid.center == Vector3.up * .61f) return false;
+        if (old) old.enabled = false;
+        solid.center = Vector3.up * .61f;
+        solid.direction = 1;
+        solid.radius = .405f;
+        solid.height = 1.25f;
+        solid.isTrigger = false;
+        solid.enabled = true;
+        return true;
+    }
+
+    static bool FitRack(Transform parent, string name, Vector3 foot, Vector3 size)
+    {
+        var body = parent.Find(name + "碰撞");
+        if (!body) body = Group(parent, name + "碰撞", foot);
+        if (!body.TryGetComponent(out BoxCollider box))
+            box = body.gameObject.AddComponent<BoxCollider>();
+        else if (body.localPosition == foot && box.enabled && !box.isTrigger &&
+                 box.size == size && box.center == Vector3.up * (size.y * .5f)) return false;
+        body.localPosition = foot;
+        box.size = size;
+        box.center = Vector3.up * (size.y * .5f);
+        box.isTrigger = false;
+        box.enabled = true;
+        return true;
     }
 
     [MenuItem("宣纸帘/配置府上差事交付点")]
@@ -203,6 +262,7 @@ public static class VillageMarketSetup
         Piece(bucket, "水面", PrimitiveType.Cylinder, new Vector3(0, .645f, 0),
             new Vector3(.67f, .014f, .67f), palette.Water);
         Box(bucket, "桶提手", new Vector3(0, .77f, 0), new Vector3(.70f, .075f, .065f), palette.Wood);
+        FitBucket(bucket);
         Interaction(bucket, "小皮的编帘水桶", Role.XiaoPiBucket, null, 1.55f);
         return true;
     }
@@ -343,7 +403,6 @@ public static class VillageMarketSetup
         entry.Configure(role, visual);
         var interaction = root.gameObject.AddComponent<NpcDialogueInteraction>();
         interaction.Configure(entry, "按 E  ·  " + name, radius);
-        interaction.ConfigureOrdinaryMarker(entry.UsesOrdinaryInteractionMarker);
         interaction.ConfigureMarkerHeight(role == Role.XiaoPiBucket ? 1.97f : 2.22f);
     }
 

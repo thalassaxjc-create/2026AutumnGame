@@ -79,6 +79,18 @@ public static class BambooWorkbenchSetup
                 case "configure-black-market": VillageMarketSetup.ConfigureBlackMarket(); break;
                 case "configure-official": VillageMarketSetup.ConfigureOfficial(); break;
                 case "test": RunAllTests(); break;
+                case "test-village-prompts": RunTests(new Filter
+                {
+                    testMode = TestMode.EditMode,
+                    testNames = new[]
+                    {
+                        "WorkshopPromptSeamTests.YellowMarkerAndOriginalNpcPromptAlternateWithoutChangingWorldNpcs",
+                        "WorkshopOrderSceneTests.NightMarketScrapSaleBottleAndSabotageSurviveSceneChangesAndSettleOnce",
+                        "WorkshopOrderSceneTests.TeaOwnerRespondsAfterStartingInWorkshopAndReturningToVillage",
+                        "WorkshopOrderSceneTests.OfficialStewardOpensLightTableAndResumesTheSamePaperBatch",
+                        "WorkshopOrderSceneTests.VillageMarketAndSpottedBambooWorkAcrossDays"
+                    }
+                }, "Running village and workshop prompt tests..."); break;
                 case "test-daylight": RunTests(new Filter
                 {
                     testMode = TestMode.EditMode,
@@ -116,6 +128,9 @@ public static class BambooWorkbenchSetup
                 case "render-depth": PrintStyleValidation.CaptureDepth(); break;
                 case "render-depth-colors": PrintStyleValidation.CaptureDepthColors(); break;
                 case "render-environment": PrintStyleValidation.CaptureEnvironment(); break;
+                case "west-grove": WestGroveArt.Apply(); break;
+                case "lane-garden": GuiLian.Riverside.RiversideLayout.UpdateBackLane(); break;
+                case "workshop-solids": VillageMarketSetup.ConfigureWorkshopSolids(); break;
                 case "align-thresholds": WorkshopWhiteboxBuilder.AlignThresholds(); break;
                 case "render-houses": VillageAtmospherePreview.CaptureHouses(); break;
                 case "render-daylight": VillageAtmospherePreview.Capture(); break;

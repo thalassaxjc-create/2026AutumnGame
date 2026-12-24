@@ -1,76 +1,73 @@
 using System;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
-using static GuiLian.Riverside.RiversideMesh;
-using Random=System.Random;
+using UnityEngine.SceneManagement;
 
 namespace GuiLian.Riverside
 {
     internal sealed partial class RiversideLayout
     {
-        // Keep a narrow bed of soil around the roots rather than planting trunks
-        // straight through the paving. Near a drop, fit the bed to the ledge.
-        void PlantPockets(Transform group,bool trees)
+        // Only edit the live WorldScene. Do not regenerate districts or move scene anchors.
+        [MenuItem("宣纸帘/美术/更新后巷树坡与清理旧树池")]
+        internal static void UpdateBackLane()
         {
-            int n=0;
-            foreach(Transform t in group)
-            {
-                if(!trees && !t.name.StartsWith("草石花境 ",StringComparison.Ordinal) &&
-                    !t.name.StartsWith("阶畔灌丛 ",StringComparison.Ordinal)) continue;
-                var pos=t.position-Origin;
-                int variant=(n++*5)%3;
-                string key=(trees?"CitrusFoot":"HedgeFoot")+variant;
-                float radius=trees?1.46f:1.18f;
-                float scale=1;
-                for(int i=0;i<16;i++)
-                {
-                    float angle=i*Mathf.PI/8;
-                    while(scale>.31f)
-                    {
-                        float d=radius*scale*t.localScale.x;
-                        if(Mathf.Abs(Height(pos.x+Mathf.Cos(angle)*d,pos.z+Mathf.Sin(angle)*d)-pos.y)<.16f) break;
-                        scale-=.08f;
-                    }
-                }
-                var pocket=Block(t,"根边苔草",key,Vector3.zero,m=>RootPocket(m,trees,variant));
-                pocket.localScale=P(scale,1/Mathf.Max(.35f,t.lossyScale.y),scale);
-            }
+            var scene = SceneManager.GetSceneByPath(SceneTransitionState.WorldScenePath);
+            if (!scene.isLoaded || scene.isDirty || EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("请在已保存的村庄场景中更新后巷。");
+            var village = scene.GetRootGameObjects().Single(o => o.name == "河湾山村");
+            RestoreGarden(village.transform);
+            new RiversideLayout(scene, village.transform).BakeStoneLight(atlasOnly: true);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("村庄未保存。");
         }
 
-        static void RootPocket(RiversideMesh m,bool tree,int seed)
+        internal static void RestoreGarden(Transform village)
         {
-            var r=new Random(707+seed);
-            float R(float a,float b)=>Mathf.Lerp(a,b,(float)r.NextDouble());
-            float half=tree?1.25f:1.13f;
-            Vector3 Axis(float a)=>P(Mathf.Cos(a),0,Mathf.Sin(a));
-            var ring=new Vector3[15];
-            for(int i=0;i<ring.Length;i++)
+            // Both old planter types were standalone decorative children. Keep their
+            // parent trees, walls, triggers and all harvest markers intact.
+            foreach (var part in village.GetComponentsInChildren<Transform>(true))
             {
-                float a=i*Mathf.PI*2/ring.Length;
-                ring[i]=Vector3.Scale(Axis(a),P(half,0,tree?1.01f:.74f))*R(.81f,1.07f);
+                if (!part || part.name != "根边苔草") continue;
+                var filter = part.GetComponentInChildren<MeshFilter>(true);
+                if (!filter || !filter.sharedMesh) continue;
+                string mesh = filter.sharedMesh.name;
+                if (mesh.StartsWith("HedgeFoot", StringComparison.Ordinal) ||
+                    mesh.StartsWith("CitrusFoot", StringComparison.Ordinal))
+                    UnityEngine.Object.DestroyImmediate(part.gameObject);
             }
-            for(int i=0;i<ring.Length;i++)
-            {
-                var a=ring[i]; var b=ring[(i+1)%ring.Length];
-                var up=Vector3.up*.073f;
-                m.Top(up,a*.62f+up,b*.62f+up,i%3==0?0x76603f:0x786341);
-                m.Top(a*.62f+up,b*.62f+up,b+up*.72f,a+up*.72f,i%3==0?0x809142:0x91a34f);
-                m.Top(a+up*.72f,b+up*.72f,b*1.06f,a*1.06f,0x737942);
-                if((i+seed)%4==0)
-                    m.Rock(a*.97f+up*.6f,P(.12f,.14f,.155f)*R(.74f,1.29f),i%3==0?0xaa9b7c:0xa6a08a,seed+i,5);
-                if((i+seed)%3!=1) continue;
-                for(int j=0;j<7;j++)
+            var verge = village.Find("阶边 · 果木与矮灌");
+            if (verge)
+                for (int n=30; n<=33; n++)
                 {
-                    float theta=j*2.4f+i*.7f;
-                    Vector3 stem=a*.91f+up*.7f;
-                    var ray=Axis(theta)*R(.12f,.30f);
-                    Vector3 shoulder=stem+ray*.48f+Vector3.up*R(.085f,.153f);
-                    Vector3 edge=Axis(theta+Mathf.PI*.5f)*.065f;
-                    Vector3 tip=stem+ray+Vector3.up*R(.12f,.31f);
-                    int col=j%3==0?0xb3ca45:j%3==1?0x7eaa38:0x74943b;
-                    m.Top(stem,shoulder+edge,tip,shoulder+Vector3.up*.034f,col);
-                    m.Top(stem,shoulder-edge,tip,shoulder+Vector3.up*.034f,Tone(col,.79f));
+                    var old = verge.Find($"阶畔灌丛 {n}");
+                    if (old) old.gameObject.SetActive(false);
                 }
+
+            var street = village.Find("南街 · 舅舅宅院与工坊");
+            if (!street) return;
+            const string label = "堂屋后巷 · 花木";
+            var bed = street.Find(label);
+            if (!bed) { bed = new GameObject(label).transform; bed.SetParent(street, false); }
+            // Match the bank's contour in HewanBackLane.py. The lane, stair landing
+            // and the route between the east tip and the retaining wall stay open.
+            void Span(string name, float left, float right, float front, float back)
+            {
+                var part=bed.Find(name);
+                if (!part) { part = new GameObject(name).transform; part.SetParent(bed,false); }
+                part.position=new Vector3((left+right)*.5f,1.02f,(front+back)*.5f);
+                if (!part.TryGetComponent(out BoxCollider box)) box=part.gameObject.AddComponent<BoxCollider>();
+                box.size=new Vector3(right-left,1.22f,back-front);
+                box.center=Vector3.up*.60f;
             }
+            Span("西梢",-55.42f,-53.92f,20.84f,22.18f);
+            Span("西丛",-54.04f,-52.30f,20.40f,23.55f);
+            Span("桃树根",-52.45f,-50.65f,20.29f,25.46f);
+            Span("中丛",-50.78f,-48.54f,20.03f,26.63f);
+            Span("青树根",-48.68f,-47.25f,19.82f,26.20f);
+            Span("东丛",-47.40f,-45.69f,19.80f,24.62f);
+            Span("东梢",-45.83f,-44.41f,20.38f,23.30f);
         }
     }
 }

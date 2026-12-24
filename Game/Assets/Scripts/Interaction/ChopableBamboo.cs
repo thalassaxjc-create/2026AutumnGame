@@ -190,9 +190,10 @@ public partial class ChopableBamboo : MonoBehaviour
     {
         if (mark == null)
             return;
-        mark.transform.localScale = new Vector3(highlighted ? 1.8f : 1.05f, 0.025f, highlighted ? 1.8f : 1.05f);
+        float diameter = highlighted ? 1.80f : 1.39f;
+        mark.transform.localScale = new Vector3(diameter, 1f, diameter);
         Tint(mark.GetComponent<Renderer>(), highlighted
-            ? new Color(1f, 0.85f, 0.28f) : new Color(0.42f, 0.6f, 0.25f));
+            ? new Color(2.55f, 1.73f, .12f) : new Color(1.85f, 1.14f, .056f));
     }
 
     public bool TryPickup(Vector3 playerPosition)
@@ -341,7 +342,15 @@ public partial class ChopableBamboo : MonoBehaviour
             Tint(renderers[i], new Color(0.64f, 0.8f, 0.36f));
         }
 
-        mark = MakeCylinder("HarvestMark", transform, new Vector3(0f, 0.05f, 0f), Vector3.one);
+        // One shared annulus follows the harvest root, never the falling mesh.
+        mark = new GameObject("HarvestMark", typeof(MeshFilter), typeof(MeshRenderer));
+        mark.transform.SetParent(transform, false);
+        mark.transform.localPosition = Vector3.up * .115f;
+        mark.GetComponent<MeshFilter>().sharedMesh = Resources.Load<Mesh>("Rendering/CaneHalo");
+        var ring = mark.GetComponent<MeshRenderer>();
+        ring.sharedMaterial = bambooMaterial;
+        ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ring.receiveShadows = false;
         SetHighlighted(false);
 
         GameObject stump = MakeCylinder("BambooStump", transform,

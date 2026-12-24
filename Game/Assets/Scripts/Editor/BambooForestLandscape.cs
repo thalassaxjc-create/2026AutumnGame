@@ -86,6 +86,7 @@ public static class BambooForestLandscape
             crown.gameObject.AddComponent<MeshRenderer>().sharedMaterial=leaf;
         }
         BuildSoil(forest.parent);
+        WestGroveArt.Restore(forest.parent);
         Debug.Log("不规则竹林："+(90+Mathf.Max(0,points.Count-84))+" 根青竹，保留六根采竹位置。");
     }
     public static void RefreshSoil()

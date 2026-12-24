@@ -51,13 +51,12 @@ namespace GuiLian.Riverside
         static Vector3 SamplePos(Vector3 p,Vector2 tilt) => new(
             (p.x-PlotStart.x+tilt.x*p.y)*Unit-.5f,p.y,(p.z-PlotStart.y+tilt.y*p.y)*Unit-.5f);
 
-        void BakeStoneLight()
+        void BakeStoneLight(bool atlasOnly=false)
         {
             int count=AtlasSize*AtlasSize;
             var road=new float[count];
             var blockers=new float[count];
             var sun=new float[count];
-            var roots=new float[count];
             var surfaces=new List<MeshRenderer>();
             foreach(var mf in map.GetComponentsInChildren<MeshFilter>())
             {
@@ -73,20 +72,9 @@ namespace GuiLian.Riverside
                 bool street=group is "石砌台地" or "石阶" or "街巷 · 石板路" ||
                             key is "GateBank" or "院内晒帘坪" or "市集晒场";
                 if(street)surfaces.Add(mf.GetComponent<MeshRenderer>());
-                bool plant=key.StartsWith("OrchardTree") || key.StartsWith("StoneVerge");
-                if(plant)
-                {
-                    var p=SamplePos(mf.transform.position-Origin,Vector2.zero);
-                    float radius=Unit*(key.StartsWith("OrchardTree")?2.12f:1.65f)*mf.transform.lossyScale.x;
-                    for(int i=(int)(p.z-radius);i<=p.z+radius;i++)
-                        for(int j=(int)(p.x-radius);j<=p.x+radius;j++)
-                        {
-                            if(i<0 || j<0 || i>=AtlasSize || j>=AtlasSize)continue;
-                            float dist=((i-p.z)*(i-p.z)+(j-p.x)*(j-p.x))/(radius*radius);
-                            int k=i*AtlasSize+j;
-                            roots[k]=Mathf.Max(roots[k],Mathf.Clamp01(1-dist));
-                        }
-                }
+                // The living orchard and hedges are supplied by HewanScenery. Baking
+                // their retired stand-ins leaves dark circles on clear paving.
+                if(key.StartsWith("OrchardTree") || key.StartsWith("StoneVerge")) continue;
                 var m=mf.sharedMesh;
                 var verts=m.vertices;
                 var rays=new Vector3[verts.Length];
@@ -125,7 +113,7 @@ namespace GuiLian.Riverside
                     float far=Mathf.Clamp01((blockers[i+stride*13]-y-.24f)*.69f);
                     shade+=near*.52f+mid*.33f+far*.15f;
                 }
-                float cover=Mathf.Clamp01(shade*.165f+roots[i]*.39f);
+                float cover=Mathf.Clamp01(shade*.165f);
                 int u=Mathf.Clamp(Mathf.RoundToInt(x+y*Unit*SunSlope.x),2,AtlasSize-3);
                 int v=Mathf.Clamp(Mathf.RoundToInt(z+y*Unit*SunSlope.y),2,AtlasSize-3);
                 float shadow=0;
@@ -133,7 +121,7 @@ namespace GuiLian.Riverside
                     for(int k=-2;k<=2;k++)
                         if(sun[(v+j)*AtlasSize+u+k]>y+.18f) shadow+=(3-Mathf.Abs(k))*(3-Mathf.Abs(j))/81f;
                 pixels[i]=new Color32((byte)(255*(1-cover)),(byte)(255-217*shadow),
-                    (byte)(255*(1-Mathf.Clamp01(roots[i]*.74f+cover*.54f))),255);
+                    (byte)(255*(1-cover*.54f)),255);
             }
 
             const string path=ArtPath+"/CourtyardLight.png";
@@ -150,6 +138,7 @@ namespace GuiLian.Riverside
                 importer.textureCompression=TextureImporterCompression.Uncompressed;
                 importer.SaveAndReimport();
             }
+            if(atlasOnly)return;
             const string materialPath=ArtPath+"/CourtyardStone.mat";
             var stone=AssetDatabase.LoadAssetAtPath<Material>(materialPath);
             if(!stone)

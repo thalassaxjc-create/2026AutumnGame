@@ -13,7 +13,6 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     [SerializeField] MonoBehaviour dialogueEntryPoint;
     [SerializeField] string promptText = "Press E to talk";
     [SerializeField, Min(0.25f)] float interactionRadius = 3f;
-    [SerializeField] bool ordinaryInteractionMarker;
 
     PlayerController scenePlayer;
     PlayerController nearbyPlayer;
@@ -71,9 +70,8 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     public string PromptText => promptText;
     public float InteractionRadius => interactionRadius;
     public MonoBehaviour DialogueEntryPointComponent => dialogueEntryPoint;
-    internal bool UsesOrdinaryInteractionMarker => ordinaryInteractionMarker ||
-        dialogueEntryPoint is VillageMarketDialogue market && market.UsesOrdinaryInteractionMarker ||
-        dialogueEntryPoint is VillageSignpostDialogue;
+    bool IsBucket => dialogueEntryPoint is VillageMarketDialogue { MerchantRole: VillageMarketDialogue.Role.XiaoPiBucket };
+    bool IsObject => IsBucket || dialogueEntryPoint is VillageSignpostDialogue;
     internal bool CanInteractFrom(PlayerController player) => isActiveAndEnabled && player != null &&
         !dialogueOpen && StoryAvailable && IsWithinInteractionRadius(player.transform.position);
 
@@ -327,9 +325,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             markerPivot.localPosition = Vector3.up * markerHeight;
     }
 
-    public void ConfigureOrdinaryMarker(bool ordinary = true) => ordinaryInteractionMarker = ordinary;
-
-    // Only a new conversation or request should bring back the exclamation mark.
+    // Only a new conversation or request should bring back the diamond.
     // Do not key it to general order revisions (time, shopping and inventory changes).
     string Topic(WorkshopOrder order)
     {
@@ -342,6 +338,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             topic = 100 + 10 * (int)market.MerchantRole + (market.MerchantRole switch
             {
                 VillageMarketDialogue.Role.TeaOwner => greeting ? 0 : order.OfficialTipUnlocked ? 2 : 1,
+                VillageMarketDialogue.Role.Blacksmith or VillageMarketDialogue.Role.GoodsMerchant => greeting ? 1 : 0,
                 VillageMarketDialogue.Role.OfficialSteward => greeting ? 0 : 1,
                 VillageMarketDialogue.Role.LiAunt => order.GroveAttemptEnded ? 1 : 0,
                 VillageMarketDialogue.Role.XiaoPiBucket => order.CanSabotageXiaoPi ? 1 : 0,
@@ -376,8 +373,18 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         GamePersistence.SaveSafety.StateChanging();
     }
 
-    bool HasUnheardTopic() => UsesOrdinaryInteractionMarker || WorkshopOrder.Current is not { } order ||
-        !TutorialProgress.IsCompleted(Topic(order));
+    bool HasUnheardTopic()
+    {
+        if (dialogueEntryPoint is VillageSignpostDialogue or NorthStreetDialogue) return true;
+        if (WorkshopOrder.Current is not { } order) return true;
+        if (dialogueEntryPoint is VillageMarketDialogue market &&
+            market.OutstandingRequest(order) is bool pending) return pending;
+        if (storyPhase == order.CurrentPhase) return true;
+        if (dialogueEntryPoint is WorkshopCustomerDialogue &&
+            (order.ReturnToZhou || order.NeedsThreadRepair || order.NeedsWarpRepair ||
+             order.CanTeachLesson && !order.LessonPrepared)) return true;
+        return !TutorialProgress.IsCompleted(Topic(order));
+    }
 
     void UpdateMarker()
     {
@@ -393,7 +400,10 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
             bucketCharacter.SetNameplateVisible(showPrompt);
         }
 
-        bool visible = showPrompt || StoryAvailable && !dialogueOpen && !GameFlowModalState.IsModalOpen && HasUnheardTopic() &&
+        // Show the bucket from the start without consuming the loom's first E press.
+        bool previewBucket = IsBucket && WorkshopOrder.Current is { CanDoSideQuests: true, HasCompletedFirstWeave: false };
+        bool visible = showPrompt || (previewBucket || StoryAvailable) && !dialogueOpen &&
+            !GameFlowModalState.IsModalOpen && HasUnheardTopic() &&
             !SceneTransitionState.IsLoading &&
             !(WorkshopOrder.Current != null && dialogueEntryPoint is TemporaryDialogueEntryPoint dialogue &&
                 dialogue.HasReminderFor(WorkshopOrder.Current.CurrentPhase));
@@ -402,13 +412,15 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         if (!visible)
             return;
 
-        string caption = showPrompt ? promptText : UsesOrdinaryInteractionMarker ? "◆" : "!";
-        if(markerLabel.text != caption)markerLabel.text=caption;
-        markerLabel.fontSize=showPrompt?28:UsesOrdinaryInteractionMarker?54:72;
-        markerLabel.color = UsesOrdinaryInteractionMarker
-            ? new Color32(244, 244, 235, 255)
-            : new Color32(255, 220, 79, 255);
-        ((RectTransform)markerPivot).sizeDelta=new Vector2(showPrompt?480:100,100);
+        bool explainBucket = previewBucket && nearbyPlayer != null;
+        bool text = showPrompt || explainBucket;
+        string caption = explainBucket ? "编好首张帘后可查看" : showPrompt ? promptText : IsObject ? "!" : "◆";
+        if (markerLabel.text != caption) markerLabel.text = caption;
+        markerLabel.fontSize = text ? 28 : IsObject ? 72 : 54;
+        markerLabel.color = IsObject
+            ? new Color32(255, 220, 79, 255)
+            : new Color32(244, 244, 235, 255);
+        ((RectTransform)markerPivot).sizeDelta = new Vector2(text ? 480 : 100, 100);
         markerPivot.localPosition = Vector3.up *
             (markerHeight + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4.5f)) * .12f);
         Camera camera = Camera.main;
@@ -437,7 +449,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         markerLabel.rectTransform.anchorMin = Vector2.zero;
         markerLabel.rectTransform.anchorMax = Vector2.one;
         markerLabel.rectTransform.offsetMin = markerLabel.rectTransform.offsetMax = Vector2.zero;
-        markerLabel.text = "!";
+        markerLabel.text = IsObject ? "!" : "◆";
         markerLabel.alignment = TextAnchor.MiddleCenter;
         markerLabel.fontSize = 72;
         markerLabel.fontStyle = FontStyle.Bold;

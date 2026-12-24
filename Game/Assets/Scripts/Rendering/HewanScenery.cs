@@ -16,6 +16,7 @@ internal sealed class HewanScenery : IDisposable
     readonly Texture2D atlas;
     readonly int room;
     public bool Ready => set;
+    internal readonly CourtyardOcclusion hall;
 
     public HewanScenery(Scene scene)
     {
@@ -27,6 +28,7 @@ internal sealed class HewanScenery : IDisposable
         var orchard = Resources.Load<Material>("Rendering/HuiOrchardPaint");
         atlas = Resources.Load<Texture2D>("Rendering/HuiMaterials");
         if (!model || !pigment || !orchard || !atlas) return;
+        if (room == 0) hall = new CourtyardOcclusion();
         var roots = scene.GetRootGameObjects();
         string district = room == 0 ? "Town_" : room == 1 ? "Home_" : "Workshop_";
         set = Object.Instantiate(model, Vector3.zero, Quaternion.identity);
@@ -53,6 +55,7 @@ internal sealed class HewanScenery : IDisposable
             if (piece.name == "Workshop_Dust" || piece.name.StartsWith("Town_Ridge_", StringComparison.Ordinal))
                 piece.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             piece.sharedMaterial = piece.name.EndsWith("_Leaves", StringComparison.Ordinal) ? orchard : pigment;
+            if (piece.name == "Town_StoveWing") hall?.Bind(piece);
         }
         // Keep all old colliders and quest anchors. Don't enable anything hidden before the swap.
         var settings = new MaterialPropertyBlock();
@@ -61,6 +64,7 @@ internal sealed class HewanScenery : IDisposable
         {
             if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
             var id = filter.sharedMesh.name;
+            if (id is "V4_Roofs" or "V4_DoorsAndWindows" or "V4_HouseWalls" or "HomeWallWithWicket") hall?.Bind(renderer);
             // The loose shore model overlaps both the wash yard and the river, and has no collider.
             bool oldWharf = renderer.name == "20261202162826_f0e3e022" && id == "material";
             if ((hasHouses && (oldWharf || id is "House_Optimized" or "House_Textured" or "RiverApron1" or "RiverApron2" or "GardenPotPair"))
@@ -134,6 +138,7 @@ internal sealed class HewanScenery : IDisposable
 
     public void Dispose()
     {
+        hall?.Dispose();
         foreach (var pair in surfaces) if (pair.target) pair.target.SetPropertyBlock(pair.old);
         foreach (var r in replaced) if (r) r.enabled = true;
         surfaces.Clear();

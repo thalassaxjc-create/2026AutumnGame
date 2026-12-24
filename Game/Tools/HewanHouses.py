@@ -776,9 +776,6 @@ def streets():
         porchshed(-8.349,1.853,0,3.462,3.129,3.038)
         logstack(-9.401,1.533,.076,1.103)
         for j in range(4):bundle(-8.24+.407*j,1.419,.06,2.681-j*.097)
-        box((8.94,.593,2.941),3.51,.186,.158,oak)
-        hood(8.81,.613,3.313,3.887,1.109,smoke)
-        for x in (7.062,10.538):box((x,-.253,1.545),.12,.124,3.081,timber)
     batch('Town_StoveWing')
     # A return roof over the former plain east kitchen wall, set back clear of the dog's tree.
     with frame(-44.785,5.182,2.421):

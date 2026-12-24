@@ -26,6 +26,7 @@ public sealed class VillageAtmosphere : MonoBehaviour
         if (preview) hour = previewHour;
 #endif
         lighting.Apply(hour);
+        lighting.UpdateSightline(Time.unscaledDeltaTime);
     }
 
     void OnDisable()
@@ -79,6 +80,8 @@ public sealed class VillageLighting : IDisposable
     readonly Scene scene = SceneManager.GetActiveScene();
     readonly Light sun = RenderSettings.sun;
     readonly Camera camera;
+    readonly CameraFollow follow;
+    internal static bool HallObstructsView => owner?.scenery?.hall?.Obstructing == true;
     readonly CameraClearFlags clear;
     readonly Color background;
     readonly Material skybox = RenderSettings.skybox;
@@ -116,6 +119,7 @@ public sealed class VillageLighting : IDisposable
         }
         scenery = new HewanScenery(scene);
         if (!outside) return;
+        if (camera) follow = camera.GetComponent<CameraFollow>();
         trades = new RiverTrades(scene, scenery.Ready);
         var paintedSky = Resources.Load<Material>("Rendering/VillageSky");
         if (paintedSky != null)
@@ -150,6 +154,12 @@ public sealed class VillageLighting : IDisposable
         lamp.range = 5.8f;
         lamp.shadows = LightShadows.None;
         lamps.Add(lamp);
+    }
+
+    public void UpdateSightline(float seconds)
+    {
+        if (!disposed && follow && follow.Target)
+            scenery.hall?.Evaluate(follow.transform.position, follow.Target.position, seconds);
     }
 
     public void Apply(float hour)

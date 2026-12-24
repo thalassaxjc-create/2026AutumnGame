@@ -1,5 +1,12 @@
 Shader "GuiLian/River Trades"
 {
+    Properties
+    {
+        [HideInInspector] _SrcBlend("Source", Float) = 1
+        [HideInInspector] _DstBlend("Destination", Float) = 0
+        [HideInInspector] _ZWrite("Depth", Float) = 1
+        [HideInInspector] _Veil("Visibility", Range(0,1)) = 1
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
@@ -61,10 +68,13 @@ Shader "GuiLian/River Trades"
         Pass
         {
             Name "Pigments"
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
             Tags { "LightMode"="UniversalForwardOnly" }
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            half _Veil;
             #pragma target 3.0
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
@@ -90,6 +100,12 @@ Shader "GuiLian/River Trades"
                 half3 c=paint*light*lerp(1.,occlusion,.754);
                 half edge=1.-smoothstep(.045,.28,abs(dot(n,GetWorldSpaceNormalizeViewDir(i.ws))));
                 c=lerp(c,sqrt(i.paint.rgb)*half3(.07,.051,.042),.5*edge);
+                // Flexible blades and dried leaf litter on the forest floor.
+                if (i.paint.a < -1.5)
+                {
+                    half3 grass = paint * (.88 * light + .12 * VillagePigment()) * lerp(.67,1.,occlusion);
+                    return half4(MixFog(VillageAir(HuiShade(grass,i.ws,n),i.ws),i.fog),1);
+                }
                 // Negative UV.y identifies the water-worn flags. Use the street stone swatch
                 // instead of deriving a wood grain from their warm pigment.
                 if (i.paint.a < -.5)
@@ -97,7 +113,7 @@ Shader "GuiLian/River Trades"
                     half damping = saturate((-.39 - i.ws.y) * 1.51);
                     half stain = .34 + tooth*.39 + damping*.33;
                     c = HuiShade(HuiRoad(c, i.ws, n, stain, .33), i.ws, n);
-                    return half4(MixFog(VillageAir(c,i.ws),i.fog),1);
+                    return half4(MixFog(VillageAir(c,i.ws),i.fog),_Veil);
                 }
                 c = HuiTrade(c,i.paint.rgb,i.ws,n);
                 half lantern = i.paint.a>1.05 ? i.paint.a*(.78+.14*sin(i.ws.x*13.7+_Time.y*6.41)) :
@@ -111,7 +127,7 @@ Shader "GuiLian/River Trades"
                 half warmth=glow*glow+fire*fire;
                 c+=smoothstep(10.72,12.53,_VillageAir.z)*warmth*(paint*half3(.833,.32,.067)+half3(.103,.039,.009));
                 c += lantern*(half3(1.06,.162,.024)+n.y*half3(.16,.067,.004));
-                return half4(MixFog(VillageAir(c,i.ws),i.fog),1);
+                return half4(MixFog(VillageAir(c,i.ws),i.fog),_Veil);
             }
             ENDHLSL
         }

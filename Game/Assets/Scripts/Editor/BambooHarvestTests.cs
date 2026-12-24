@@ -64,8 +64,18 @@ public class BambooHarvestTests
         Assert.That(stalks.Length, Is.EqualTo(6));
         Assert.That(GreenBambooBag.Count, Is.Zero);
 
-        MovePlayer(player, Vector3.zero);
+        var roof = GameObject.Find("V4_Roofs").GetComponent<Renderer>();
+        var tiled = roof.sharedMaterial;
+        MovePlayer(player, new Vector3(-46.51f, 1.99f, 16.29f));
         yield return null;
+        yield return null;
+        Assert.That(roof.sharedMaterial, Is.Not.SameAs(tiled), "站在堂屋后巷，瓦顶必须让出视线。");
+        Capture("00-rear-lane.png");
+        yield return null;
+        MovePlayer(player, Vector3.zero);
+        for (int i=0; i<90 && roof.sharedMaterial != tiled; ++i) yield return null;
+        yield return null;
+        Assert.That(roof.sharedMaterial, Is.SameAs(tiled), "离开后巷，恢复共用材质。");
         Assert.That(InteractionPromptUI.IsVisible, Is.False);
         yield return PressSpace(keyboard);
         Assert.That(stalks.Sum(b => b.Chops), Is.Zero, "Space outside interaction range must do nothing.");
@@ -77,6 +87,9 @@ public class BambooHarvestTests
         yield return null;
         Assert.That(harvest.CurrentTarget, Is.SameAs(first));
         Assert.That(InteractionPromptUI.CurrentMessage, Is.EqualTo("按空格键砍伐"));
+        var mark = first.transform.Find("HarvestMark").GetComponent<MeshFilter>();
+        Assert.That(mark.gameObject.activeInHierarchy, Is.True);
+        Assert.That(mark.sharedMesh.name, Is.EqualTo("CaneHalo"));
         var fade = Camera.main.GetComponent<BambooOcclusionFade>();
         Assert.That(fade, Is.Not.Null, "正常进场景必须自动具备遮挡淡化。");
         var foreground = GameObject.Find("NatureExpandedForest").transform.GetChild(0);

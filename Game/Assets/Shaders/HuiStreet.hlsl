@@ -4,7 +4,20 @@
 
 // Pigments are linear. A continuous field crosses the joints of a wall. Brush
 // direction follows the wall, but the more open texture of paving lies flat.
-half3 HuiStreet(half3 color, half3 dye, float3 ws, half3 n)
+// Keep a branch attached to its node. Flexibility increases from the joint to the
+// tip; the entire cane leans with the gust before its finer leaves respond.
+float3 GroveWind(float3 local, float weight)
+{
+    float3 ws = TransformObjectToWorld(local);
+    float h = max(0.,local.y)*.123;
+    float beat = dot(ws.xz,float2(.48,.32)) + _Time.y*1.21;
+    float sway = sin(beat)+.28*sin(1.78*beat+.72*ws.y);
+    float flex = max(0.,weight-h*h);
+    float3 bend=float3(.138*sway,0.,.072*cos(beat*.93))*h*h
+               +float3(.059*sway,.074*sin(beat*2.81+ws.y),.043*cos(beat*2.31))*flex;
+    return mul((float3x3)GetWorldToObjectMatrix(),bend);
+}
+half3 HuiStreet(half3 color, half3 dye, float3 ws, half3 n, float2 uv)
 {
     if (_HuiRoom<.5) return color;
     if (_HuiRoom>1.5) return HuiInterior(color*lerp(1.,HuiGrain(HuiPlane(ws,n)),.47*saturate((dye.r-dye.b)*5.)*(1.-smoothstep(.282,.522,dye.g))),ws,n);
@@ -27,22 +40,36 @@ half3 HuiStreet(half3 color, half3 dye, float3 ws, half3 n)
         if (_HuiKind==11.) return half3(.161,.076,.031)*HuiGrain(q)*day;
         if (_HuiKind==10.)
         {
-            half3 ground=lerp(half3(.129,.196,.098),half3(.366,.351,.151),smoothstep(.264,.884,v));
-            ground*=.693+.42*brush+.247*HuiWash(ws.xz*7.64);
-            return HuiShade(lerp(color*half3(.574,.694,.819),ground*day,.538),ws,n);
+            float2 soil=ws.xz;
+            float carpet=HuiWash(soil*.176+float2(.17,-.54));
+            float shade=HuiWash(soil*1.773+carpet*2.1);
+            float clover=HuiWash(soil*float2(6.6,9.2)+.56*shade);
+            float debris=HuiWash(soil*float2(21.,29.)+shade);
+            half3 ground=lerp(half3(.042,.108,.064),half3(.241,.32,.093),smoothstep(.06,.94,carpet+.23*(shade-.5)));
+            ground=lerp(ground,half3(.246,.19,.081),smoothstep(.67,.96,shade*.64+v*.36));
+            ground*=.536+.28*brush+.392*clover+.39*debris;
+            return HuiShade(lerp(color*half3(.51,.68,.67),ground*day,.844),ws,n);
         }
+        bool spotted=_HuiKind==8. || _HuiKind==9.;
         if (_HuiKind==6. || _HuiKind==8.)
         {
-            half stained=_HuiKind==8.?smoothstep(.47,.81,brush+.251*v):.0;
-            half3 culm=_HuiKind==8.?half3(.259,.142,.184):half3(.196,.28,.088);
-            half joint=1.-smoothstep(.042,.092,abs(frac(ws.y*1.664+ws.x*.04)-.5));
-            half3 tint=culm*lerp(.72,1.316,v+joint*.552)*lerp(1.,.431,stained);
-            return HuiShade(lerp(color*.665,tint*day,.581),ws,n);
+            half3 low=spotted?half3(.086,.038,.078):half3(.023,.091,.046);
+            half3 top=spotted?half3(.393,.221,.243):half3(.297,.427,.119);
+            half grain=HuiWash(float2((ws.x-ws.z*.5)*31.4,ws.y*1.64));
+            half value=saturate((uv.x-.41)*1.19+.116*(v-.5)+.16*(grain-.52));
+            half3 tint=lerp(low,top,value);
+            tint=lerp(tint,half3(.536,.585,.273),.62*smoothstep(.94,1.24,uv.x));
+            if (spotted) tint*=1.-.58*smoothstep(.519,.793,brush+.218*v);
+            tint*=.61+.42*saturate(dot(n,_VillageOrb.xyz)*.77+.48);
+            return HuiShade(lerp(color*.672,tint*day,.78),ws,n);
         }
-        half3 pale=_HuiKind==9.?half3(.361,.211,.397):half3(.202,.373,.134);
-        half3 deep=_HuiKind==9.?half3(.052,.047,.122):half3(.021,.092,.076);
-        half light=saturate(.16+.392*v+.087*brush+.361*saturate(n.y));
-        return HuiShade(lerp(color*.63,lerp(deep,pale,light)*day,.72),ws,n);
+        half3 shadeLeaf=spotted?half3(.046,.023,.087):half3(.009,.059,.047);
+        half3 newLeaf=spotted?half3(.292,.144,.283):half3(.102,.268,.093);
+        half3 edge=spotted?half3(.509,.322,.451):half3(.416,.551,.185);
+        half light=saturate(uv.x*.827+.18*v+.12*brush+.135*saturate(n.y)-.128);
+        half3 green=lerp(shadeLeaf,newLeaf,smoothstep(.05,.73,light));
+        green=lerp(green,edge,smoothstep(.643,1.,light));
+        return HuiShade(green*day*.87+color*.175,ws,n);
     }
     if (_HuiKind==2.)
     {
@@ -51,6 +78,13 @@ half3 HuiStreet(half3 color, half3 dye, float3 ws, half3 n)
         float growth=HuiWash(ws.xz*3.1+clump);
         half3 c=color*lerp(half3(.459,.714,.782),half3(.908,.948,.759),broad);
         c*=.76+.31*clump+.123*growth;
+        half grove=(1.-smoothstep(.1,1.,ws.y))*(1.-smoothstep(-66.,-49.,ws.x))*smoothstep(17.,26.,ws.z);
+        if (grove>.001)
+        {
+            half mottling=HuiWash(ws.xz*float2(13.,18.)+clump);
+            half3 moss=lerp(half3(.039,.104,.064),half3(.221,.294,.092),saturate(broad*.59+clump*.69-.13));
+            c=lerp(c,moss*(.55+.45*growth+.41*mottling)*VillagePigment(),.79*grove);
+        }
         half high=smoothstep(3.,17.,ws.y);
         c=lerp(c,c*half3(.28,.68,.98)+half3(.035,.081,.092)*VillagePigment(),high);
         return HuiShade(c,ws,n);

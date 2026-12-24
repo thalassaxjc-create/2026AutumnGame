@@ -29,8 +29,8 @@ Shader "Riverside/Tea surfaces"
             SAMPLER(sampler_Atlas);
             TEXTURE2D(_Courtyard);
             SAMPLER(sampler_Courtyard);
-            float4 _VillageAir;
-            float4 _VillagePigment;
+            #include "Assets/Shaders/VillageAtmosphere.hlsl"
+            #include "Assets/Shaders/HuiMaterials.hlsl"
             struct Input
             {
                 float4 pos : POSITION;
@@ -135,8 +135,6 @@ Shader "Riverside/Tea surfaces"
                     contact = (.32+.68*visibility.r)*(.39+.61*visibility.b);
                     contact *= lerp(float3(.79,.81,.88),float3(1,1,1),visibility.g);
                     shadow *= lerp(.062,1.,visibility.g);
-                    float edge = max(smoothstep(2.78,5.21,p.x),1.-smoothstep(.1,.75,p.y+4.06+p.x*.158));
-                    albedo = lerp(albedo,albedo*half3(1.14,1.07,.83),edge);
                     float2 spill = (p.xy-float2(-.132,-2.402))*float2(2.4,3.51);
                     float stains = wash(p.xy*16.)+.61*wash(p.xy*43.);
                     wet = 1.-smoothstep(.85,.973,length(spill)+stains*.57);
@@ -171,6 +169,17 @@ Shader "Riverside/Tea surfaces"
                     half hot = .78 + .16*sin(_Time.y*8.2 + i.ws.x*13.) + .075*sin(_Time.y*17.+p.y*14.);
                     float charred = smoothstep(.21,.62, wash(p.xy*27.+p.z*16));
                     color = lerp(half3(.16,.027,.009), albedo*half3(4.9,3.1,1.7),charred)*hot;
+                }
+                // The landing and steps use the same grey flagstones, world-space
+                // brushwork and moss as the street. Preserve the kettle's wet marks.
+                if (_HuiRoom == 1. && type == 2 && (p.z < .191 || p.z == 6.))
+                {
+                    float2 q = HuiPlane(i.ws,normal);
+                    half washField = HuiWash(q*float2(1.12,1.82));
+                    half flecks = smoothstep(.66,.86,HuiWash(q*float2(12.6,22.2)+1.9*washField));
+                    half value = dot(color,half3(.24,.63,.13));
+                    half3 paving = HuiRoad(value.xxx, i.ws, normal, washField, flecks*.54);
+                    color = VillageAir(HuiShade(paving,i.ws,normal),i.ws);
                 }
                 return half4(MixFog(color,i.fog),1);
             }

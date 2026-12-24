@@ -53,18 +53,7 @@ public sealed class BambooOcclusionFade : MonoBehaviour
             var original=originals[0];
             if(!variants.TryGetValue(original,out var transparent))
             {
-                transparent=new Material(original){name=original.name+" (occlusion)",hideFlags=HideFlags.HideAndDontSave};
-                transparent.SetFloat("_Surface",1);
-                transparent.SetFloat("_Blend",0);
-                transparent.SetFloat("_SrcBlend",(float)BlendMode.SrcAlpha);
-                transparent.SetFloat("_DstBlend",(float)BlendMode.OneMinusSrcAlpha);
-                transparent.SetFloat("_ZWrite",0);
-                transparent.SetFloat("_BlendModePreserveSpecular",0);
-                transparent.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                transparent.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-                transparent.DisableKeyword("_ALPHAMODULATE_ON");
-                transparent.SetOverrideTag("RenderType","Transparent");
-                transparent.renderQueue=3000;
+                transparent=OcclusionPaint.Create(original);
                 variants.Add(original,transparent);
             }
             var saved=new MaterialPropertyBlock(); renderer.GetPropertyBlock(saved);
@@ -80,9 +69,9 @@ public sealed class BambooOcclusionFade : MonoBehaviour
         if(harvest!=null && harvest.CurrentTarget!=null)tracked=harvest.CurrentTarget;
         if(tracked!=null && tracked.CurrentStage==ChopableBamboo.Stage.Collected)tracked=null;
         Vector3 p=player.transform.position;
-        focusPoints[0]=p+Vector3.up*.45f;
-        focusPoints[1]=p+Vector3.up*1.1f;
-        focusPoints[2]=p+Vector3.up*1.8f;
+        focusPoints[0]=p-Vector3.up*.78f;
+        focusPoints[1]=p;
+        focusPoints[2]=p+Vector3.up*.96f;
         int count=3;
         if(tracked!=null && (tracked.IsInteractable || tracked.CurrentStage==ChopableBamboo.Stage.Falling))
         {
@@ -113,7 +102,7 @@ public sealed class BambooOcclusionFade : MonoBehaviour
                     {occludes=true;break;}
                 }
             }
-            entry.alpha=Mathf.MoveTowards(entry.alpha,occludes?obscuredAlpha:1f,Mathf.Max(0,deltaTime)*fadeSpeed);
+            entry.alpha=Mathf.MoveTowards(entry.alpha,occludes ? (entry.canopy ? .075f : obscuredAlpha) : 1f,Mathf.Max(0,deltaTime)*fadeSpeed);
             if(entry.alpha<.999f)
             {
                 if(!entry.swapped){renderer.sharedMaterials=entry.transparent;entry.swapped=true;}
@@ -138,7 +127,7 @@ public sealed class BambooOcclusionFade : MonoBehaviour
     {
         Restore();
         foreach(var material in variants.Values)
-            if(material!=null)Destroy(material);
+            OcclusionPaint.Release(material);
         variants.Clear();entries.Clear();
     }
 }

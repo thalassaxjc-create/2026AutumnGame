@@ -17,6 +17,8 @@ Varyings PrintPassVertex(Attributes input
     paint = SRGBToLinear(paint);
 #endif
 #endif
+    if (_HuiKind >= 6. && _HuiKind <= 9.)
+        input.positionOS.xyz += GroveWind(input.positionOS.xyz, input.texcoord.y);
     return LitPassVertex(input);
 }
 
@@ -58,7 +60,7 @@ void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
 #endif
     InitializeBakedGIData(input, inputData);
     half4 color = PrintFragment(inputData, surfaceData);
-    color.rgb = HuiStreet(color.rgb, surfaceData.albedo, inputData.positionWS, inputData.normalWS);
+    color.rgb = HuiStreet(color.rgb, surfaceData.albedo, inputData.positionWS, inputData.normalWS, input.uv);
     color.rgb = MixFog(VillageAir(color.rgb, inputData.positionWS), inputData.fogCoord);
     color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent(_Surface));
     outColor = color;

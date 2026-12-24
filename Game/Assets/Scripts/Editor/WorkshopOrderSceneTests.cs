@@ -725,6 +725,14 @@ public sealed class WorkshopOrderSceneTests
 
         Assert.That(MarketNpc(VillageMarketDialogue.Role.XiaoPiBucket).IsDialogueAvailable, Is.False,
             "还没编第一张帘时，水桶不会抢走编帘台的互动");
+        var pail = MarketNpc(VillageMarketDialogue.Role.XiaoPiBucket);
+        Assert.That(pail.GetComponent<CapsuleCollider>().isTrigger, Is.False);
+        Assert.That(pail.GetComponent<CapsuleCollider>().enabled, Is.True);
+        foreach (string label in new[]{ "南侧晾架", "西侧晾架" })
+        {
+            var solid = GameObject.Find(label + "碰撞").GetComponent<BoxCollider>();
+            Assert.That(solid.enabled && !solid.isTrigger, Is.True);
+        }
         Assert.That(GameObject.Find("偷偷倒入 1 瓶"), Is.Null);
 
         yield return SceneManager.LoadSceneAsync(SceneTransitionState.WorldSceneName);
@@ -792,6 +800,12 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(absentCollector.transform.Find("Nameplate").gameObject.activeSelf, Is.False);
         Assert.That(absentCollector.IsDialogueAvailable, Is.False);
         Assert.That(steward.IsDialogueAvailable, Is.True, "接单前可以打招呼");
+        foreach (var merchant in new[]{VillageMarketDialogue.Role.Blacksmith,VillageMarketDialogue.Role.GoodsMerchant})
+        {
+            Assert.That(MarketNpc(merchant).IsDialogueAvailable, Is.True, "进村即可跟商户打招呼");
+            yield return TalkToMarketNpc(merchant, keyboard);
+            yield return Press(keyboard, Key.Escape);
+        }
         Assert.That(order.CanInspectOfficialPaper, Is.False);
         order.CloseIntroduction(WorkshopOrder.Phase.Home);
         Assert.That(steward.IsDialogueAvailable, Is.False, "未买消息不能触发府上支线");
@@ -804,9 +818,16 @@ public sealed class WorkshopOrderSceneTests
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
         Assert.That(GameObject.Find("打听消息"), Is.Null);
         yield return Press(keyboard, Key.Escape);
+        var sign = MarketNpc(VillageMarketDialogue.Role.TeaOwner).transform.Find("DialogueMarker/Marker").GetComponent<Text>();
+        MoveTo(steward.transform.position - Vector3.forward * 1.4f);
+        yield return Frames(2);
+        Assert.That(sign.gameObject.activeInHierarchy, Is.False, "题字交完，当天不再悬挂菱形");
         yield return OpenHudClock();
         Click(GameObject.Find("进入下一天"));
         yield return WaitForMorning(order, 2);
+        yield return Frames(2);
+        sign = MarketNpc(VillageMarketDialogue.Role.TeaOwner).transform.Find("DialogueMarker/Marker").GetComponent<Text>();
+        Assert.That(sign.gameObject.activeInHierarchy && sign.text == "◆", Is.True, "第二天开放消息后重新提示");
         yield return TalkToMarketNpc(VillageMarketDialogue.Role.TeaOwner, keyboard);
         Click(GameObject.Find("打听消息"));
         yield return Frames(2);
@@ -1433,7 +1454,7 @@ public sealed class WorkshopOrderSceneTests
         Text teaQuestMarker = MarketNpc(VillageMarketDialogue.Role.TeaOwner).transform
             .Find("DialogueMarker/Marker").GetComponent<Text>();
         Assert.That(blacksmithMarker.text, Is.EqualTo("◆"), "普通商店使用菱形交互标记");
-        Assert.That(teaQuestMarker.text, Is.EqualTo("!"), "支线 NPC 保留任务标记");
+        Assert.That(teaQuestMarker.text, Is.EqualTo("◆"), "支线 NPC 与商户统一使用菱形");
 
         var teaHint = GameObject.Find("茶摊支线提示").GetComponent<Text>();
         var taskText = GameObject.Find("任务提示").GetComponent<Text>();
@@ -1756,6 +1777,13 @@ public sealed class WorkshopOrderSceneTests
         Assert.That(visual, Is.Not.Null, "水桶视觉组件必须保存在工坊场景中。");
         Assert.That(visual.IsBleached, Is.False);
         Assert.That(bucket.IsDialogueAvailable, Is.False);
+        var bucketMarker = bucket.transform.Find("DialogueMarker/Marker").GetComponent<Text>();
+        MoveTo(bucket.transform.position + Vector3.right * 6);
+        yield return Frames(3);
+        Assert.That(bucketMarker.gameObject.activeInHierarchy && bucketMarker.text == "!", Is.True,
+            "第一次编帘前可以看到桶的位置，但按 E 仍交给编帘台");
+        ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/BlackMarket/bucket-marker.png");
+        yield return Frames(2);
         WorkshopOrderTests.WeaveCurtain(order, WeavingMinigameController.WeavingGrade.A);
         Assert.That(bucket.IsDialogueAvailable, Is.True);
         var freshThreads = new BambooCraftProgress(() => .5f, () => true);
@@ -1798,6 +1826,9 @@ public sealed class WorkshopOrderSceneTests
         yield return Press(keyboard, Key.Escape);
         ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/BlackMarket/bleached-curtain.png");
         yield return Frames(2);
+        MoveTo(bucket.transform.position + Vector3.right * 6);
+        yield return Frames(2);
+        Assert.That(bucketMarker.gameObject.activeInHierarchy, Is.False, "当天操作结束，收起水桶叹号");
         Assert.That(GameFlowModalState.IsInteractionBlocked, Is.False);
         Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
         yield return LoadSceneAndWait(SceneTransitionState.WorldSceneName);

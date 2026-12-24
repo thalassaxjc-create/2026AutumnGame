@@ -74,7 +74,8 @@ public sealed class VillageWayfinding : MonoBehaviour
         }
 
         // Keep the names on the roofs, away from the family and the door prompts.
-        Label(homeName, home.position, new Vector3(0, 7.35f, 2.6f));
+        if (VillageLighting.HallObstructsView) Show(homeName, false);
+        else Label(homeName, home.position, new Vector3(0, 7.35f, 2.6f));
         Label(workshopName, workshop.position, new Vector3(0, 7.35f, -2.75f));
         UpdateDirection(order);
         names.Draw(view, player.position, homeName, workshopName, arrow);

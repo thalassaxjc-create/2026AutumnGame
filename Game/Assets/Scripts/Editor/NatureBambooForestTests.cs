@@ -16,7 +16,15 @@ public class NatureBambooForestTests
         Assert.That(stems.Length,Is.GreaterThan(180));
         Assert.That(stems.All(t=>t.Find("NatureVisual/NatureCanopy")!=null),Is.True);
         var meshes=stems.Select(t=>t.Find("NatureVisual/NatureCanopy").GetComponent<MeshFilter>().sharedMesh).ToArray();
-        Assert.That(meshes.All(m=>m!=null&&m==meshes[0]),Is.True);
+        Assert.That(meshes.All(m=>m && m.name.StartsWith("WestSpray_")),Is.True);
+        Assert.That(meshes.Distinct().Count(),Is.EqualTo(6), "六组竹冠共用网格，不为每株竹子复制模型。");
+        foreach(var t in stems)
+        {
+            var body = t.Find("NatureVisual").GetComponent<MeshFilter>().sharedMesh;
+            var crown = t.Find("NatureVisual/NatureCanopy").GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(body.name.Replace("WestCane_", "WestSpray_"), Is.EqualTo(crown.name));
+            Assert.That(body.bounds.min.y, Is.LessThanOrEqualTo(-.25f));
+        }
         var nearest = stems.Where(t=>t.parent.name=="NatureExpandedForest")
             .Select(t=>stems.Where(o=>o!=t).Min(o=>Vector3.Distance(t.position,o.position))).ToArray();
         Assert.That(nearest.Max()-nearest.Min(),Is.GreaterThan(.8f),"疏密应有变化。");

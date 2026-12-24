@@ -357,7 +357,6 @@ def workshop():
         jar(2.4,-.756,.099,.826,jade)
         for j in range(8):rod((2.4,-.756,.854),(2.41+roll(-.235,.264),-.75+roll(-.196,.196),roll(1.32,1.891)),.028,split,5)
         frond(-6.26,.94,5.025,3.076)
-        drying(8.687,.268,.113,3.026)
         tuft(3.923,-.142,.056,.88)
         for j in range(5):
             tuft(-5.936-j*.674,.323+sin(j*1.46)*.573,.042,roll(.99,1.743),j%2+2)
@@ -452,11 +451,18 @@ def garden():
         if x==6 and y==63.7:h=3.16
         camphor(x,y,z,min(7.91,h), (i%9==3 or (x>-19 and y>51 and y<65 and x<-10) or i==0 or i==2))
         if i%2==0:tuft(x-.36,y-.185,z,1.337,2 if i%4 else 3)
+    # Use the original sequence of random draws outside the back lane.
+    import HewanBackLane as laneArt
+    understory=iter(laneArt.SHADE)
     for i,(x,y,z,h) in enumerate(sites['hedge']):
         if frontage(x,y):continue
+        lane=-56<x<-41 and 14<y<23 and z>.9
+        if lane:
+            x,y=next(understory)
+            z=laneArt.relief(x,y)
         batch('Town_Gardens_%d_%d'%(x//36,y//36))
         for j in range(2):
-            tuft(x+.56*(j-.56),y+roll(-.336,.232),z,max(.93,h*roll(.76,1.58)),2 if i%4==0 and not j else 3)
+            tuft(x+.56*(j-.56),y+roll(-.336,.232),z,max(.93,h*roll(.76,1.58)),0 if lane else (2 if i%4==0 and not j else 3))
         if i%3:
             spray(x,y,z+h*.336,h*1.727,h*1.097,0,roll(-24,24),.49,.893)
     for i,(x,y,z) in enumerate(sites['edges']):
@@ -467,6 +473,7 @@ def garden():
         batch('Town_Gardens_%d_%d'%(x//36,y//36))
         tuft(x,y,z,roll(.41,1.43),pick((2,2,3)))
         if i%4==0:rock(x+.11,y+.21,z-.073,roll(.26,.71))
+    crown=iter(laneArt.BOUGHS)
     for i,(x,y,z) in enumerate(sites['knoll']):
         if frontage(x,y):continue
         batch('Town_Hills_%d_%d'%(x//30,y//32))
@@ -478,11 +485,22 @@ def garden():
             continue
         # Soft atmospheric planes behind the playable boundary, real trunks in the middleground.
         c=pick(('839c80','638474','81a076','527669','426e54'))
+        lane = -54 < x < -41 and 14 < y < 26.5
+        if lane:
+            x,y,h=next(crown)
+            z=laneArt.relief(x,y)
         if i%3==1:
-            rock(x,y,z-.498,roll(.938,2.724))
+            rock(x,y,z-.498,roll(.938,2.724)*(.32 if lane else 1))
         for j in range(3):
-            u=x+roll(-1.684,1.684);v=y+roll(-1.582,1.582);f=h*roll(.783,1.318)
-            spray(u,v,z+f*.196,f*1.247,f*.854,0,roll(-27,26),.29,roll(.624,1.016),.454)
+            if lane:
+                u=x+roll(-.35,.35)
+                v=y+roll(-.19,.19)
+                f=h*roll(.873,1.104)
+                spray(u,v,z+f*(.275+.071*j),f*1.09,f*.86,0,
+                      roll(-27,22)+(0,55,-43)[j],.27+j*.195,roll(.67,1.)+.041*j,.41)
+            else:
+                u=x+roll(-1.684,1.684);v=y+roll(-1.582,1.582);f=h*roll(.783,1.318)
+                spray(u,v,z+f*.196,f*1.247,f*.854,0,roll(-27,26),.29,roll(.624,1.016),.454)
         if 46<y<76 and -70<x<28 and i%3==0:
             camphor(x,y,z,h,i%11==0)
     for j,(x,y,z,d) in enumerate(sites['bank']):
@@ -581,9 +599,13 @@ def grove():
     # Dry leaves gather at the foot of each living culm. Stalks are harvested separately.
     for j,(x,y,z) in enumerate(sites["roots"]):
         batch("Town_Glen_%d_%d"%(x//30,y//29))
-        if j%4==0:rock(x+.413,y+.251,z-.08,roll(.23,.77))
+        is_cut=any(abs(x-a)<.9 and abs(y-b)<.9 for a,b in sites['cutSites'])
+        if j%4==0:
+            size=roll(.23,.77)
+            rock(x+(.982 if is_cut else .413),y+(.818 if is_cut else .251),z-.08,min(.36,size) if is_cut else size)
         for k in range(1 if j%5 else 3):
-            tuft(x+roll(-.614,.674),y+roll(-.547,.531),z,roll(.51,1.43),2 if not (j+k)%7 else 3)
+            dx,dy=roll(-.614,.674),roll(-.547,.531)
+            tuft(x+dx+(1.58 if is_cut else 0),y+dy,z,roll(.51,1.43)*(.77 if is_cut else 1),2 if not (j+k)%7 else 3)
         for k in range(9):
             a=roll(0,tau)
             center=V((x+roll(-1.12,1.119),y+roll(-1.181,.87),z+.071))
@@ -780,6 +802,10 @@ def export():
     interior();sundust()
     import HewanRooms
     HewanRooms.furnish()
+    import HewanUnderstory
+    HewanUnderstory.paint()
+    import HewanBackLane
+    HewanBackLane.paint()
     mat=bpy.data.materials.new('Mineral')
     mat.use_nodes=True
     n=mat.node_tree.nodes
