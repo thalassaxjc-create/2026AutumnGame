@@ -100,10 +100,25 @@ namespace GuiLian.Riverside
             {
                 Vector2 dir = (b-a).normalized;
                 Vector2 inset = new Vector2(-dir.y,dir.x)*.046f;
-                var aTop = Point(a,ya+.39f);
-                var bTop = Point(b,yb+.39f);
-                mesh.Quad(Point(a,-.16f),aTop,bTop,Point(b,-.16f),0xffffff);
-                mesh.Quad(Point(b+inset,-.16f),Point(b+inset,bTop.y),Point(a+inset,aTop.y),Point(a+inset,-.16f),0xffffff);
+                // The capsule can approach the end of either cheek straight on.
+                // Two opposing, open faces trap it on their shared projected edge.
+                // Close both ends and the top, keeping the original footprint.
+                // Above step offset + capsule radius + skin. A low lid lets the
+                // controller ride the ridge and drop behind a retaining wall.
+                const float guard = .90f;
+                var aTop = Point(a,ya+guard);
+                var bTop = Point(b,yb+guard);
+                var aInner = Point(a+inset,aTop.y);
+                var bInner = Point(b+inset,bTop.y);
+                var aBase = Point(a,-.16f);
+                var bBase = Point(b,-.16f);
+                var aBack = Point(a+inset,-.16f);
+                var bBack = Point(b+inset,-.16f);
+                mesh.Quad(aBase,aTop,bTop,bBase,0xffffff);
+                mesh.Quad(bBack,bInner,aInner,aBack,0xffffff);
+                mesh.Quad(aBack,aInner,aTop,aBase,0xffffff);
+                mesh.Quad(bBase,bTop,bInner,bBack,0xffffff);
+                mesh.Quad(aTop,aInner,bInner,bTop,0xffffff);
             }
         }
 

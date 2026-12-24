@@ -91,10 +91,7 @@ Shader "GuiLian/River Trades"
                 half3 n=normalize(i.normal)*IS_FRONT_VFACE(front,1.,-1.);
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.ws));
                 half tooth=HuiTooth(i.weave);
-                half coverage=smoothstep(-.12,.61,dot(n,sun.direction)+.12*tooth);
-                half3 sky=lerp(half3(.285,.188,.168),half3(.527,.587,.636),saturate(.58+.45*n.y));
-                half3 light=sky*lerp(half3(1,1,1),VillagePigment(),.74)*(1.-.39*_VillageAir.w);
-                light+=sun.color*coverage*(.17+.49*sun.shadowAttenuation);
+                half3 light=HuiTradeLight(n,sun.direction,sun.color,sun.shadowAttenuation,tooth);
                 half3 paint=i.paint.rgb*(1.+.18*tooth);
                 half occlusion=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.position)).indirectAmbientOcclusion;
                 half3 c=paint*light*lerp(1.,occlusion,.754);

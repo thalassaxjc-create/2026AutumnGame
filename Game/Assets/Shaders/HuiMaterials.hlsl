@@ -92,6 +92,16 @@ half3 HuiInterior(half3 color,float3 ws,half3 n)
     color+=smoothstep(10.88,12.51,_VillageAir.z)*amber*amber*(color*half3(1.52,.64,.211)+half3(.129,.043,.009));
     return color;
 }
+// One sky, key light and penumbra for all three market stalls. Each shop
+// still supplies its own painted surface, contact shadows and local lamps.
+half3 HuiTradeLight(half3 n, half3 sunDirection, half3 sunColor, half shadow, half tooth)
+{
+    half coverage=smoothstep(-.12,.61,dot(n,sunDirection)+.12*tooth);
+    half3 sky=lerp(half3(.285,.188,.168),half3(.527,.587,.636),saturate(.58+.45*n.y));
+    half3 ambient=sky*lerp(half3(1,1,1),VillagePigment(),.74)*(1.-.39*_VillageAir.w);
+    return ambient+sunColor*coverage*(.17+.49*shadow);
+}
+
 half3 HuiTrade(half3 color,half3 dye,float3 ws,half3 n)
 {
     if (_HuiRoom<.5) return color;
