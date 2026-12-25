@@ -30,13 +30,12 @@ public static class VillageMarketSetup
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("请先结束 Play Mode，再放置集市。");
 
-        var palette = new Palette();
         ConfigureScene(SceneTransitionState.WorldScenePath, scene =>
         {
-            bool changed = PlaceInVillage(scene, palette);
-            return PlaceOfficial(scene, palette) || changed;
+            bool changed = PlaceInVillage(scene);
+            return PlaceOfficial(scene) || changed;
         });
-        ConfigureScene(SceneTransitionState.WorkshopScenePath, scene => PlaceBucket(scene, palette));
+        ConfigureScene(SceneTransitionState.WorkshopScenePath, scene => PlaceBucket(scene, new Palette()));
     }
 
     [MenuItem("宣纸帘/配置李婶斑竹支线")]
@@ -155,16 +154,37 @@ public static class VillageMarketSetup
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("请先结束 Play Mode，再配置府上差事。");
-        ConfigureScene(SceneTransitionState.WorldScenePath, scene => PlaceOfficial(scene, new Palette()));
+        ConfigureScene(SceneTransitionState.WorldScenePath, PlaceOfficial);
     }
 
-    static bool PlaceOfficial(Scene scene, Palette palette)
+    internal static bool PlaceOfficial(Scene scene)
     {
+        if (IsRiversideScene(scene))
+        {
+            RequireRiversideMerchant(scene, Role.OfficialSteward);
+            return false;
+        }
         Transform house = Find(scene, "晒谷人家");
         if (house.Find("府上管事") != null)
             return false;
+        var palette = new Palette();
         Merchant(house, "府上管事", new Vector3(1.6f, 0, -6.1f), Role.OfficialSteward, palette.Plum, palette);
         return true;
+    }
+
+    static bool IsRiversideScene(Scene scene) =>
+        Array.Exists(scene.GetRootGameObjects(), root => root.name == GuiLian.Riverside.RiversideLayout.RootName);
+
+    static void RequireRiversideMerchant(Scene scene, Role role)
+    {
+        // Include inactive actors: the collector and night trader can be hidden by quest state.
+        int count = 0;
+        foreach (GameObject root in scene.GetRootGameObjects())
+            foreach (var merchant in root.GetComponentsInChildren<VillageMarketDialogue>(true))
+                if (merchant.MerchantRole == role)
+                    count++;
+        if (count != 1)
+            throw new InvalidOperationException($"场景 {scene.name} 的河湾布局需要唯一的 {role} 角色，实际找到 {count} 个。请检查现有商贩，勿重新生成旧白盒集市。");
     }
 
     static void ConfigureScene(string path, Func<Scene, bool> place)
@@ -190,8 +210,20 @@ public static class VillageMarketSetup
         }
     }
 
-    static bool PlaceInVillage(Scene scene, Palette palette)
+    internal static bool PlaceInVillage(Scene scene)
     {
+        // Riverside migrated the original actors and removed the old whitebox buildings.
+        // Reuse their serialized interactions, models and authored transforms without saving.
+        if (IsRiversideScene(scene))
+        {
+            foreach (Role role in new[] { Role.Blacksmith, Role.TeaOwner, Role.LiAunt,
+                         Role.GoodsMerchant, Role.Collector, Role.NightTrader })
+                RequireRiversideMerchant(scene, role);
+            Transform grove = Find(scene, "LiSpottedBambooGrove");
+            if (!grove.GetComponent<VillageSpottedGrove>())
+                throw new InvalidOperationException($"场景 {scene.name} 的河湾斑竹地缺少 VillageSpottedGrove 组件。");
+            return false;
+        }
         Transform houses = Find(scene, "VillageBuildings");
         Transform forest = Find(scene, "BambooForest");
         if (houses.Find("VillageMarket") != null)
@@ -207,6 +239,7 @@ public static class VillageMarketSetup
         Transform liDoor = Find(scene, "StreetHouse_CEntranceMarker");
         Transform gate = Find(scene, "GateLintel");
 
+        var palette = new Palette();
         Transform market = Group(houses, "VillageMarket", Vector3.zero);
         House(market, "染坊民居", new Vector3(36.8f, 0, 58.4f), 9.2f, 8.6f, palette.Plaster, palette);
         House(market, "晒谷人家", new Vector3(13.6f, 0, 65f), 8.4f, 9.8f, palette.Wood, palette);
