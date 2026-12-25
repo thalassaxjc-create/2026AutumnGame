@@ -40,10 +40,7 @@ public sealed class VillageMarketSetupTests
         }
         finally
         {
-            if (Array.Exists(setup, s => s.isLoaded && !string.IsNullOrEmpty(s.path)))
-                EditorSceneManager.RestoreSceneManagerSetup(setup);
-            else
-                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RestoreScenes(setup);
         }
     }
 
@@ -94,20 +91,28 @@ public sealed class VillageMarketSetupTests
     [Test]
     public void ActorsInAnotherLoadedSceneCannotHideMissingRiversideRoles()
     {
-        WithEmptyScene(scene =>
+        var setup = EditorSceneManager.GetSceneManagerSetup();
+        try
         {
-            Riverside(scene);
-            var tea = Components<VillageMarketDialogue>(scene).Single(m => m.MerchantRole == Role.TeaOwner);
-            Object.DestroyImmediate(tea.gameObject);
-            WithEmptyScene(other =>
+            // Unity permits only one unsaved untitled scene. Use the saved world as the
+            // other scene, without changing any of its actors or serialized properties.
+            var other = EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath, OpenSceneMode.Single);
+            Assert.That(Components<VillageMarketDialogue>(other).Count(m => m.MerchantRole == Role.TeaOwner), Is.EqualTo(1));
+            WithEmptyScene(scene =>
             {
-                Riverside(other);
+                Riverside(scene);
+                var tea = Components<VillageMarketDialogue>(scene).Single(m => m.MerchantRole == Role.TeaOwner);
+                Object.DestroyImmediate(tea.gameObject);
                 var before = Snapshot(scene, other);
                 var error = Assert.Throws<InvalidOperationException>(() => VillageMarketSetup.PlaceInVillage(scene));
                 Assert.That(error.Message, Does.Contain(nameof(Role.TeaOwner)).And.Contain("实际找到 0 个"));
                 Assert.That(Snapshot(scene, other), Is.EquivalentTo(before));
             });
-        });
+        }
+        finally
+        {
+            RestoreScenes(setup);
+        }
     }
 
     [TestCase(true)]
@@ -159,6 +164,14 @@ public sealed class VillageMarketSetupTests
             EditorSceneManager.CloseScene(scene, true);
             if (previous.IsValid() && previous.isLoaded) SceneManager.SetActiveScene(previous);
         }
+    }
+
+    static void RestoreScenes(SceneSetup[] setup)
+    {
+        if (Array.Exists(setup, s => s.isLoaded && !string.IsNullOrEmpty(s.path)))
+            EditorSceneManager.RestoreSceneManagerSetup(setup);
+        else
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
     }
 
     static Transform Riverside(Scene scene)
