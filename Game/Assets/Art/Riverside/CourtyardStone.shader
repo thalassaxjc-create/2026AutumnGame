@@ -52,7 +52,7 @@ Shader "GuiLian/Riverside Stone"
                 half3 indirect=half3(.611h,.653h,.715h)*lerp(.93h,1.h,saturate(n.y));
                 half3 direct=half3(.549h,.481h,.347h)*facing*daylight;
                 half3 light=(indirect+direct)*lerp(half3(.43h,.50h,.53h),half3(1,1,1),sky.r);
-                half3 paint=CourtyardPaint(i.paint,i.world,sky.b);
+                half3 paint=CourtyardPaint(i.paint,i.world,n.y,sky.b);
                 half3 stone = paint * light * VillagePigment();
                 return half4(MixFog(VillageAir(stone,i.world),i.fog),1);
             }

@@ -13,44 +13,44 @@ MonoBehaviour:
   m_Name: PrintStyleSettings
   m_EditorClassIdentifier: Assembly-CSharp::PrintStyleSettings
   strength: 0.993
-  saturation: 1.16
+  saturation: 1.01
   colorSteps: 5
-  colorQuantization: 0.164
-  lightThreshold: 0.418
-  lightSoftness: 0.081
-  ambientFloor: 0.41
-  additionalLightStrength: 0.7
-  lightTint: {r: 0.9892183, g: 0.94785726, b: 0.7772429, a: 1}
-  shadowTint: {r: 0.650442, g: 0.7585312, b: 0.9299191, a: 1}
+  colorQuantization: 0.27
+  lightThreshold: 0.395
+  lightSoftness: 0.11
+  ambientFloor: 0.52
+  additionalLightStrength: 0.689
+  lightTint: {r: 1, g: 0.9607843, b: 0.827451, a: 1}
+  shadowTint: {r: 0.3670526, g: 0.49915656, b: 0.832884, a: 1}
   accentTint: {r: 1, g: 0.22506726, b: 0.72644085, a: 1}
-  formShading: 0.57
-  formShadingColor: {r: 0.6509804, g: 0.7063533, b: 0.92941177, a: 1}
-  castShadowDepth: 0.213
-  castShadowColor: {r: 1, g: 0.22352943, b: 0.7254902, a: 1}
+  formShading: 0.309
+  formShadingColor: {r: 0.7490196, g: 0.85882354, b: 0.9529412, a: 1}
+  castShadowDepth: 0.406
+  castShadowColor: {r: 0.5857328, g: 0.48952338, b: 0.7520215, a: 1}
   hemisphereDetail: 0.25
-  hemisphereColor: {r: 1, g: 0.81889397, b: 0.7857142, a: 1}
-  contactShadowStrength: 0.38
-  contactShadowColor: {r: 1, g: 0.7431932, b: 0.47304577, a: 1}
-  environmentDiffuseStrength: 0.63
-  environmentDiffuseTint: {r: 0.98247164, g: 0.9946091, b: 0.3150042, a: 1}
-  environmentReflectionStrength: 1.6
-  environmentReflectionTint: {r: 1, g: 0.74509805, b: 0.47058827, a: 1}
+  hemisphereColor: {r: 0.76862746, g: 0.83137256, b: 0.9254902, a: 1}
+  contactShadowStrength: 0.28
+  contactShadowColor: {r: 0.7294118, g: 0.8039216, b: 0.85490197, a: 1}
+  environmentDiffuseStrength: 1.302
+  environmentDiffuseTint: {r: 0.9843137, g: 0.9764706, b: 0.8666667, a: 1}
+  environmentReflectionStrength: 0.54
+  environmentReflectionTint: {r: 0.8352941, g: 0.92941177, b: 1, a: 1}
   environmentRoughnessFloor: 0.41
   limitEnvironmentHeight: 1
   environmentGroundHeight: 1
-  environmentFillHeight: 5.1
-  environmentReflectionHeight: 5.1
-  environmentGroundTint: {r: 0.62, g: 0.8, b: 0.4, a: 1}
-  environmentGroundTintStrength: 0.7
-  shadowColorMix: 0.35
+  environmentFillHeight: 8.57
+  environmentReflectionHeight: 7.02
+  environmentGroundTint: {r: 0.5137255, g: 0.73333335, b: 0.63529414, a: 1}
+  environmentGroundTintStrength: 0.365
+  shadowColorMix: 0.61
   accentAmount: 0
   grainAmount: 0
   grainScale: 1
   normalDetail: 0.43
-  shadowEdgeStrength: 0.34
-  shadowEdgeWidth: 5.3
+  shadowEdgeStrength: 0.495
+  shadowEdgeWidth: 5.9
   shadowEdgeSoftness: 1
-  shadowEdgeColor: {r: 0.95, g: 0.04, b: 0.52, a: 1}
+  shadowEdgeColor: {r: 0.8745098, g: 0.59607846, b: 0.6862745, a: 1}
   outlineStrength: 0
   outlineWidth: 1.59
   outlineNearbyColor: 0.75

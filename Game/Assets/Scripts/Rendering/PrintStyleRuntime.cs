@@ -7,6 +7,7 @@ public static class PrintStyleRuntime
     static PrintStyleSettings settings;
     static SoftIllustrationSettings softSettings;
     static RenderStyleSelection selection;
+    static readonly int LeafFrame = Shader.PropertyToID("_HewanLeafFrame");
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     public static void Shutdown()
@@ -16,6 +17,7 @@ public static class PrintStyleRuntime
         settings = null;
         softSettings = null;
         selection = null;
+        Shader.SetGlobalFloat(LeafFrame, 0);
         PrintStyleSettings.ClearGlobals();
     }
 
@@ -34,6 +36,7 @@ public static class PrintStyleRuntime
 
     static void ApplyForCamera(ScriptableRenderContext context, Camera camera)
     {
+        Shader.SetGlobalFloat(LeafFrame, VillageLighting.LeafDitherFrame(camera));
         ApplySelected();
     }
 

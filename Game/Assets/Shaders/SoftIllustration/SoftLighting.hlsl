@@ -1,6 +1,7 @@
 #ifndef GAME_SOFT_LIGHTING_INCLUDED
 #define GAME_SOFT_LIGHTING_INCLUDED
 #include "../VillageAtmosphere.hlsl"
+#include "../MeadowLighting.hlsl"
 
 float4 _SoftPalette; // saturation, paper lift, texture detail, blue-to-teal shift
 float4 _SoftLighting; // threshold, transition, shadow value, ambient floor
@@ -34,12 +35,14 @@ half3 SoftExtraLight(Light light, InputData inputData, half3 albedo)
         * light.shadowAttenuation * light.distanceAttenuation * _SoftDetail.y;
 }
 
-half4 SoftFragment(InputData inputData, SurfaceData surface)
+half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow)
 {
     half3 baseColor = SoftDisplayColor(surface.albedo);
     half4 shadowMask = CalculateShadowMask(inputData);
     AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
+    MeadowContact(ao, meadow);
     Light sun = GetMainLight(inputData, shadowMask, ao);
+    sun.shadowAttenuation = MeadowSun(inputData.positionWS, sun.shadowAttenuation, meadow);
     half ndl = saturate(dot(inputData.normalWS, sun.direction));
     half visibility = SoftBand(ndl) * sun.shadowAttenuation * saturate(sun.distanceAttenuation);
 #ifdef _LIGHT_LAYERS

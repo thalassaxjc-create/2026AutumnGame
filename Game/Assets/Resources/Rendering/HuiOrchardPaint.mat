@@ -23,11 +23,44 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _CardMask:
+        m_Texture: {fileID: 2800000, guid: e385847e9b8247e2a6fd249ddac864d2, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _BaseMap:
         m_Texture: {fileID: 2800000, guid: 9ec571ab145a4db5894d334ddb2e353d, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
-    m_Floats: []
-    m_Colors: []
+    m_Floats:
+    - _CardSoftness: 0.75
+    - _CardAOAmount: 0.78
+    - _CardTransparency: 0.055
+    - _CardCutoff: 0.35
+    - _BackAmount: 0.14
+    - _Cutoff: 0.405
+    - _GrassContrast: 0.93
+    - _GrassNormal: 0.14
+    - _LeafBrush: 0.61
+    - _LeafVariation: 0.51
+    - _ShadeAmount: 0.31
+    m_Colors:
+    - _CardBase: {r: 0.61961, g: 0.78039, b: 0.47843, a: 1}
+    - _CardShade1: {r: 0.35294, g: 0.57647, b: 0.4, a: 1}
+    - _CardShade2: {r: 0.20392, g: 0.36863, b: 0.29804, a: 1}
+    - _CardAOColor: {r: 0.15686, g: 0.28627, b: 0.23922, a: 1}
+    - _BloomAOColor: {r: 0.41569, g: 0.2745, b: 0.37255, a: 1}
+    - _Backlight: {r: 1, g: 0.89411765, b: 0.5921569, a: 1}
+    - _BloomMid: {r: 0.9137255, g: 0.627451, b: 0.5529412, a: 1}
+    - _BloomShade: {r: 0.7372549, g: 0.5254902, b: 0.4745098, a: 1}
+    - _BloomSun: {r: 0.9647059, g: 0.7411765, b: 0.627451, a: 1}
+    - _CrownHigh: {r: 0.9529412, g: 1, b: 0.9882353, a: 1}
+    - _CrownLow: {r: 1, g: 0.95686275, b: 0.70980394, a: 1}
+    - _GrassRoot: {r: 0.2627451, g: 0.39215686, b: 0.20784314, a: 1}
+    - _GrassTip: {r: 0.61960784, g: 0.7254902, b: 0.35686275, a: 1}
+    - _LeafMid: {r: 0.5647059, g: 0.70980394, b: 0.36862746, a: 1}
+    - _LeafShade: {r: 0.4117647, g: 0.53333336, b: 0.31764707, a: 1}
+    - _LeafSun: {r: 0.7019608, g: 0.7764706, b: 0.3882353, a: 1}
+    - _Shade: {r: 0.89411765, g: 0.84313726, b: 0.45882353, a: 1}
   m_BuildTextureStacks: []
+  m_AllowLocking: 1

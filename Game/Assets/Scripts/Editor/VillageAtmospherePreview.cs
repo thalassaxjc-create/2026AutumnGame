@@ -11,6 +11,19 @@ public static class VillageAtmospherePreview
 {
     const string Output = "Logs/BambooHarvest/Daylight";
 
+    [MenuItem("宣纸帘/昼夜与大气/编辑全局大气与光照")]
+    static void SelectLighting()
+    {
+        var settings = Resources.Load<VillageAtmosphereSettings>(VillageAtmosphereSettings.ResourceName);
+        if (!settings)
+        {
+            Debug.LogWarning("找不到 Assets/Resources/Rendering/VillageAtmosphereSettings.asset。");
+            return;
+        }
+        Selection.activeObject = settings;
+        EditorGUIUtility.PingObject(settings);
+    }
+
     [MenuItem("宣纸帘/昼夜与大气/定位试玩中的时间预览")]
     static void SelectPreview()
     {

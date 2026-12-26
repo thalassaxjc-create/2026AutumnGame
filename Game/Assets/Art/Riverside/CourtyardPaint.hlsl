@@ -14,9 +14,19 @@ half CourtyardGrain(float2 p)
                 lerp(CourtyardHash(a+float2(0,1)),CourtyardHash(a+1),f.x),f.y);
 }
 
-// Preserve the mesh palette, weathering and moss independently of the lighting style.
-half3 CourtyardPaint(half3 basePaint, float3 world, half mossMask)
+// The mesh already colours each slab separately. Bring the recessed mortar
+// and bevels closer to the caps, retaining a little of each stone's own hue.
+half3 CourtyardLimestone(half3 basePaint)
 {
+    return lerp(half3(.69h, .63h, .51h), basePaint, .36h);
+}
+
+half3 CourtyardPaint(half3 basePaint, float3 world, half up, half mossMask)
+{
+    // Keep weathering on the retaining walls. The paving reads as flat washes.
+    if (up > .1h)
+        return CourtyardLimestone(basePaint);
+
     float2 stone=world.xz+float2(.46,.87)*world.y;
     half veins=CourtyardGrain(stone*3.75);
     half grain=CourtyardGrain(stone*19);

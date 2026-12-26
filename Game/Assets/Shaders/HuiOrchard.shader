@@ -1,57 +1,246 @@
 Shader "GuiLian/Orchard sprays"
 {
-    Properties { [MainTexture] _BaseMap("Sprays", 2D) = "white" {} }
+    Properties
+    {
+        [MainTexture] _BaseMap("Sprays", 2D) = "white" {}
+        _Cutoff("Alpha Cutoff", Range(.05,.95)) = .47
+        _GrassRoot("Grass Root", Color) = (.21,.41,.31,1)
+        _GrassTip("Grass Tip", Color) = (.78,.94,.39,1)
+        _GrassContrast("Grass leaf contrast", Range(0,1)) = .93
+        _GrassNormal("Grass normal influence", Range(0,1)) = .14
+        _CrownLow("Canopy Base", Color) = (.72,.76,.89,1)
+        [HDR] _CrownHigh("Canopy Top", Color) = (1.1,1.075,.95,1)
+        _Shade("Violet Shadow", Color) = (.49,.32,.72,1)
+        _ShadeAmount("Violet Amount", Range(0,1)) = .33
+        _Backlight("Warm Transmission", Color) = (1,.805,.32,1)
+        _BackAmount("Transmission Amount", Range(0,1)) = .46
+        [Header(Blender Leaf Cards)]
+        [NoScaleOffset] _CardMask("Leaf brush mask (R)", 2D) = "black" {}
+        _CardBase("Leaf local colour", Color) = (.61961,.78039,.47843,1)
+        _CardShade1("Leaf shadow 1", Color) = (.35294,.57647,.40000,1)
+        _CardShade2("Leaf shadow 2", Color) = (.20392,.36863,.29804,1)
+        _CardAOColor("Leaf AO colour", Color) = (.15686,.28627,.23922,1)
+        _BloomAOColor("Blossom AO colour", Color) = (.416,.275,.373,1)
+        _CardSoftness("Green leaf light softness", Range(0,1)) = .75
+        _CardAOAmount("Baked AO strength", Range(0,1)) = .78
+        _CardTransparency("Outer leaf transparency", Range(0,1)) = .055
+        _CardCutoff("Leaf mask cutoff", Range(.17,.8)) = .35
+        [Header(Painted Canopy)]
+        _LeafSun("Sunlit Leaves", Color) = (.57,.8,.4,1)
+        _LeafMid("Leaf Midtone", Color) = (.37,.62,.34,1)
+        _LeafShade("Leaf Shadow", Color) = (.20,.36,.28,1)
+        _BloomSun("Sunlit Blossom", Color) = (1,.78,.64,1)
+        _BloomMid("Blossom Midtone", Color) = (.94,.61,.54,1)
+        _BloomShade("Blossom Shadow", Color) = (.65,.40,.42,1)
+        _LeafVariation("Leaf Hue and Chroma", Range(0,1)) = .38
+        _LeafBrush("Brush Variation", Range(0,1.5)) = 1
+    }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
+        Tags { "SceneStyle"="Global" "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
         Cull Off
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Assets/Shaders/VillageAtmosphere.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
-        struct Inp { float3 p:POSITION; float2 uv:TEXCOORD0; half4 top:COLOR; };
-        struct Leaf { float4 clipPos:SV_POSITION; float4 uv:TEXCOORD0; float3 ws:TEXCOORD1; };
+        TEXTURE2D(_CardMask); SAMPLER(sampler_CardMask);
+        float _HewanLeafFrame;
+        CBUFFER_START(UnityPerMaterial)
+            half4 _CardBase, _CardShade1, _CardShade2, _CardAOColor, _BloomAOColor;
+            half _CardAOAmount, _CardTransparency, _CardCutoff, _CardSoftness;
+            half4 _GrassRoot, _GrassTip, _CrownLow, _CrownHigh, _Shade, _Backlight;
+            half _Cutoff, _ShadeAmount, _BackAmount;
+            half4 _LeafSun, _LeafMid, _LeafShade, _BloomSun, _BloomMid, _BloomShade;
+            half _LeafBrush, _LeafVariation, _GrassContrast, _GrassNormal;
+        CBUFFER_END
+        #include "Assets/Shaders/PaintedCanopy.hlsl"
+        #include "Assets/Shaders/PaintedGrass.hlsl"
+        struct Inp
+        {
+            float3 p:POSITION;
+            float3 normal:NORMAL;
+            float2 uv:TEXCOORD0;
+            float2 shape:TEXCOORD1; // canopy height or negative grass marker, variation
+            half4 top:COLOR;
+        };
+        struct Leaf
+        {
+            float4 clipPos:SV_POSITION;
+            float4 uv:TEXCOORD0;
+            float3 ws:TEXCOORD1;
+            half3 normal:TEXCOORD2;
+            float2 shape:TEXCOORD3;
+            float2 paper:TEXCOORD4;
+        };
+        float3 BreezePosition(float3 world, Inp v, float time)
+        {
+            float beat = dot(world.xz,float2(.73,.27)) + time*1.47;
+            float flex = v.shape.x < 0 ? .34 * v.uv.y * v.uv.y : v.top.g;
+            return world + float3(sin(beat)*.10,cos(beat*1.6)*.024,sin(beat*.7)*.04)*flex;
+        }
+
         Leaf Cut(Inp v)
         {
             Leaf o;
             float3 world = TransformObjectToWorld(v.p);
-            float beat = dot(world.xz,float2(.73,.27)) + _Time.y*1.47;
-            world += float3(sin(beat)*.10,cos(beat*1.6)*.024,sin(beat*.7)*.04)*v.top.g;
+            // Match the village camera elevation without rotating the texture as the player moves.
+            o.paper = float2(world.x, .83 * world.y + .56 * world.z);
+            world = BreezePosition(world, v, _TimeParameters.x);
+            o.normal = TransformObjectToWorldNormal(v.normal);
+            o.shape = v.shape;
             o.ws = world;
             o.clipPos = TransformWorldToHClip(world);
             o.uv = float4(v.uv,v.top.r,v.top.b);
             return o;
         }
-        half4 Pigment(Leaf i)
+        // Lighting uses transferred normals. Only silhouette fading uses the
+        // physical plane reconstructed from derivatives of the wind-bent card.
+        void CardClip(Leaf i, bool caster)
         {
-            half4 c = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv.xy);
-            clip(c.a - .47);
+            half brush = SAMPLE_TEXTURE2D(_CardMask,sampler_CardMask,i.uv.xy).r;
+            half opacity = lerp(1.h, 1.h - saturate(i.uv.z), _CardTransparency);
+            if (caster)
+            {
+                // No view dependence or changing screen-space noise in shadow maps.
+                clip(brush * opacity - _CardCutoff);
+                return;
+            }
+            float3 face = SafeNormalize(cross(ddy(i.ws), ddx(i.ws)));
+            half edge = 1.h - saturate(abs(dot(face, GetWorldSpaceNormalizeViewDir(i.ws))));
+            // Keep oblique leaves visible, fading only near an edge-on view.
+            half silhouette = 1.h - edge * edge * edge;
+            if (_HewanLeafFrame < .5)
+            {
+                clip(brush * opacity * silhouette - _CardCutoff);
+                return;
+            }
+            // Eight stratified thresholds, decorrelated across pixels and overlapping cards.
+            float2 px = floor(i.clipPos.xy);
+            float noise = frac(52.982 * frac(dot(px, float2(.06711056, .00583715))) + i.uv.w * 3.71);
+            float threshold = frac(noise + (_HewanLeafFrame - 1) * .625);
+            half coverage = smoothstep(_CardCutoff - .16h, _CardCutoff + .16h, brush) * opacity * silhouette;
+            clip(coverage - max(threshold, .001));
+        }
+
+        half4 Pigment(Leaf i, bool caster)
+        {
+            if (i.shape.y > 2.5)
+            {
+                CardClip(i, caster);
+                return half4(1,1,1,1);
+            }
+            half4 c;
+            if (i.shape.x < -2.5) c = MeadowFlowers(i.uv.xy, i.shape.y);
+            else if (i.shape.x < -1.5) c = MeadowSprig(i.uv.xy, i.shape.y);
+            else if (i.shape.x < 0) c = PaintedGrass(i.uv.xy, i.shape.y);
+            else if (i.shape.y > .5) c = CanopySpray(i.uv.xy, i.uv.w);
+            else if (i.shape.y < -.5) c = half4(1,1,1,1);
+            else c = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv.xy);
+            clip(c.a - _Cutoff);
             return c;
         }
-        half4 Silhouette(Leaf i):SV_Target { Pigment(i); return 0; }
+        half3 FoliageNormal(Leaf i)
+        {
+            half3 n = SafeNormalize(i.normal);
+            if (i.shape.x >= 0) return n;
+            half flex = _GrassNormal * smoothstep(.12h,.83h,i.uv.y);
+            return SafeNormalize(lerp(half3(0,1,0), n, flex));
+        }
+        half4 Silhouette(Leaf i):SV_Target { Pigment(i, false); return 0; }
+        half4 ShadowSilhouette(Leaf i):SV_Target
+        {
+            // Short ground cover receives canopy shadows but does not stamp
+            // thousands of tiny silhouettes into the shared shadow map.
+            clip(i.shape.x);
+            Pigment(i, true);
+            return 0;
+        }
         ENDHLSL
         Pass
         {
             Name "Leaves"
             Tags { "LightMode"="UniversalForwardOnly" }
             HLSLPROGRAM
+            #pragma target 3.0
             #pragma vertex Cut
             #pragma fragment LeafColor
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #include_with_pragmas "Assets/Shaders/SceneStyleVariants.hlsl"
+            #include "Assets/Shaders/SceneStyle.hlsl"
+            #include "Assets/Shaders/HewanCardLighting.hlsl"
             half4 LeafColor(Leaf i):SV_Target
             {
-                half4 c = Pigment(i);
+                half4 c = Pigment(i, false);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.ws));
+                // Both faces use one crown normal, independent of card orientation.
+                half3 n = FoliageNormal(i);
+                if (i.shape.y > 2.5)
+                    return half4(SceneStyleAir(CardLighting(i, n, sun), i.ws), 1);
+                bool meadow = i.shape.x < 0;
+                bool canopy = abs(i.shape.y) > .5;
+                half height = smoothstep(.03h, .97h, i.shape.x);
+                half3 dye;
+                if (meadow)
+                {
+                    dye = MeadowPigment(c, i.shape, i.ws, i.uv.z);
+                }
+                else if (canopy)
+                {
+                    // Hand-painted crowns include sun and shadow in the palette.
+                    // UV2.y +/-0.75 is reserved for the riverbank shrubs.
+                    bool tree = abs(i.shape.y) > .875;
+                    dye = PaintCanopy(c, i.shape, i.paper, i.uv.z, n, sun, tree);
+                    if (tree) return half4(VillageAir(dye, i.ws), 1);
+                }
+                else
+                    dye = (c.rgb*half3(.88,1.,1.08)+half3(.004,.014,.013))
+                        * lerp(.90h,1.14h,saturate(i.uv.z)) * lerp(_CrownLow.rgb,_CrownHigh.rgb,height);
+                if (!meadow)
+                {
+                    // Cool the distant foliage pigment without greying out the sun and lamps.
+                    half ridge = smoothstep(65.,84.,i.ws.z) * smoothstep(3.,12.,i.ws.y);
+                    half garden = (1.-_VillageAir.x) * smoothstep(15.,31.,length(i.ws.xz));
+                    half3 grey = dot(dye,half3(.23,.68,.09)) * half3(.427,.812,.886);
+                    dye = lerp(dye, grey, .764 * max(ridge, garden));
+                }
                 half3 sky = half3(.41,.54,.63)*VillagePigment()*(1.-.39*_VillageAir.w);
                 half3 key = .54h*sun.color*(.24h+.76h*sun.shadowAttenuation);
-                half3 painted = (c.rgb*half3(.82,1.,1.17)+half3(.004,.014,.013))*(sky+key)*i.uv.z*2.17;
-                // Depict distant crowns with a cooler, quieter ink behind the rooftops.
-                half ridge=smoothstep(65.,84.,i.ws.z)*smoothstep(3.,12.,i.ws.y);
-                half garden=(1.-_VillageAir.x)*smoothstep(15.,31.,length(i.ws.xz));
-                half3 grey=dot(painted,half3(.23,.68,.09))*half3(.427,.812,.886);
-                painted=lerp(painted,grey,.764*max(ridge,garden));
-                return half4(VillageAir(painted,i.ws),1);
+                half3 painted = SceneStyleLight(dye*(sky+key),dye,i.ws,n,i.clipPos,meadow ? 1.h : 0.h);
+                if (!meadow && !canopy)
+                {
+                    half ndl = dot(n, sun.direction);
+                    half shadow = 1 - smoothstep(-.24h,.68h,ndl) * sun.shadowAttenuation;
+                    half value = dot(painted,half3(.22h,.69h,.09h));
+                    half3 violet = _Shade.rgb * value / max(.08h,dot(_Shade.rgb,half3(.22h,.69h,.09h)));
+                    painted = lerp(painted, violet, shadow * _ShadeAmount * (1 - .32h * height));
+                    half3 eye = GetWorldSpaceNormalizeViewDir(i.ws);
+                    half rim = 1 - saturate(abs(dot(n,eye)));
+                    half back = smoothstep(-.10h,.68h,-ndl) * (.18h + .82h * rim);
+                    half transmission = saturate(dot(-eye,sun.direction));
+                    half warmth = back * (.68h + .32h * transmission) * (.55h + .45h * sun.shadowAttenuation);
+                    painted += _Backlight.rgb * sun.color * _BackAmount * warmth
+                        * (.22h + .78h * height) * (.42h + .58h * sqrt(saturate(value))) * (1 - _VillageAir.w);
+                }
+                return half4(SceneStyleAir(painted,i.ws),1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormalsOnly" }
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex Cut
+            #pragma fragment CrownNormal
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            half4 CrownNormal(Leaf i):SV_Target
+            {
+                Pigment(i, false);
+                half3 n = FoliageNormal(i);
+                #ifdef _GBUFFER_NORMALS_OCT
+                    n = PackFloat2To888(saturate(PackNormalOctQuadEncode(n) * .5 + .5));
+                #endif
+                return half4(n,0);
             }
             ENDHLSL
         }
@@ -61,8 +250,35 @@ Shader "GuiLian/Orchard sprays"
             Tags { "LightMode"="DepthOnly" }
             ColorMask 0
             HLSLPROGRAM
+            #pragma target 3.0
             #pragma vertex Cut
             #pragma fragment Silhouette
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            ColorMask RG
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex LeafMotionVertex
+            #pragma fragment LeafMotionFragment
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MotionVectorsCommon.hlsl"
+            Leaf LeafMotionVertex(Inp v, out float4 nowCS : TEXCOORD5, out float4 prevCS : TEXCOORD6)
+            {
+                Leaf o = Cut(v);
+                float3 previous = mul(UNITY_PREV_MATRIX_M, float4(v.p,1)).xyz;
+                previous = BreezePosition(previous, v, _LastTimeParameters.x);
+                nowCS = mul(_NonJitteredViewProjMatrix, float4(o.ws,1));
+                prevCS = mul(_PrevViewProjMatrix, float4(previous,1));
+                return o;
+            }
+            float4 LeafMotionFragment(Leaf i, float4 nowCS : TEXCOORD5, float4 prevCS : TEXCOORD6) : SV_Target
+            {
+                Pigment(i, false);
+                return float4(CalcNdcMotionVectorFromCsPositions(nowCS,prevCS),0,0);
+            }
             ENDHLSL
         }
         Pass
@@ -71,13 +287,14 @@ Shader "GuiLian/Orchard sprays"
             Tags { "LightMode"="ShadowCaster" }
             ColorMask 0
             HLSLPROGRAM
+            #pragma target 3.0
             #pragma vertex Cast
-            #pragma fragment Silhouette
+            #pragma fragment ShadowSilhouette
             float3 _LightDirection;
             Leaf Cast(Inp v)
             {
                 Leaf o=Cut(v);
-                o.clipPos=ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(o.ws,_LightDirection,_LightDirection)));
+                o.clipPos=ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(o.ws,o.normal,_LightDirection)));
                 return o;
             }
             ENDHLSL

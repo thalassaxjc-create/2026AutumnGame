@@ -130,6 +130,15 @@ public static class PrintStyleSetup
     }
 
     [MenuItem("宣纸帘/渲染风格/2 编辑全局颜色与明暗")]
+    static void SelectActiveSettings()
+    {
+        var selection = Resources.Load<RenderStyleSelection>(RenderStyleSelection.ResourceName);
+        if (selection && selection.active == RenderStyleSelection.Look.SoftIllustration)
+            RenderStyleSwitcher.SelectSoft();
+        else
+            SelectSettings();
+    }
+
     public static void SelectSettings()
     {
         Selection.activeObject = AssetDatabase.LoadAssetAtPath<PrintStyleSettings>(SettingsPath);

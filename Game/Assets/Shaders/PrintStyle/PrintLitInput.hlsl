@@ -43,14 +43,14 @@ CBUFFER_END
 TEXTURE2D(_LightMap);
 SAMPLER(sampler_LightMap);
 
-void ApplyModelPaint(inout SurfaceData surface, half3 paint, float3 world)
+void ApplyModelPaint(inout SurfaceData surface, half3 paint, float3 world, half up)
 {
     // Only CourtyardStone has a world-space atlas. Other vertex palettes use zero scale.
     UNITY_BRANCH if (_Plot.z > 0 && _Plot.w > 0)
     {
         float2 uv = (world.xz - _Plot.xy) * _Plot.zw;
         half3 sky = SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, uv).rgb;
-        paint = CourtyardPaint(paint, world, sky.b);
+        paint = CourtyardPaint(paint, world, up, sky.b);
         // Keep the baked shelter separate from the style's realtime sun and cast shadows.
         surface.occlusion *= sky.r * lerp(0.8h, 1.0h, sky.g);
     }

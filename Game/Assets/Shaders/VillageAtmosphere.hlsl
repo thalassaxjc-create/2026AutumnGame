@@ -4,6 +4,7 @@
 float4 _VillagePigment; // alpha is zero outside a live session
 float4 _VillageAir;     // exterior, low mist, game hours since dawn, night
 float4 _VillageZenith, _VillageHorizon, _VillageOrb;
+float4 _VillageWeather; // haze and cloud-shadow multipliers while the clock is active
 
 float ClearDay()
 {
@@ -30,7 +31,7 @@ half3 VillageAir(half3 color, float3 world)
         half veil=smoothstep(26.,48.,length(world.xz))*_VillagePigment.a;
         half edge=smoothstep(31.,72.,length(world.xz))*_VillagePigment.a;
         half3 haze=lerp(_VillageZenith.rgb,_VillageHorizon.rgb,.45);
-        return lerp(color,haze*half3(.52,.669,.717),(.359*veil+.492*edge));
+        return lerp(color,haze*half3(.52,.669,.717),saturate((.359*veil+.492*edge) * _VillageWeather.x));
     }
     float depth = max(0, -TransformWorldToView(world).z);
     float mist = _VillageAir.y;
@@ -40,7 +41,7 @@ half3 VillageAir(half3 color, float3 world)
     float2 projected = world.xz - _VillageOrb.xz * world.y / max(0.25, _VillageOrb.y);
     float cloud = VillageCloud(projected * float2(0.13, 0.22) + float2(wind, wind * 0.31));
     float clearDay = ClearDay();
-    color *= 1 - smoothstep(0.52, 0.78, cloud) * lerp(0.12, 0.074, clearDay) * (1 - night);
+    color *= 1 - smoothstep(0.52, 0.78, cloud) * lerp(0.12, 0.074, clearDay) * (1 - night) * _VillageWeather.y;
 
     // The follow target is about 29 m from the lens. Reserve the stronger wash for the far bank.
     float veil = smoothstep(31, 62, depth) * (0.39 + 0.33 * mist - 0.084 * clearDay);
@@ -53,6 +54,6 @@ half3 VillageAir(half3 color, float3 world)
     float farRidge = smoothstep(43.,94.,depth);
     half3 mineral = lerp(haze, _VillageZenith.rgb * half3(.61,.81,.85), .48);
     haze = lerp(haze, mineral, farRidge*(1.-night*.52));
-    return lerp(color, haze, saturate(fog+.225*farRidge));
+    return lerp(color, haze, saturate((fog+.225*farRidge) * _VillageWeather.x));
 }
 #endif

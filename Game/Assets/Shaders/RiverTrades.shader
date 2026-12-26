@@ -9,12 +9,13 @@ Shader "GuiLian/River Trades"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Tags { "SceneStyle"="Global" "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
         Cull Off
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Assets/Shaders/VillageAtmosphere.hlsl"
         #include "Assets/Shaders/HuiMaterials.hlsl"
+        #include "Assets/Shaders/PaintedMeadow.hlsl"
         struct Attributes
         {
             float3 position : POSITION;
@@ -27,7 +28,6 @@ Shader "GuiLian/River Trades"
             float4 position : SV_POSITION;
             float3 ws : TEXCOORD0;
             half3 normal : TEXCOORD1;
-            half fog : TEXCOORD2;
             float2 weave : TEXCOORD3;
             half4 paint : COLOR;
         };
@@ -58,11 +58,16 @@ Shader "GuiLian/River Trades"
             o.ws=Breeze(v);
             o.normal=TransformObjectToWorldNormal(v.normal);
             o.position=TransformWorldToHClip(o.ws);
-            o.fog=ComputeFogFactor(o.position.z);
             o.paint=half4(SRGBToLinear(v.ink.rgb),v.hem.y);
             float3 p=TransformObjectToWorld(v.position);
             o.weave=float2(p.x-.38*p.z,p.y+.19*p.z);
             return o;
+        }
+        bool MeadowBank(half tag) { return _HuiKind == 13. && tag < -1.5h; }
+        half3 TradeNormal(Interpolators i, half faceSign)
+        {
+            half3 n = SafeNormalize(i.normal) * faceSign;
+            return MeadowBank(i.paint.a) ? SafeNormalize(half3(0,1,0) + .13h * n) : n;
         }
         ENDHLSL
         Pass
@@ -76,41 +81,49 @@ Shader "GuiLian/River Trades"
             #pragma fragment Frag
             half _Veil;
             #pragma target 3.0
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile_fog
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #include_with_pragmas "Assets/Shaders/SceneStyleVariants.hlsl"
+            #include "Assets/Shaders/SceneStyle.hlsl"
             half4 Frag(Interpolators i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 if (i.paint.a>3.)
                 {
                     half dust=ClearDay()*(.53+.47*sin(_Time.y+i.paint.a*7.));
                     clip(dust-.27);
-                    return half4(lerp(half3(.441,.24,.083),half3(1.,.86,.48),dust),1.);
+                    half3 spark = SceneStyleTint(lerp(half3(.441,.24,.083),half3(1.,.86,.48),dust));
+                    return half4(SceneStyleAir(spark,i.ws),1.);
                 }
-                half3 n=normalize(i.normal)*IS_FRONT_VFACE(front,1.,-1.);
+                half3 n=TradeNormal(i, IS_FRONT_VFACE(front,1.,-1.));
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.ws));
                 half tooth=HuiTooth(i.weave);
                 half3 light=HuiTradeLight(n,sun.direction,sun.color,sun.shadowAttenuation,tooth);
                 half3 paint=i.paint.rgb*(1.+.18*tooth);
                 half occlusion=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.position)).indirectAmbientOcclusion;
-                half3 c=paint*light*lerp(1.,occlusion,.754);
-                half edge=1.-smoothstep(.045,.28,abs(dot(n,GetWorldSpaceNormalizeViewDir(i.ws))));
-                c=lerp(c,sqrt(i.paint.rgb)*half3(.07,.051,.042),.5*edge);
-                // Flexible blades and dried leaf litter on the forest floor.
-                if (i.paint.a < -1.5)
+                bool blade = i.paint.a < -1.5;
+                bool bank = MeadowBank(i.paint.a);
+                bool stone = !blade && i.paint.a < -.5;
+                if (bank)
                 {
-                    half3 grass = paint * (.88 * light + .12 * VillagePigment()) * lerp(.67,1.,occlusion);
-                    return half4(MixFog(VillageAir(HuiShade(grass,i.ws,n),i.ws),i.fog),1);
+                    // The authored vertex gradients distinguish ochre and cool
+                    // green clumps on the raised bank, with the same wash below.
+                    half3 bed = MeadowWash(i.ws);
+                    paint = lerp(bed, i.paint.rgb, .32h) * lerp(.85h, 1.04h, saturate(i.paint.g * 1.55h));
                 }
-                // Negative UV.y identifies the water-worn flags. Use the street stone swatch
-                // instead of deriving a wood grain from their warm pigment.
-                if (i.paint.a < -.5)
+                else if (stone)
                 {
                     half damping = saturate((-.39 - i.ws.y) * 1.51);
-                    half stain = .34 + tooth*.39 + damping*.33;
-                    c = HuiShade(HuiRoad(c, i.ws, n, stain, .33), i.ws, n);
-                    return half4(MixFog(VillageAir(c,i.ws),i.fog),_Veil);
+                    paint = HuiRoad(paint, i.ws, n, 0) * (1. - .21 * damping);
+                }
+                half3 baseLight = blade ? (.88 * light + .12 * VillagePigment()) * lerp(.67,1.,occlusion)
+                                        : light * lerp(1.,occlusion,.754);
+                half3 c=SceneStyleLight(paint*baseLight,paint,i.ws,n,i.position,bank ? 1.h : 0.h);
+                if (blade)
+                    return half4(SceneStyleAir(bank ? c : HuiShade(c,i.ws,n),i.ws),1);
+                half edge=1.-smoothstep(.045,.28,abs(dot(n,GetWorldSpaceNormalizeViewDir(i.ws))));
+                c=lerp(c,sqrt(i.paint.rgb)*half3(.07,.051,.042),.5*edge);
+                if (stone)
+                {
+                    c = HuiShade(c,i.ws,n);
+                    return half4(SceneStyleAir(c,i.ws),_Veil);
                 }
                 c = HuiTrade(c,i.paint.rgb,i.ws,n);
                 half lantern = i.paint.a>1.05 ? i.paint.a*(.78+.14*sin(i.ws.x*13.7+_Time.y*6.41)) :
@@ -124,7 +137,7 @@ Shader "GuiLian/River Trades"
                 half warmth=glow*glow+fire*fire;
                 c+=smoothstep(10.72,12.53,_VillageAir.z)*warmth*(paint*half3(.833,.32,.067)+half3(.103,.039,.009));
                 c += lantern*(half3(1.06,.162,.024)+n.y*half3(.16,.067,.004));
-                return half4(MixFog(VillageAir(c,i.ws),i.fog),_Veil);
+                return half4(SceneStyleAir(c,i.ws),_Veil);
             }
             ENDHLSL
         }
@@ -138,7 +151,7 @@ Shader "GuiLian/River Trades"
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             half4 NormalValue(Interpolators i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
-                half3 n=normalize(i.normal)*IS_FRONT_VFACE(front,1.,-1.);
+                half3 n=TradeNormal(i, IS_FRONT_VFACE(front,1.,-1.));
                 #ifdef _GBUFFER_NORMALS_OCT
                     n=PackFloat2To888(saturate(PackNormalOctQuadEncode(n)*.5+.5));
                 #endif
@@ -168,8 +181,11 @@ Shader "GuiLian/River Trades"
             #pragma fragment ShadowValue
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             float3 _LightDirection, _LightPosition;
-            float4 Shadow(Attributes v) : SV_POSITION
+            float4 Shadow(Attributes v, out float bankWind : TEXCOORD0) : SV_POSITION
             {
+                // Only the raised blades have a nonzero wind weight. The soil
+                // shares their mesh and tag and must continue casting shadows.
+                bankWind = MeadowBank(v.hem.y) ? v.hem.x : 0.;
                 float3 p=Breeze(v);
                 float3 normal=TransformObjectToWorldNormal(v.normal);
                 #ifdef _CASTING_PUNCTUAL_LIGHT_SHADOW
@@ -180,7 +196,7 @@ Shader "GuiLian/River Trades"
                 float4 pos=TransformWorldToHClip(ApplyShadowBias(p,normal,light));
                 return ApplyShadowClamping(pos);
             }
-            half4 ShadowValue() : SV_Target { return 0; }
+            half4 ShadowValue(float bankWind : TEXCOORD0) : SV_Target { clip(.0001 - bankWind); return 0; }
             ENDHLSL
         }
     }

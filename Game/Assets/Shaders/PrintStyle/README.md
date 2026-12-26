@@ -12,9 +12,22 @@
 
 菜单 `宣纸帘/渲染风格/1 启用版画风格（自动备份）`：转换 Assets 下独立的 URP/Lit 不透明及 Alpha Clip 材质，保留 GUID、贴图、颜色、材质属性和场景引用。再次执行可以处理新导入的独立 Lit 材质。不会修改模型、摄像机、场景布局、UI、粒子、透明水面或 FBX 内嵌材质；内嵌材质先通过模型导入器 Extract Materials。
 
-菜单 `2 编辑全局颜色与明暗`：选择 `Assets/Resources/Rendering/PrintStyleSettings.asset`。全局参数同时影响 Scene/Game 视图和打包后的游戏。`strength=0` 使用原 URP PBR 光照，适合快速对比；调到 1 是完整版画光照。材质不需要各建一个控制组件。
+在 `宣纸帘 → 渲染风格 → 2 编辑全局颜色与明暗` 打开当前风格的设置。版画使用 `PrintStyleSettings.asset`，柔和插画使用 `SoftIllustrationSettings.asset`。两份资产都在 `Assets/Resources/Rendering`。版画的 `Strength` 调到 1 可使用完整风格，调到 0 时常规模型使用 URP PBR，专用材质使用各自的基础光照。调整设置无需重新转换材质。切换风格前先退出 Play Mode。
 
 菜单 `3 恢复原 Shader（保留当前贴图颜色）`：返回转换前的 Shader，保留转换后手动调整的贴图和颜色。完整初始材质副本保存在 Editor 专用的 `Assets/Editor/Rendering/PrintStyleMaterialBackup.asset`，不会进入游戏构建；不要删除它后再尝试恢复。
+
+## 手动调整全场景光照
+
+1. 在上面的全局颜色面板调整 `Light Tint`、`Shadow Tint`、`Saturation`。版画风格还可以调整环境补光、反射与近地染色。要让屋顶和树冠接收完整环境光，请保持「限制到近地范围」关闭。
+2. 运行游戏进入村庄，选 `宣纸帘 → 昼夜与大气 → 定位试玩中的时间预览`。在 `Village Atmosphere` 勾选 `Preview`，拖动 `Preview Hour`，例如正午 12、黄昏 18、夜晚 21。该选项只覆盖画面使用的时间，取消勾选后恢复跟随游戏时间。
+3. 保持游戏运行，选 `宣纸帘 → 昼夜与大气 → 编辑全局大气与光照`。在 `VillageAtmosphereSettings.asset` 中调「日光与天光染色」统一冷暖，用「主光强度」和「环境光强度」调亮面与暗部。「远雾与低雾强度」控制村庄的空气透视，「云影强度」控制移动云影。Unity 自带的 Fog 仍由 Lighting 面板管理。
+4. 两套风格共用大气设置。颜色改回白色、各项强度改回 1 就能恢复原昼夜曲线。修改设置资产会保留到退出播放后，保存项目即可。昼夜系统会在游戏时间改变时重新设置场景主光和环境光。
+
+### 给新增模型接入全局风格
+
+- 普通模型使用独立的 URP Lit 或 Unlit 不透明材质，支持 Alpha Clip。FBX 内嵌材质先在导入器的 Materials 页执行 Extract Materials。退出 Play Mode 后执行一次「1 启用版画风格（自动备份）」。该操作扫描整个 Assets 目录，完成后保留当前选择的风格。
+- 项目里的石板、地形、竹子、树冠、草叶、河岸、人物和摊位已经接入。保留树叶、摊位等物体的专用 Shader，才能保留风动、裁剪和顶点数据。蒸汽和火光沿用自身的透明或发光效果，接收调色与雾。UI 保持原色。
+- 自定义几何体可参照 `HuiOrchard.shader`。在前向 Pass 通过 `#include_with_pragmas` 引入 `Assets/Shaders/SceneStyleVariants.hlsl`，引入 URP Lighting 后再包含 `Assets/Shaders/SceneStyle.hlsl`。先生成未受光底色，交给 `SceneStyleLight`，最后调用一次 `SceneStyleAir`。单独加 `SceneStyle=Global` 标签无法产生光照。普通版画与插画 Shader 已在 Forward Pass 处理大气。
 
 ## 调整顺序
 
@@ -67,11 +80,11 @@ PC/Mobile Renderer 使用 URP 自带 Full Screen Pass（PrintAdaptiveOutline）�
 
 间接光受完整 AO 遮蔽，不额外生成纹理、材质或实时反射相机，也不实现实时全局光照／屏幕空间反射。当前检查场景无局部 Reflection Probe，反射来自天空环境；周边建筑的反射需要场景提供相应探针。菜单“8 检查环境补光与反射”可独立导出补光、反射及组合效果，并恢复原参数；记录在 `Logs/BambooHarvest/PrintStyle/Environment/`。本轮两条路径实际 GPU 渲染均有可见差异，无 Shader 编译错误，未运行完整 EditMode 测试。
 
-## 近地范围与地面反色（2026-12-08）
+## 近地范围与地面反色
 
-`Limit Height` 默认开启，新增环境补光在参考地面 Y 上方 2 米内平滑消退，环境反射在 1.2 米内消退。`Ground Tint` 和强度只为这两项间接光染色，侧面／底部明显，朝上表面不染色；不修改太阳投影、贴图或现有四项层次颜色。关闭 `Limit Height` 恢复此前的全局环境效果，并关闭近地染色。
+`Limit Height` 默认关闭，版画环境补光和反射覆盖所有高度。开启后，补光和反射分别按 `Fill Height` 和 `Reflection Height` 随高度衰减。两种模式下，地面反色都在近地范围内衰减，主要影响侧面和底部。把 `Ground Tint Strength` 设为 0 即可单独关闭染色。
 
-这是基于世界高度和指定颜色的美术模拟，不会自动识别草地／采样地形。当前默认参考地面为世界 Y=0；高台或坡地需要调整参考高度，单个全局平面无法同时精确适配不同高度的地表。没有额外捕捉相机、纹理或逐帧资源分配。菜单“8 检查环境补光与反射”同时导出不限制范围、关闭地面染色的对照图，并核对参数完整恢复。
+地面反色根据世界坐标和指定颜色计算。可通过 `Ground Height` 设置参考平面，单个全局平面无法同时贴合不同高度的坡地。菜单「8 检查环境补光与反射」可导出不限制范围、关闭地面染色的对照图。
 
 ## 来源
 

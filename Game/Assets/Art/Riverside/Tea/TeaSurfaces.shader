@@ -9,7 +9,7 @@ Shader "Riverside/Tea surfaces"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Tags { "SceneStyle"="Global" "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
@@ -19,18 +19,16 @@ Shader "Riverside/Tea surfaces"
             #pragma shader_feature_local_fragment _ TEA_STEPS
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile_fog
+            #include_with_pragmas "Assets/Shaders/SceneStyleVariants.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_Atlas);
             SAMPLER(sampler_Atlas);
             TEXTURE2D(_Courtyard);
             SAMPLER(sampler_Courtyard);
-            #include "Assets/Shaders/VillageAtmosphere.hlsl"
+            #include "Assets/Shaders/SceneStyle.hlsl"
             #include "Assets/Shaders/HuiMaterials.hlsl"
+            #include "../CourtyardPaint.hlsl"
             struct Input
             {
                 float4 pos : POSITION;
@@ -46,7 +44,6 @@ Shader "Riverside/Tea surfaces"
                 half3 normal : TEXCOORD1;
                 float2 uv : TEXCOORD2;
                 half4 paint : COLOR;
-                half fog : TEXCOORD3;
                 float3 shop : TEXCOORD4;
             };
             Output Vert(Input v)
@@ -58,7 +55,6 @@ Shader "Riverside/Tea surfaces"
                 o.uv = v.uv;
                 o.shop = float3(v.layout*float2(11,7.2)-float2(5,5.2),o.ws.y-GetObjectToWorldMatrix()._m13);
                 o.paint = v.paint;
-                o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;
             }
             half4 Frag(Output i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
@@ -68,11 +64,8 @@ Shader "Riverside/Tea surfaces"
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.ws));
                 float3 dir = sun.direction;
                 #ifdef TEA_STEPS
-                    // These pre-existing stairs share the market palette, with one UV per stone.
-                    float2 side = abs(normal.x)>.7 ? i.ws.zy : i.ws.xy;
-                    float2 uv = (abs(normal.y)>.65 ? i.ws.xz : side) * .41;
-                    i.uv = .523 + .452*abs(frac(uv)*2.-1.);
-                    i.paint = half4(half3(.683,.607,.503)*(.8+.23*i.paint.r),.25);
+                    // Keep the original per-stone colours of the adjoining street.
+                    i.paint.a = .25;
                     i.shop = float3(i.ws.xz,6.);
                 #endif
                 half3 texel = SAMPLE_TEXTURE2D(_Atlas,sampler_Atlas,i.uv).rgb;
@@ -81,14 +74,18 @@ Shader "Riverside/Tea surfaces"
                 half3 mean = type==1 ? half3(.274,.114,.049) : type==2 ? half3(.43,.364,.30) :
                              type==4 ? half3(.568,.407,.264) : half3(.812,.704,.566);
                 half3 detail = clamp(texel/mean,.26,2.25);
-                half3 albedo = SRGBToLinear(i.paint.rgb) * lerp(1.0h,detail,type==1 ? .91h : type==2 ? 1.0h : .75h);
-                half shadow = sun.shadowAttenuation;
                 float3 p = i.shop;
-                half tooth = HuiTooth(float2(i.ws.x-.38*i.ws.z,i.ws.y+.19*i.ws.z));
+                bool paving = type == 2 && (p.z < .191 || p.z == 6.);
+                half3 albedo = SRGBToLinear(i.paint.rgb);
+                if (paving)
+                    albedo = normal.y > .1 ? CourtyardLimestone(albedo) : albedo;
+                else
+                    albedo *= lerp(1.0h,detail,type==1 ? .91h : type==2 ? 1.0h : .75h);
+                half tooth = paving ? 0.h : HuiTooth(float2(i.ws.x-.38*i.ws.z,i.ws.y+.19*i.ws.z));
                 // The shelf is recessed. The street and outer eaves get the open sky.
                 float inside = smoothstep(-2.1,.65,p.y) * (1.-smoothstep(2.54,3.06,abs(p.x+.17))) *
                                (1.-smoothstep(2.8,3.04,p.z));
-                shadow *= 1.-.84*inside;
+                half shelter = 1.-.84*inside;
                 float wet = 0;
                 float3 contact = 1;
                 // Ring left by the serving bowl, a second broken ring and a trail of tea.
@@ -111,7 +108,7 @@ Shader "Riverside/Tea surfaces"
                     float3 visibility = SAMPLE_TEXTURE2D_LOD(_Courtyard,sampler_Courtyard,uv,0).rgb;
                     contact = (.32+.68*visibility.r)*(.39+.61*visibility.b);
                     contact *= lerp(float3(.79,.81,.88),float3(1,1,1),visibility.g);
-                    shadow *= lerp(.062,1.,visibility.g);
+                    shelter *= lerp(.062,1.,visibility.g);
                     float2 spill = (p.xy-float2(-.132,-2.402))*float2(2.4,3.51);
                     float stains = HuiWash(p.xy*16.)+.61*HuiWash(p.xy*43.);
                     wet = 1.-smoothstep(.85,.973,length(spill)+stains*.57);
@@ -124,18 +121,24 @@ Shader "Riverside/Tea surfaces"
                     float dist = min(length(p.xy-float2(.127,-2.123)),length(p.xy-float2(1.776,-1.942))*.8);
                     contact *= lerp(.28,1.,smoothstep(.033,.238,dist));
                 }
+                // Keep local light, wet glints and the shared palette above the stone dye.
+                if (paving && _HuiRoom == 1.) albedo = HuiPaving(albedo,i.ws,normal,1.h);
+                else if (paving && _HuiRoom < .5) albedo = HuiPavingFinish(albedo,i.ws.xz,normal.y);
+                half shadow = sun.shadowAttenuation * shelter;
                 half3 lighting = HuiTradeLight(normal, dir, sun.color, shadow, tooth);
-                lighting *= 1. - .17 * inside;
                 half occlusion=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS)).indirectAmbientOcclusion;
-                contact *= lerp(1.,occlusion,.754);
+                half ao = lerp(1.,occlusion,.754);
                 // A hooded oil lamp at dusk and a low, warm bounce from the open firebox.
                 float3 flame = p - float3(-1.963,-2.32,.63);
                 float3 lamp = p - float3(-2.38,-1.884,2.38);
                 float flicker = .98 + .059*sin(_Time.y*8.)+.021*sin(_Time.y*17.);
                 float dusk = smoothstep(11.25,12.75,_VillageAir.z);
-                lighting += float3(1,.32,.086) * (.223*flicker/(.16+3.64*dot(flame,flame)));
-                lighting += float3(1,.524,.219)*(dusk*2.32/(1.+.76*dot(lamp,lamp)));
-                half3 color = albedo * lighting * contact * (1. + .18 * tooth);
+                half3 localLight = float3(1,.32,.086) * (.223*flicker/(.16+3.64*dot(flame,flame)));
+                localLight += float3(1,.524,.219)*(dusk*2.32/(1.+.76*dot(lamp,lamp)));
+                // Retain the painted recess and courtyard mask in addition to real shadows.
+                half3 color = SceneStyleLight(albedo * lighting * ao, albedo * lerp(.56h, 1.0h, shelter),
+                                              i.ws, normal, i.positionCS);
+                color = (color * (1. - .17 * inside) + albedo * localLight * ao) * contact * (1. + .18 * tooth);
                 half edge = 1. - smoothstep(.045,.28,abs(dot(normal,eye)));
                 color = lerp(color, sqrt(saturate(albedo))*half3(.07,.051,.042),.5*edge);
                 half light = saturate(dot(normal,dir))*shadow;
@@ -150,21 +153,11 @@ Shader "Riverside/Tea surfaces"
                 {
                     half hot = .78 + .16*sin(_Time.y*8.2 + i.ws.x*13.) + .075*sin(_Time.y*17.+p.y*14.);
                     float charred = smoothstep(.21,.62, HuiWash(p.xy*27.+p.z*16));
-                    color = lerp(half3(.16,.027,.009), albedo*half3(4.9,3.1,1.7),charred)*hot;
+                    color = lerp(SceneStyleTint(half3(.16,.027,.009)), SceneStyleTint(albedo)*half3(4.9,3.1,1.7),charred)*hot;
                 }
-                // The landing and steps use the same grey flagstones, world-space
-                // brushwork and moss as the street. Preserve the kettle's wet marks.
-                if (_HuiRoom == 1. && type == 2 && (p.z < .191 || p.z == 6.))
-                {
-                    float2 q = HuiPlane(i.ws,normal);
-                    half washField = HuiWash(q*float2(1.12,1.82));
-                    half flecks = smoothstep(.66,.86,HuiWash(q*float2(12.6,22.2)+1.9*washField));
-                    half value = dot(color,half3(.24,.63,.13));
-                    half3 paving = HuiRoad(value.xxx, i.ws, normal, washField, flecks*.54);
-                    color = paving;
-                }
-                if (_HuiRoom == 1.) color = HuiShade(color,i.ws,normal);
-                return half4(MixFog(VillageAir(color,i.ws),i.fog),1);
+                if (_HuiRoom == 1.)
+                    color = lerp(color, HuiShade(color,i.ws,normal), paving ? .15h : 1.h);
+                return half4(SceneStyleAir(color,i.ws),1);
             }
             ENDHLSL
         }

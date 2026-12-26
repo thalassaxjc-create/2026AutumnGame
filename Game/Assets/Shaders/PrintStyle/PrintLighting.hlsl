@@ -1,6 +1,7 @@
 #ifndef GAME_PRINT_LIGHTING_INCLUDED
 #define GAME_PRINT_LIGHTING_INCLUDED
 #include "../VillageAtmosphere.hlsl"
+#include "../MeadowLighting.hlsl"
 
 // Global palette, deliberately outside UnityPerMaterial. All passes retain URP Lit's buffer layout.
 float4 _PrintControls; // strength, saturation, color steps, quantization
@@ -65,7 +66,7 @@ float PrintHash(float3 p)
     return frac((p.x + p.y) * p.z);
 }
 
-half3 PrintAlbedo(half3 albedo)
+half3 PrintAlbedo(half3 albedo, half meadow)
 {
     // Work in display-like color space for intuitive posterization, then return to linear lighting.
     float3 c = LinearToSRGB(max(albedo, 0));
@@ -73,7 +74,12 @@ half3 PrintAlbedo(half3 albedo)
     c = saturate(lerp(luminance.xxx, c, _PrintControls.y));
     float steps = max(2, _PrintControls.z);
     float3 poster = floor(c * (steps - 1) + 0.5) / (steps - 1);
-    return SRGBToLinear(lerp(c, poster, _PrintControls.w));
+    return SRGBToLinear(lerp(c, poster, _PrintControls.w * (1.h - .9h * meadow)));
+}
+
+half3 PrintAlbedo(half3 albedo)
+{
+    return PrintAlbedo(albedo, 0.h);
 }
 
 half3 PrintExtraLight(Light light, InputData inputData, half3 albedo)
@@ -86,14 +92,14 @@ half3 PrintExtraLight(Light light, InputData inputData, half3 albedo)
     return albedo * light.color * band * light.distanceAttenuation * light.shadowAttenuation * _PrintLighting.w;
 }
 
-half4 PrintFragment(InputData inputData, SurfaceData surface)
+half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meadow)
 {
-    if (_PrintControls.x <= 0.0001) return UniversalFragmentPBR(inputData, surface);
-
-    half3 albedo = PrintAlbedo(surface.albedo);
+    half3 albedo = PrintAlbedo(surface.albedo, meadow);
     half4 shadowMask = CalculateShadowMask(inputData);
     AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
+    MeadowContact(ao, meadow);
     Light mainLight = GetMainLight(inputData, shadowMask, ao);
+    mainLight.shadowAttenuation = MeadowSun(inputData.positionWS, mainLight.shadowAttenuation, meadow);
     half ndl = saturate(dot(inputData.normalWS, mainLight.direction));
     half band = smoothstep(_PrintLighting.x - _PrintLighting.y, _PrintLighting.x + _PrintLighting.y, ndl);
     // Keep the print band, but retain orientation within each band instead of flattening whole walls.
@@ -116,6 +122,8 @@ half4 PrintFragment(InputData inputData, SurfaceData surface)
     // Up-facing surfaces receive more sky fill; undersides retain depth. This is not fabricated AO.
     half skyFacing = inputData.normalWS.y * 0.5h + 0.5h;
     dark *= lerp(1.0h, lerp(0.65h, 1.1h, skyFacing), saturate(_PrintDepth.z));
+    // The meadow wash already contains the cool green of the shaded patches.
+    dark = lerp(dark, albedo * half3(.45h,.69h,.54h), .66h * meadow);
     half3 bright = albedo * _PrintLightTint.rgb;
 
     // Respect light intensity and time-of-day. Ambient floor is an artistic minimum, not fullbright.
@@ -158,7 +166,7 @@ half4 PrintFragment(InputData inputData, SurfaceData surface)
     color += inputData.vertexLighting * albedo * _PrintLighting.w;
 #endif
 
-    if (_PrintShadowEdge.x > 0.0001 && _PrintShadowEdge.y > 0.0001)
+    if (meadow < 1.h && _PrintShadowEdge.x > 0.0001 && _PrintShadowEdge.y > 0.0001)
     {
         half border = PrintShadowBorder(inputData, ndl, band);
         border *= mainEnergy * saturate(mainLight.distanceAttenuation);
@@ -171,7 +179,7 @@ half4 PrintFragment(InputData inputData, SurfaceData surface)
         half3 pigment = edgeInk * max(luminance, 0.04h)
             * max(_PrintLighting.z, saturate(ambient + mainEnergy))
             * contact;
-        color = lerp(color, pigment * pigmentTint, saturate(border * _PrintShadowEdge.x));
+        color = lerp(color, pigment * pigmentTint, saturate(border * _PrintShadowEdge.x) * (1.h - meadow));
     }
 
     // Independent tint controls, masked by the corresponding lighting effect. White is exactly neutral.
@@ -195,10 +203,10 @@ half4 PrintFragment(InputData inputData, SurfaceData surface)
         half reflectionFalloff = 1 - smoothstep(0.0, max(0.1, _PrintEnvironmentHeight.z), heightAboveGround);
         half limited = saturate(_PrintEnvironmentHeight.w);
         half fillMask = lerp(1.0h, fillFalloff, limited);
-        half reflectionMask = lerp(1.0h, reflectionFalloff, limited);
-        // Art-directed ground bounce, not realtime sampling of nearby grass. Avoid green roof tops.
+        half reflectionMask = lerp(1.0h, reflectionFalloff, limited) * (1.h - .9h * meadow);
+        // Keep the bounce tint local even when sky light reaches the whole scene.
         half groundFacing = 1 - saturate(inputData.normalWS.y);
-        half tintWeight = limited * groundFacing * saturate(_PrintGroundTint.a);
+        half tintWeight = groundFacing * saturate(_PrintGroundTint.a);
         half3 groundFill = lerp(half3(1, 1, 1), _PrintGroundTint.rgb, tintWeight * fillFalloff);
         half3 groundReflection = lerp(half3(1, 1, 1), _PrintGroundTint.rgb, tintWeight * reflectionFalloff);
         half3 indirectDiffuse = max(inputData.bakedGI, 0) * _PrintEnvironment.x
@@ -227,8 +235,20 @@ half4 PrintFragment(InputData inputData, SurfaceData surface)
 #if defined(_ALPHAPREMULTIPLY_ON)
     color *= surface.alpha;
 #endif
+    return color;
+}
+
+half4 PrintFragment(InputData inputData, SurfaceData surface, half meadow)
+{
+    half4 result = half4(0, 0, 0, surface.alpha);
     if (_PrintControls.x < 0.9999)
-        color = lerp(UniversalFragmentPBR(inputData, surface).rgb, color, _PrintControls.x);
-    return half4(max(color, 0), surface.alpha);
+        result = UniversalFragmentPBR(inputData, surface);
+    if (_PrintControls.x > 0.0001)
+    {
+        half3 color = PrintStylizedLighting(inputData, surface, meadow);
+        if (_PrintControls.x < 0.9999) color = lerp(result.rgb, color, _PrintControls.x);
+        result = half4(max(color, 0), surface.alpha);
+    }
+    return result;
 }
 #endif
