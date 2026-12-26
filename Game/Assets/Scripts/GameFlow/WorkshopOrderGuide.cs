@@ -40,71 +40,14 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     internal static bool DayThreeRecordingRequested => UnityEditor.SessionState.GetBool(DayThreeRecordingKey, false);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    static void SetRecordingSpawn()
-    {
-        if (SegmentPractice.Requested) SegmentPractice.Initialize();
-        else if (DayThreeRecordingRequested)
-            SceneTransitionState.PendingSpawnId = SceneTransitionState.SpawnHomeExteriorEast;
-    }
+    static void SetRecordingSpawn() => WorkshopStoryBootstrap.SetRecordingSpawn();
 #endif
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetSession()
-    {
-        SceneManager.sceneLoaded -= OnSceneLoaded;
-        WorkshopOrder.Current = null;
-    }
+    static void ResetSession() => WorkshopStoryBootstrap.ResetSession();
 
-    // 室内独立预览保持可用；第一次进入村庄时才开启完整游戏。
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    internal static void StartStory()
-    {
-        if (WorkshopPracticeMode.Enabled)
-            return;
-#if UNITY_EDITOR
-        if (!SegmentPractice.Active && UnityEditor.SessionState.GetBool("BambooHarvest.StartPreview", false))
-            return;
-#endif
-        SceneManager.sceneLoaded -= OnSceneLoaded;
-        SceneManager.sceneLoaded += OnSceneLoaded;
-        OnSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
-    }
-
-    static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        if (mode != LoadSceneMode.Single || GamePersistence.GameSessionBootstrap.IsSwitching)
-            return;
-
-        if (WorkshopOrder.Current == null)
-        {
-#if UNITY_EDITOR
-            if (SegmentPractice.Active) return;
-#endif
-            if (scene.name != SceneTransitionState.WorldSceneName)
-                return;
-            var settings = Resources.Load<WorkshopOrderSettings>("WorkshopOrderSettings");
-            if (settings == null)
-            {
-                Debug.LogError("找不到 WorkshopOrderSettings 订单配置。");
-                return;
-            }
-#if UNITY_EDITOR
-            if (DayThreeRecordingRequested)
-            {
-                WorkshopInventory.StartFirstDay();
-                UnityEditor.SessionState.EraseBool(DayThreeRecordingKey);
-                WorkshopOrder.Current = WorkshopOrder.StartDayThreeRecording(settings);
-                GamePersistence.GameSessionBootstrap.AdoptLegacyRecording();
-            }
-            else
-#endif
-            {
-                WorkshopOrder.Current = GamePersistence.GameSessionBootstrap.InitializeLegacyNewGame(settings);
-            }
-        }
-
-        AttachSessionScene(scene);
-    }
+    internal static void StartStory() => WorkshopStoryBootstrap.StartStory();
 
     internal static void AttachSessionScene(Scene scene, bool openingAlreadyShown = false)
     {
