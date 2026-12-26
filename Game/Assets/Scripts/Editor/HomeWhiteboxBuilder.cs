@@ -49,7 +49,7 @@ public static class HomeWhiteboxBuilder
         public Material Player;
     }
 
-    [MenuItem("宣纸帘/生成家里室内白盒")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/生成家里室内白盒")]
     public static void BuildMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -63,6 +63,7 @@ public static class HomeWhiteboxBuilder
 
     public static string BuildHome()
     {
+        LegacySceneToolSafety.RejectProductionSceneRewrite();
         if (!EnsureHomeScene())
             return "已取消：无法创建或打开 HomeScene。";
 

@@ -27,7 +27,7 @@ public static class WhiteboxSceneSetup
     const string LightName = "Directional Light";
     const string WorkshopRootName = "WorkshopRoot";
 
-    [MenuItem("宣纸帘/初始化第一阶段场景")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/初始化第一阶段场景")]
     public static void SetupPhaseOneMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -39,7 +39,7 @@ public static class WhiteboxSceneSetup
         Debug.Log(SetupPhaseOne());
     }
 
-    [MenuItem("宣纸帘/检查第一阶段场景")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/检查第一阶段场景")]
     public static void ValidateMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -56,6 +56,7 @@ public static class WhiteboxSceneSetup
 
     public static string SetupPhaseOne()
     {
+        LegacySceneToolSafety.RejectProductionSceneRewrite();
         EditorSceneManager.SaveOpenScenes();
         EnsureFolders();
 

@@ -18,7 +18,7 @@ public static class SceneTransitionSetup
     const string RootName = "SceneTransition";
     const string CanvasName = "InteractionPromptCanvas";
 
-    [MenuItem("宣纸帘/配置第四阶段场景切换")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/配置第四阶段场景切换")]
     public static void SetupMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -30,7 +30,7 @@ public static class SceneTransitionSetup
         Debug.Log(ConfigureTransitions());
     }
 
-    [MenuItem("宣纸帘/检查第四阶段场景切换")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/检查第四阶段场景切换")]
     public static void ValidateMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -44,6 +44,7 @@ public static class SceneTransitionSetup
 
     public static string ConfigureTransitions()
     {
+        LegacySceneToolSafety.RejectProductionSceneRewrite();
         EditorSceneManager.SaveOpenScenes();
         var report = new StringBuilder();
         report.AppendLine(ConfigureWorldScene());
