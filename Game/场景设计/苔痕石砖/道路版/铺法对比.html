@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>石板路 · 顺路铺砖对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f1e9;color:#323a32;font:15px/1.55 "Microsoft YaHei","PingFang SC",sans-serif}main{width:min(1280px,94vw,148vh);margin:clamp(14px,3vh,38px) auto}header,nav,footer,.toggle,section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer,section{justify-content:space-between}small{font-size:12px;letter-spacing:.19em;color:#767c68}h1{font-family:"STSong","SimSun",serif;font-size:clamp(23px,4vw,36px);line-height:1.4;margin:3px 0 0;font-weight:600;letter-spacing:.08em}p{margin:0}button,a{cursor:pointer;color:inherit;background:transparent;border:1px solid #cccabb;font:inherit;font-size:14px;border-radius:6px;padding:.44em .93em;text-decoration:none;transition:.16s}button:hover,a:hover{background:#e5e6d9}button[aria-pressed=true]{color:white;border-color:#455940;background:#455940}figure{--x:50%;margin:18px 0 12px;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:10px;box-shadow:0 3px 12px #33352318;background:#d7d6c9;isolation:isolate;user-select:none}img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}#old{clip-path:inset(0 calc(100% - var(--x)) 0 0)}.line{position:absolute;top:0;bottom:0;left:var(--x);transform:translateX(-50%);width:2px;background:#fff;box-shadow:0 0 3px #18291f78;pointer-events:none}.line b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border-radius:50%;display:grid;place-items:center;width:40px;height:40px;box-shadow:0 2px 12px #30382c44;color:#394737;font-size:22px}input{cursor:ew-resize;touch-action:pan-y;margin:0;position:absolute;inset:0;width:100%;height:100%;appearance:none;opacity:0}figure:focus-within{outline:3px solid #85916a;outline-offset:3px}figcaption{position:absolute;inset:14px 14px auto;display:flex;justify-content:space-between;pointer-events:none}figcaption span{padding:4px 12px;color:white;background:#253323d9;font-size:13px;border-radius:4px}section p,footer{font-size:13px;color:#68715e}footer{border-top:1px solid #d7d6c9;margin-top:16px;padding-top:12px}footer a{font-size:13px}footer nav{gap:5px}.toggle{gap:4px}.toggle button{font-size:13px}button:focus-visible,a:focus-visible{outline:2px solid #627653;outline-offset:3px}
+@media(max-width:780px){main{width:94vw}header,footer,section{gap:12px}nav{gap:5px}button{padding:.38em .63em;font-size:13px}figcaption{inset:8px 8px auto}figcaption span{font-size:12px}.line b{width:30px;height:30px;font-size:18px}figure{margin-top:12px}}
+#guide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 1px 2px #12291e80)}
+#explain{max-width:68ch;color:#485646;font-size:14px}#overlay{min-width:8em}footer nav{margin-left:auto}
+</style></head>
+<body><main>
+<header><div><small>河湾山村　/　Unity 同机位对比</small><h1>石砖跟着路转弯</h1></div>
+<nav aria-label="机位">
+<button data-view="lane" aria-pressed="true">院门巷</button><button data-view="bend">回竹巷</button><button data-view="main">石板主街</button><button data-view="cross">十字路口</button>
+</nav></header>
+<figure id="stage">
+<img id="new" src="铺法对比/顺路-lane.png" alt="沿路铺砖">
+<img id="old" src="铺法对比/原来-lane.png" alt="固定朝向">
+<svg id="guide" viewBox="0 0 1280 720" aria-hidden="true" style="visibility:hidden">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#114b40"/></marker></defs>
+<path id="border" fill="none" stroke="#fffbe7" stroke-width="9"/>
+<path id="spine" fill="none" stroke="#114b40" stroke-width="5"/>
+<path id="ticks" fill="none" stroke="#114b40" stroke-width="4" stroke-linecap="round"/>
+<g id="arrows"></g>
+</svg>
+<figcaption><span id="l">原来 · 固定方向</span><span id="r">现在 · 顺路铺</span></figcaption>
+<div class="line" id="handle"><b>↔</b></div>
+<input aria-label="原画面所占比例" type="range" min="0" max="100" step=".1" value="50" id="slide">
+</figure>
+<section>
+<div class="toggle"><button data-x="100">改动前</button><button data-x="50" aria-pressed="true">拖动对比</button><button data-x="0">改动后</button></div>
+<p>拖动分隔线，或按左右方向键</p>
+<button id="overlay" aria-pressed="false">显示铺砖方向</button></section>
+<footer><p id="explain" aria-live="polite"></p><nav><a id="full" target="_blank" href="铺法对比/顺路-lane.png">打开原图 ↗</a></nav></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id),slide=el('slide')
+const views={
+ lane:[-5.9,-19.82,82,0,3.74,.005,[[-14.815,-23.8],[-11.42,-23.48],[-8.05,-21.67],[-4.78,-17.35],[-2.5,-16.16],[4,-16]],'看路中央的长砖缝。原来它跟画面边缘平行，现在它从左下向右上延伸，贴着路的弧度转弯。'],
+ bend:[-28,-27.7,60,-4,4.45,-.025,[[-36.88,-16.43],[-34.15,-19.84],[-32.55,-22.85],[-29.65,-26.95],[-26.1,-29.6],[-23.65,-30.46],[-21.5,-30.46]],'沿着弯道走，内圈的路程更短，外圈更长。同一排砖在内侧稍微收窄，在外侧稍微展开。'],
+ main:[5.3,-13.35,51,21,3.53,-.005,[[-3.3,-26.6],[0,-23],[4,-16],[8,-8],[11.21,1.41]],'路面的砖和边缘的缺口用同一套位置。砖缝走到路边时，路沿会跟着往里收一点。'],
+ cross:[11.88,13.75,54,0,6.55,.005,[[11.21,1.41],[11.93,5.48],[11.85,13.54],[11.85,16.99]],'路口先铺通主街，再把两边的支路接到主街边缘。每条路保留自己的铺砖方向，交界处能看到方向变化。']
+}
+let shot='lane',guide=false
+function drawPath(){
+ const [cx,cz,pitch,yaw,size,dy,nodes,hint]=views[shot]
+ const p=pitch*Math.PI/180,a=yaw*Math.PI/180,k=360/size
+ function screen([x,z]){
+  x-=cx;z-=cz
+  return [640+k*(x*Math.cos(a)-z*Math.sin(a)),360-k*((x*Math.sin(a)+z*Math.cos(a))*Math.sin(p)+dy*Math.cos(p))]
+ }
+ const mid=(u,v)=>[(u[0]+v[0])/2,(u[1]+v[1])/2]
+ const xy=nodes.map(screen)
+ let curve='M'+xy[0]+' L'+mid(xy[0],xy[1])
+ for(let j=1;j<xy.length-1;j++)curve+=' Q'+xy[j]+' '+mid(xy[j],xy[j+1])
+ curve+=' L'+xy.at(-1)
+ const spine=el('spine')
+ spine.setAttribute('d',curve)
+ el('border').setAttribute('d',curve)
+ el('arrows').replaceChildren()
+ const len=spine.getTotalLength()
+ let ticks=''
+ for(let s=65;s<len-18;s+=92){
+  const q=spine.getPointAtLength(s),w=spine.getPointAtLength(s+1)
+  const dx=w.x-q.x,dy=w.y-q.y
+  ticks+='M'+(q.x+dy*15)+' '+(q.y-dx*15)+'l'+(-30*dy)+' '+(30*dx)
+  const arrow=document.createElementNS('http://www.w3.org/2000/svg','path')
+  arrow.setAttribute('d','M'+q.x+' '+q.y+'l'+(dx*26)+' '+(dy*26))
+  arrow.setAttribute('stroke','#114b40')
+  arrow.setAttribute('stroke-width','5')
+  arrow.setAttribute('marker-end','url(#tip)')
+  el('arrows').append(arrow)
+ }
+ el('ticks').setAttribute('d',ticks)
+ el('explain').textContent=guide?'绿线是路中心，箭头指向砖列延伸的方向。横杠表示路宽的方向。':hint
+}
+function show(x){
+ x=Number(x)
+ el('stage').style.setProperty('--x',x+'%')
+ el('l').style.visibility=x<14?'hidden':'visible'
+ el('r').style.visibility=x>84?'hidden':'visible'
+ el('handle').hidden=x===0||x===100
+ document.querySelectorAll('[data-x]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.x===String(x===0||x===100?x:50)))
+}
+function setGuide(active){
+ guide=active
+ el('guide').style.visibility=guide?'visible':'hidden'
+ el('overlay').setAttribute('aria-pressed',String(guide))
+ el('overlay').textContent=guide?'隐藏铺砖方向':'显示铺砖方向'
+ if(guide){slide.value=0;show(0)}
+ drawPath()
+}
+el('overlay').onclick=()=>setGuide(!guide)
+slide.oninput=()=>{if(guide)setGuide(false);show(slide.value)}
+slide.onkeydown=e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault()
+  slide.value=Number(slide.value)+(e.key==='ArrowRight'?2:-2)
+  slide.oninput()
+ }
+}
+document.querySelectorAll('[data-x]').forEach(btn=>btn.onclick=()=>{slide.value=btn.dataset.x;slide.oninput()})
+const tabs=document.querySelectorAll('[data-view]')
+tabs.forEach(btn=>btn.onclick=()=>{
+ shot=btn.dataset.view
+ tabs.forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.view===shot)))
+ el('old').src='铺法对比/原来-'+shot+'.png'
+ el('new').src='铺法对比/顺路-'+shot+'.png'
+ el('full').href=el('new').src
+ drawPath()
+})
+drawPath()
+show(50)
+</script></body></html>

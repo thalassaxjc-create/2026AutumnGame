@@ -285,17 +285,8 @@ namespace GuiLian.Riverside
             for(int j=0; j<f.Count; j++)
             {
                 float y=(j+1)*rise+.031f, front=j*f.Tread;
-                m.Box(P(0,y-rise*.65f-.052f,front+f.Tread*.5f),P(f.Width,rise*1.30f,f.Tread),0x83775e);
-                float x0=-half;
-                for(int k=0;k<lanes;k++)
-                {
-                    float shift=(j%2==0 ? .18f : -.18f)+Range(-.082f,.082f);
-                    float x1=k==lanes-1?half:-half+(k+1)*f.Width/lanes+shift;
-                    int col=Tone(0xe0cfaa,Range(.857f,1.028f));
-                    CutBlock(m,P(x0+.008f,y+Range(0,.012f),front-.023f),Vector3.right,Vector3.forward,
-                        x1-x0-.016f,f.Tread+.017f,rise+.04f,col,.026f,Range(.049f,.095f));
-                    x0=x1;
-                }
+                // Retain the original random sequence for the cheek caps.
+                for(int k=0;k<4*lanes;k++) random.NextDouble();
                 for(int side=-1;side<=1;side+=2)
                 {
                     float x=side*(half+.18f), h=y+.305f;
@@ -305,6 +296,30 @@ namespace GuiLian.Riverside
                     if(j%3==1)
                         m.Rock(P(x+side*.12f,h-.021f,front+.045f),P(.106f,.122f,.124f),0x889545,j,5);
                 }
+            }
+
+            // One continuous tread, hard bevel and riser per level. The only
+            // vertical joints come from SD. Unwrap from the foot up the flight.
+            m.BeginPaving();
+            const float tileWidth=5.28f, inset=.023f, lift=.037f;
+            float u0=Mathf.Repeat(f.Head.x*.173f+f.Head.y*.059f,1);
+            float u1=u0+f.Width/tileWidth;
+            int firstRow=(int)(f.Width*37)%8;
+            for(int j=0;j<f.Count;j++)
+            {
+                float front=j*f.Tread-inset, y=(j+1)*rise+lift;
+                float back=j+1==f.Count ? f.Run+.008f : (j+1)*f.Tread-inset;
+                int row=firstRow+j;
+                void Strip(float y0,float z0,float v0,float y1,float z1,float v1)
+                {
+                    m.MappedQuad(P(-half,y0,z0),P(-half,y1,z1),P(half,y1,z1),P(half,y0,z0),
+                        new Vector2(u0,(row+v0)/8),new Vector2(u1,(row+v1)/8));
+                }
+                // Eight rows per tile, tread_ratio .767. The two break lines
+                // bracket its painted edge at .233, with the moss at v=0.
+                Strip(j==0 ? -.01f : j*rise+lift,front,0, y-.009f,front,.221f);
+                Strip(y-.009f,front,.221f, y,front+.018f,.245f);
+                Strip(y,front+.018f,.245f, y,back,1);
             }
         }
     }

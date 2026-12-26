@@ -35,14 +35,14 @@ half3 SoftExtraLight(Light light, InputData inputData, half3 albedo)
         * light.shadowAttenuation * light.distanceAttenuation * _SoftDetail.y;
 }
 
-half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow)
+half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse)
 {
     half3 baseColor = SoftDisplayColor(surface.albedo);
     half4 shadowMask = CalculateShadowMask(inputData);
     AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
-    MeadowContact(ao, meadow);
+    SurfaceContact(ao, meadow, shadowResponse);
     Light sun = GetMainLight(inputData, shadowMask, ao);
-    sun.shadowAttenuation = MeadowSun(inputData.positionWS, sun.shadowAttenuation, meadow);
+    sun.shadowAttenuation = lerp(1.h, MeadowSun(inputData.positionWS, sun.shadowAttenuation, meadow), shadowResponse);
     half ndl = saturate(dot(inputData.normalWS, sun.direction));
     half visibility = SoftBand(ndl) * sun.shadowAttenuation * saturate(sun.distanceAttenuation);
 #ifdef _LIGHT_LAYERS

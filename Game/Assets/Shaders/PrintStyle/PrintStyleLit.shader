@@ -66,6 +66,7 @@ Shader "Game/Print Style Lit"
         [HideInInspector] _XRMotionVectorsPass("_XRMotionVectorsPass", Float) = 1.0
 
         [ToggleUI] _ReceiveShadows("Receive Shadows", Float) = 1.0
+        _BambooLeafShadowStrength("Bamboo Leaf Shadows", Range(0.1, 1)) = 0.42
         // Editmode props
         _QueueOffset("Queue offset", Float) = 0.0
 

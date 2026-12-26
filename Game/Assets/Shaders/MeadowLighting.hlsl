@@ -3,10 +3,12 @@
 
 // The depth buffer sees every overlapping cutout as a solid wall. Keep a
 // small amount of grounding, without dark seams between neighbouring blades.
-void MeadowContact(inout AmbientOcclusionFactor ao, half meadow)
+void SurfaceContact(inout AmbientOcclusionFactor ao, half meadow, half shadowResponse)
 {
     ao.directAmbientOcclusion = lerp(ao.directAmbientOcclusion, 1.h, .80h * meadow);
     ao.indirectAmbientOcclusion = lerp(ao.indirectAmbientOcclusion, 1.h, .57h * meadow);
+    ao.directAmbientOcclusion = lerp(1.h, ao.directAmbientOcclusion, shadowResponse);
+    ao.indirectAmbientOcclusion = lerp(1.h, ao.indirectAmbientOcclusion, shadowResponse);
 }
 
 // Keep the light direction and moving cast shadows. Filter coverage in metres

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEditor;
 using UnityEngine;
 using static GuiLian.Riverside.RiversideMesh;
 
@@ -10,7 +11,33 @@ namespace GuiLian.Riverside
         static readonly Vector2 SouthBend=new(-22.80f,-30.46f);
         readonly List<Vector2[]> paved = new();
 
+        internal const string RoadMaterialPath = ArtPath + "/MossyRoad/MossyRoad.mat";
+        Material roadMaterial;
+        Texture2D roadMask;
+
         void Paths(Transform parent)
+        {
+            roadMaterial = AssetDatabase.LoadAssetAtPath<Material>(RoadMaterialPath);
+            if (!roadMaterial) throw new InvalidOperationException("缺少道路材质 " + RoadMaterialPath);
+            // Use the blue height channel once, at bake time only. Keep the
+            // imported mask non-readable and avoid a texture copy in the player.
+            string mask = AssetDatabase.GetAssetPath(roadMaterial.GetTexture("_MetallicGlossMap"));
+            roadMask = new Texture2D(2,2,TextureFormat.RGBA32,false,true);
+            try
+            {
+                if (!roadMask.LoadImage(System.IO.File.ReadAllBytes(mask)))
+                    throw new InvalidOperationException("无法读取道路高度 " + mask);
+                roadMask.wrapMode = TextureWrapMode.Repeat;
+                BuildStreets(parent);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(roadMask);
+                roadMask = null;
+            }
+        }
+
+        void BuildStreets(Transform parent)
         {
             paved.Clear();
             laneGraph.Clear();
@@ -63,13 +90,104 @@ namespace GuiLian.Riverside
             GardenPaths(parent);
         }
 
-        // Corridor quads double as a cutting jig. Later lanes butt into the edges
+        // Only the texture follows the rounded spine. Keep the original corridor,
+        // intersections and stair openings. The two UV axes are metres along and left.
+        static Func<Vector2,Vector2> LaneCoordinates(Vector2[] nodes)
+        {
+            var span = nodes[^1] - nodes[0];
+            bool vertical = Mathf.Abs(span.y) > Mathf.Abs(span.x);
+            bool reverse = (vertical ? span.y : span.x) < 0;
+            Vector2 Node(int i) => reverse ? nodes[nodes.Length-1-i] : nodes[i];
+            Vector2 anchor = Node(0);
+            if (vertical) anchor = new Vector2(anchor.y, -anchor.x);
+
+            // Quadratic arcs join at edge midpoints with the same tangent.
+            var line = new List<(Vector2 pos, Vector2 tangent, float metres)>();
+            void Append(Vector2 p, Vector2 tangent)
+            {
+                float d = line.Count==0 ? 0 : Vector2.Distance(line[^1].pos,p);
+                if (line.Count>0 && d<.0001f) return;
+                line.Add((p,tangent.normalized,line.Count==0 ? 0 : line[^1].metres+d));
+            }
+            Append(Node(0),Node(1)-Node(0));
+            for (int i=1; i<nodes.Length-1; i++)
+            {
+                var b = Node(i);
+                var a = (Node(i-1)+b)*.5f;
+                var c = (Node(i+1)+b)*.5f;
+                Append(a,b-a);
+                int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Angle(b-a,c-b)/2f));
+                for (int j=1; j<=steps; j++)
+                {
+                    float t = j/(float)steps;
+                    var left = Vector2.Lerp(a,b,t);
+                    var right = Vector2.Lerp(b,c,t);
+                    Append(Vector2.Lerp(left,right,t),right-left);
+                }
+            }
+            Append(Node(nodes.Length-1),Node(nodes.Length-1)-Node(nodes.Length-2));
+
+            return p => {
+                // Interpolate between perpendicular cross-sections. Clamping to the
+                // nearest polyline vertex would pinch the bricks outside each bend.
+                float best = float.PositiveInfinity;
+                Vector2 uv = default;
+                for (int j=1; j<line.Count; j++)
+                {
+                    var a = line[j-1];
+                    var b = line[j];
+                    float from = Vector2.Dot(p-a.pos,a.tangent);
+                    float to = Vector2.Dot(p-b.pos,b.tangent);
+                    if ((from<0 && j>1) || (to>0 && j<line.Count-1)) continue;
+                    if (from-to<.00001f) continue;
+                    float t = from/(from-to);
+                    Vector2 offset = p-Vector2.Lerp(a.pos,b.pos,t);
+                    if (offset.sqrMagnitude>=best) continue;
+                    best = offset.sqrMagnitude;
+                    var dir = Vector2.Lerp(a.tangent,b.tangent,t).normalized;
+                    uv = new Vector2(Mathf.LerpUnclamped(a.metres,b.metres,t),
+                        dir.x*offset.y-dir.y*offset.x);
+                }
+                return anchor+uv;
+            };
+        }
+
+        // Distance to the nearest earlier street. Only the outside metre of a
+        // junction needs a return. Never alter the path spine or stair openings.
+        const float cornerReach=1.25f;
+        float StreetClearance(Vector2 p)
+        {
+            float best=cornerReach*cornerReach;
+            foreach(var cell in paved)
+            {
+                bool inside=true;
+                Vector2 a=cell[^1];
+                foreach(var b in cell)
+                {
+                    Vector2 ab=b-a;
+                    float t=Mathf.Clamp01(Vector2.Dot(p-a,ab)/Mathf.Max(.000001f,ab.sqrMagnitude));
+                    best=Mathf.Min(best,(p-(a+t*ab)).sqrMagnitude);
+                    if(SideOf(a,b,p)<0) inside=false;
+                    a=b;
+                }
+                if(inside) return 0;
+            }
+            return Mathf.Sqrt(best);
+        }
+
+        // Corridor polygons double as a cutting jig. Later lanes butt into the edges
         // of earlier ones, instead of overlaying a second set of stones at a fork.
         void Path(Transform parent, string name, float width, Vector2[] nodes)
         {
             laneGraph.Add(nodes);
             Vector3 origin=At(nodes[0]);
             var strip=new List<Vector2[]>();
+            // Terrace stone caps sit at +.0425 m. Keep about 8 cm of exposed
+            // paving above them and leave the toe below the ground plane.
+            const float inset=.12f,roadTop=.122f;
+            var coordinates = LaneCoordinates(nodes);
+            var uvScale=roadMaterial.GetTextureScale("_BaseMap");
+            var uvOffset=roadMaterial.GetTextureOffset("_BaseMap");
             Vector2 Direction(int i)=>(nodes[i+1]-nodes[i]).normalized;
             Vector2 Across(int i)
             {
@@ -85,14 +203,15 @@ namespace GuiLian.Riverside
                 return new Vector2(dir.y,-dir.x);
             }
 
-            Block(parent,name,name,origin,m=>{
-                var rng=new System.Random(61+nodes.Length+name.Length);
-                float Range(float a,float b)=>Mathf.Lerp(a,b,(float)rng.NextDouble());
-                int lanes=Mathf.Max(3,Mathf.RoundToInt(width/.88f));
+            bool Stair(int i) => Array.Exists(Flights, f =>
+                (nodes[i]==f.Head && nodes[i+1]==f.Foot) || (nodes[i]==f.Foot && nodes[i+1]==f.Head));
+
+            var stoneUV=new Dictionary<Vector3,Vector2>();
+            var road = Block(parent,name,name,origin,m=>{
                 for(int i=0;i<nodes.Length-1;i++)
                 {
                     Vector2 a=nodes[i], b=nodes[i+1];
-                    if(Array.Exists(Flights,f=>(a==f.Head && b==f.Foot) || (a==f.Foot && b==f.Head))) continue;
+                    if(Stair(i)) continue;
                     float level=Height(a.x,a.y);
                     float length=Vector2.Distance(a,b);
                     for(int j=1;j<=Mathf.CeilToInt(length*4);j++)
@@ -103,45 +222,252 @@ namespace GuiLian.Riverside
                     }
 
                     Vector2 start=Across(i), end=Across(i+1);
-                    Vector2 V(float t,float u)=>Vector2.Lerp(a,b,t)+Vector2.Lerp(start,end,t)*(u-.5f)*width;
-                    var bed=new[]{V(0,0),V(0,1),V(1,1),V(1,0)};
-                    strip.Add(bed);
-                    var crossings=paved.FindAll(q=>Overlaps(q,bed));
-                    // Recessed bedding is visible only in the joints. Each stone
-                    // stands proud of it, with an uneven exposed edge at the verge.
-                    Vector3 Mortar(float t,float u)=>Point(V(t,u),level+.048f)-origin;
-                    m.Top(Mortar(0,.022f),Mortar(0,.978f),Mortar(1,.978f),Mortar(1,.022f),0x766649);
-                    float Boundary(int index,int slot)
+                    Vector2 V(float t,float u)=>Vector2.Lerp(a,b,t)+Vector2.Lerp(start,end,t)*(u-.5f)*(width-2*inset);
+                    var footprint=new[]{V(0,0),V(0,1),V(1,1),V(1,0)};
+                    float Radius(Vector2 p)
                     {
-                        if(slot==0 || slot==lanes) return slot/(float)lanes;
-                        return (slot+.085f*Mathf.Sin(index*1.72f+slot*7.53f))/lanes;
+                        if(StreetClearance(p)<.1f || Array.Exists(Flights,f=>p==f.Foot || p==f.Head)) return 0;
+                        return Mathf.Min(.60f,Mathf.Min(width*.18f,length*.24f));
                     }
-                    // Vary stone lengths and stagger the courses. Each side of a
-                    // joint samples the very same section through the bend.
-                    for(int lane=0;lane<lanes;lane++)
+                    float r0=i==0 ? Radius(a) : 0;
+                    float r1=i==nodes.Length-2 ? Radius(b) : 0;
+                    float t0=r0/length,t1=1-r1/length;
+                    var bed=new[]{V(t0,0),V(t0,1),V(t1,1),V(t1,0)};
+                    strip.Add(bed);
+                    Vector3 Top(Vector2 v) => Point(v,level+roadTop)-origin;
+                    var cutters = paved.FindAll(other => Overlaps(other,footprint));
+                    void Tile(List<Vector2> polygon)
                     {
-                        Vector2 Edge(float t,int slot,float indent=0) =>
-                            V(t,Mathf.Lerp(Boundary(i,slot),Boundary(i+1,slot),t)+indent/width);
-                        float run=Vector2.Distance(Edge(0,lane),Edge(1,lane));
-                        float t=0;
-                        while(t<1f)
+                        var pieces=new List<List<Vector2>>{polygon};
+                        foreach (var other in cutters) TrimJoint(pieces,other);
+                        foreach (var piece in pieces)
+                            for (int j=2; j<piece.Count; j++)
+                            {
+                                // Clipping through a shared corner can leave duplicate vertices.
+                                var p = Top(piece[0]);
+                                var q = Top(piece[j-1]);
+                                var r = Top(piece[j]);
+                                if (Mathf.Abs(Vector3.Cross(q-p,r-p).y)>.00001f)
+                                    m.Top(p,q,r,0xffffff);
+                            }
+                    }
+
+                    // Long triangles would interpolate straight through a bend.
+                    // Split where the rows change direction or length.
+                    void Surface(float from, float to)
+                    {
+                        float mid = (from+to)*.5f;
+                        Vector2 l0 = coordinates(V(from,0)), l1 = coordinates(V(to,0));
+                        Vector2 r0 = coordinates(V(from,1)), r1 = coordinates(V(to,1));
+                        if ((to-from)*length>.52f &&
+                            ((l1-l0-r1+r0).sqrMagnitude>.0225f ||
+                             Vector2.Distance(coordinates(V(mid,0)),(l0+l1)*.5f)>.022f ||
+                             Vector2.Distance(coordinates(V(mid,1)),(r0+r1)*.5f)>.022f))
                         {
-                            float span=t==0 && (lane+i)%2==1?Range(.58f,.83f):Range(.93f,1.41f);
-                            float next=t+span/Mathf.Max(.05f,run);
-                            if((1-next)*run<.51f) next=1;
-                            float left=lane==0?Range(-.082f,.041f):0;
-                            float right=lane==lanes-1?Range(-.041f,.082f):0;
-                            var pieces=new List<List<Vector2>>{new(){Edge(t,lane,left),Edge(t,lane+1,right),
-                                Edge(next,lane+1,right),Edge(next,lane,left)}};
-                            foreach(var other in crossings) TrimJoint(pieces,other);
-                            foreach(var piece in pieces)
-                                Paver(m,piece,level,origin,rng);
-                            t=next;
+                            Surface(from,mid);
+                            Surface(mid,to);
+                            return;
+                        }
+                        for (int col=0; col<2; col++)
+                        {
+                            float u = col*.5f;
+                            Tile(new List<Vector2>{V(from,u),V(from,u+.5f),V(to,u+.5f),V(to,u)});
                         }
                     }
+                    Surface(t0,t1);
+
+                    // The central strip stops short of the silhouette. The last
+                    // handspan is a chipped stone rim, cut back at actual UV joints.
+                    void Verge(Vector2 from, Vector2 to, Vector2 outA, Vector2 outB, bool cap=false)
+                    {
+                        float length = Vector2.Distance(from,to);
+                        int count = Mathf.Max(1,Mathf.CeilToInt(length/.071f));
+                        var profile = new float[count+1];
+                        for(int j=0;j<=count;j++)
+                        {
+                            float t=j/(float)count;
+                            Vector2 edge=Vector2.Lerp(from,to,t);
+                            Vector2 outward=Vector2.Lerp(outA,outB,t);
+                            // Flare only the approach to a junction. Sample the displaced
+                            // rim so its breaks still register with the texture's joints.
+                            float tTurn=cap ? 0 : 1-StreetClearance(edge)/cornerReach;
+                            float flare=.90f*tTurn*tTurn*tTurn;
+                            Vector2 p=edge+outward*(inset+flare);
+                            Vector2 uv=Vector2.Scale(coordinates(p),uvScale)+uvOffset;
+                            float height=roadMask.GetPixelBilinear(uv.x,uv.y).b;
+                            float stone=Mathf.InverseLerp(.34f,.71f,height);
+                            float drift=Mathf.PerlinNoise(82.7f+p.x*.55f,93.8f+p.y*.55f);
+                            float wear=Mathf.PerlinNoise(36.7f+p.x*2.9f,58.3f+p.y*2.9f);
+                            float extent=.143f+.22f*(stone-.56f)+.32f*(drift-.5f)+.083f*(wear-.5f);
+                            profile[j]=Mathf.Clamp(extent,.014f,.295f)*(cap ? .45f : 1)+flare;
+                        }
+
+                        // Keep local breaks while reducing the number of flat spans.
+                        void Section(int j, out Vector3 top, out Vector3 lip, out Vector3 toe)
+                        {
+                            float t=j/(float)count;
+                            Vector2 p=Vector2.Lerp(from,to,t);
+                            Vector2 outward=Vector2.Lerp(outA,outB,t);
+                            float reach=profile[j];
+                            top=Top(p);
+                            lip=Point(p+outward*reach,level+roadTop-Mathf.Min(.017f,.17f*reach))-origin;
+                            toe=Point(p+outward*(reach+.149f),level-.012f)-origin;
+                        }
+                        Section(0,out var top,out var lip,out var toe);
+                        for(int j=0;j<count;)
+                        {
+                            int next=j+1;
+                            while(next<count && next-j<10)
+                            {
+                                bool straight=true;
+                                for(int k=j+1;k<=next;k++)
+                                {
+                                    float r=Mathf.Lerp(profile[j],profile[next+1],(k-j)/(float)(next+1-j));
+                                    if(Mathf.Abs(profile[k]-r)>.033f){straight=false;break;}
+                                }
+                                if(!straight)break;
+                                next++;
+                            }
+                            Section(next,out var nextTop,out var nextLip,out var nextToe);
+                            m.Top(top,nextTop,nextLip,lip,0xffffff);
+                            m.Top(lip,nextLip,nextToe,toe,0xf0e7d9);
+                            top=nextTop; lip=nextLip; toe=nextToe;
+                            j=next;
+                        }
+                    }
+                    Vector2 side0=Vector2.Lerp(start,end,t0),side1=Vector2.Lerp(start,end,t1);
+                    Verge(bed[0],bed[3],-side0,-side1);
+                    Verge(bed[1],bed[2],side0,side1);
+
+                    // Two short facets per exposed corner. Keep the same polygon
+                    // for clipping later roads so no flat paving overlaps here.
+                    void Cap(bool first,float radius)
+                    {
+                        Vector2 outward=first ? -Direction(i) : Direction(i);
+                        Vector2 e=first ? footprint[0] : footprint[2];
+                        Vector2 f=first ? footprint[1] : footprint[3];
+                        if(radius==0)
+                        {
+                            Verge(e,f,outward,outward,true);
+                            return;
+                        }
+                        Vector2 x=first ? bed[0] : bed[2];
+                        Vector2 y=first ? bed[1] : bed[3];
+                        Vector2 left=Vector2.MoveTowards(e,f,radius);
+                        Vector2 right=Vector2.MoveTowards(f,e,radius);
+                        var cap=new[]{x,(x+2*e+left)*.25f,left,right,(right+2*f+y)*.25f,y};
+                        strip.Add(cap);
+                        Tile(new List<Vector2>(cap));
+                        Vector2 side=first ? -side0 : side1;
+                        var normals=new[]{side,(side+outward).normalized,outward,outward,(outward-side).normalized,-side};
+                        for(int j=0;j<cap.Length-1;j++)
+                            Verge(cap[j],cap[j+1],normals[j],normals[j+1],true);
+                    }
+                    if(i==0 || Stair(i-1)) Cap(true,r0);
+                    if(i==nodes.Length-2 || Stair(i+1)) Cap(false,r1);
                 }
+                ShoulderStones(m,name,origin,stoneUV);
             });
             paved.AddRange(strip);
+
+            // Use the same mapping on the road surface, chipped rim and height samples.
+            var model = road.Find("Model");
+            var mesh = model.GetComponent<MeshFilter>().sharedMesh;
+            mesh.uv = Array.ConvertAll(mesh.vertices, p => stoneUV.TryGetValue(p,out var uv)
+                ? uv : coordinates(new Vector2(p.x+origin.x, p.z+origin.z)));
+            // Keep the bevel in relief without a continuous black line at low sun.
+            mesh.normals = Array.ConvertAll(mesh.normals, n => Vector3.Lerp(n,Vector3.up,.53f).normalized);
+            mesh.RecalculateTangents();
+            EditorUtility.SetDirty(mesh);
+            var renderer = model.GetComponent<MeshRenderer>();
+            if (renderer.sharedMaterial == roadMaterial) return;
+            renderer.sharedMaterial = roadMaterial;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+        }
+
+        // Small groups in the clear gaps between paving, trees and shop fronts.
+        // Village-local positions. All pieces share the street mesh and material.
+        void ShoulderStones(RiversideMesh m,string street,Vector3 origin,Dictionary<Vector3,Vector2> stoneUV)
+        {
+            // Find a single unbroken face for each loose stone. Score nearby
+            // patches by their lowest height so a joint cannot cut across the face.
+            Vector2 Face(Vector2 centre,float length,float width)
+            {
+                var scale=roadMaterial.GetTextureScale("_BaseMap");
+                var offset=roadMaterial.GetTextureOffset("_BaseMap");
+                Vector2 best=centre;
+                float score=-1;
+                for(int y=-4;y<=4;y++)
+                    for(int x=-4;x<=4;x++)
+                    {
+                        var candidate=centre+.75f*new Vector2(x,y);
+                        float low=1;
+                        for(int i=-6;i<=6 && low>score;i++)
+                            for(int j=-4;j<=4 && low>score;j++)
+                            {
+                                var p=candidate+new Vector2(i*length/12,j*width/8);
+                                var uv=Vector2.Scale(p,scale)+offset;
+                                low=Mathf.Min(low,roadMask.GetPixelBilinear(uv.x,uv.y).b);
+                            }
+                        if(low>score) {score=low; best=candidate;}
+                    }
+                return best;
+            }
+
+            void Stone(float x,float z,float length,float width,float angle)
+            {
+                float radians=angle*Mathf.Deg2Rad;
+                var centre=new Vector2(x,z);
+                var along=new Vector2(Mathf.Cos(radians),Mathf.Sin(radians));
+                var across=new Vector2(-along.y,along.x);
+                Vector2 Corner(float u,float v)=>along*(u*length)+across*(v*width);
+                var corners=new[]{
+                    Corner(-.48f,-.33f),Corner(-.32f,-.5f),Corner(.38f,-.46f),Corner(.5f,-.27f),
+                    Corner(.46f,.34f),Corner(.23f,.5f),Corner(-.42f,.43f),Corner(-.5f,.19f)
+                };
+                float level=Height(x,z);
+                var face=Face(centre,length,width);
+                Vector3 Vertex(Vector2 v,float up)
+                {
+                    Vector3 p=Point(centre+v,level+up)-origin;
+                    stoneUV[p]=face+new Vector2(Vector2.Dot(v,along),Vector2.Dot(v,across));
+                    return p;
+                }
+                Vector3 TilePoint(Vector2 v)=>Vertex(v,.084f);
+                Vector3 Rim(Vector2 v)=>Vertex(v+v.normalized*.059f,.032f);
+                for(int j=0;j<corners.Length;j++)
+                {
+                    var a=corners[j];
+                    var b=corners[(j+1)%corners.Length];
+                    if(j>0 && j<corners.Length-1)
+                        m.Top(TilePoint(corners[0]),TilePoint(a),TilePoint(b),0xffffff);
+                    m.Top(TilePoint(a),TilePoint(b),Rim(b),Rim(a),0xf8f2e9);
+                }
+            }
+            switch(street)
+            {
+                case "石板主街":
+                    Stone(9.48f,10.97f,.82f,.54f,74);
+                    Stone(8.92f,11.66f,.66f,.49f,23);
+                    Stone(14.37f,9.76f,.92f,.61f,101);
+                    break;
+                case "李家山径":
+                    Stone(6.30f,15.40f,.95f,.55f,-9);
+                    break;
+                case "府前巷":
+                    Stone(14.53f,15.60f,.86f,.64f,19);
+                    Stone(15.46f,15.34f,.54f,.41f,-7);
+                    Stone(16.35f,11.64f,.87f,.59f,10);
+                    break;
+                case "院门巷":
+                    Stone(-4.95f,-21.16f,.87f,.54f,53);
+                    Stone(-4.29f,-20.62f,.53f,.40f,28);
+                    break;
+                case "回竹巷":
+                    Stone(-26.78f,-26.63f,.72f,.54f,-38);
+                    Stone(-26.03f,-26.95f,.55f,.42f,-12);
+                    break;
+            }
         }
 
         static float SideOf(Vector2 a,Vector2 b,Vector2 v)=>(b.x-a.x)*(v.y-a.y)-(b.y-a.y)*(v.x-a.x);
@@ -160,11 +486,11 @@ namespace GuiLian.Riverside
                 var cell=stones[index];
                 if(!Overlaps(cutter,cell.ToArray())) continue;
                 stones.RemoveAt(index);
-                for(int i=0;i<4 && cell.Count>=3;i++)
+                for(int i=0;i<cutter.Length && cell.Count>=3;i++)
                 {
                     var inside=new List<Vector2>();
                     var outside=new List<Vector2>();
-                    float Side(Vector2 p)=>SideOf(cutter[i],cutter[(i+1)%4],p);
+                    float Side(Vector2 p)=>SideOf(cutter[i],cutter[(i+1)%cutter.Length],p);
                     var a=cell[cell.Count-1];
                     float sa=Side(a);
                     foreach(var b in cell)

@@ -1,0 +1,4 @@
+newmtl Limestone
+Kd 1.0 1.0 1.0
+Ks 0.04 0.04 0.04
+map_Kd Model_2K/BaseColor.png

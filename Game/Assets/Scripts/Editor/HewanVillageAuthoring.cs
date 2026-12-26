@@ -19,6 +19,41 @@ internal sealed class HewanVillageAuthoring
     const string Lots = Art + "/HewanBuildingLots.fbx";
     const string Trades = "Assets/Resources/Rendering/RiverTrades.fbx";
     const string Display = "河湾 · Town";
+    internal const string HouseModels = Prefabs + "/共用房型";
+
+    // An exterior keeps the lot's own colliders and decorations. Edit the nested
+    // model asset to change the same elevation on all the other lots as well.
+    internal static GameObject SharedHouseModel(GameObject selected)
+    {
+        if (!selected) return null;
+        var root = PrefabUtility.GetCorrespondingObjectFromOriginalSource(selected);
+        root = (root ? root : selected).transform.root.gameObject;
+        string path = AssetDatabase.GetAssetPath(root);
+        if (string.IsNullOrEmpty(path) || !path.StartsWith(Prefabs + "/", StringComparison.Ordinal)) return null;
+        if (path.StartsWith(HouseModels + "/", StringComparison.Ordinal)) return root;
+
+        foreach (Transform child in root.transform)
+        {
+            var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(child.gameObject);
+            if (source && AssetDatabase.GetAssetPath(source).StartsWith(HouseModels + "/", StringComparison.Ordinal))
+                return source;
+        }
+        return null;
+    }
+
+    [MenuItem("宣纸帘/河湾场景/打开共用房型")]
+    static void OpenSharedHouseModel()
+    {
+        var model = SharedHouseModel(Selection.activeGameObject);
+        if (model)
+        {
+            AssetDatabase.OpenAsset(model);
+            return;
+        }
+        var folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(HouseModels);
+        Selection.activeObject = folder;
+        EditorGUIUtility.PingObject(folder);
+    }
 
     [MenuItem("宣纸帘/河湾场景/定位可编辑建筑")]
     static void LocateBuildings()

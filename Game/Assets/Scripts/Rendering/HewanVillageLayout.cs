@@ -10,6 +10,15 @@ using UnityEngine.SceneManagement;
 [ExecuteAlways, DisallowMultipleComponent]
 public sealed class HewanVillageLayout : MonoBehaviour
 {
+    [Tooltip("进入游戏时按区域合并可编辑乔木。关闭后可对比渲染开销，或在运行时移动单独的树冠。")]
+    public bool combineTreesAtRuntime = true;
+
+    [Range(6, 24), Tooltip("合并区域边长（米）。小区域便于剔除视野外的树，大区域减少绘制次数。进入游戏时生效。")]
+    public float treeBatchCellSize = 12f;
+
+    [Tooltip("进入游戏时按区域合并可编辑散草。关闭后可在运行时移动单丛。林下大片保持独立。")]
+    public bool combineGrassAtRuntime = true;
+
     public static bool SupersededExterior(MeshRenderer renderer, string id, bool houses)
     {
         var parent = renderer.transform.parent;

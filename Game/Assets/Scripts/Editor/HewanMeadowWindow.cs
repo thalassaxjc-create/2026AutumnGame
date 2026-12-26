@@ -29,6 +29,30 @@ internal sealed class HewanMeadowWindow : EditorWindow
 {
     [SerializeField] HewanMeadowSettings draft;
 
+    [MenuItem("宣纸帘/河湾场景/打开草地预制体")]
+    static void BrowseGrass()
+    {
+        var folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(HewanMeadowImporter.Library);
+        EditorUtility.FocusProjectWindow();
+        Selection.activeObject = folder;
+        EditorGUIUtility.PingObject(folder);
+    }
+
+    [MenuItem("宣纸帘/河湾场景/定位荷塘小院疏草")]
+    static void LocateYard()
+    {
+        var layout = FindFirstObjectByType<HewanVillageLayout>();
+        var yard = layout ? layout.transform.Find("03 植被/可编辑散草/01 荷塘小院 · 疏草") : null;
+        if (!yard)
+        {
+            Debug.Log("请在 WorldScene 中查看荷塘小院疏草。");
+            return;
+        }
+        Selection.activeGameObject = yard.gameObject;
+        EditorGUIUtility.PingObject(yard.gameObject);
+        if (SceneView.lastActiveSceneView) SceneView.lastActiveSceneView.FrameSelected();
+    }
+
     [MenuItem("宣纸帘/昼夜与大气/草地疏密")]
     static void Open()
     {

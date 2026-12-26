@@ -13,6 +13,7 @@ internal sealed class HewanScenery : IDisposable
     readonly List<Renderer> replaced = new();
     readonly List<(Renderer target, MaterialPropertyBlock old)> surfaces = new();
     readonly GameObject set;
+    readonly HewanTreeBatches trees, grass;
     readonly Texture2D atlas;
     readonly int room;
     public bool Ready => set;
@@ -38,6 +39,24 @@ internal sealed class HewanScenery : IDisposable
                 SceneOwned = true;
                 set = layout.gameObject;
                 BindSurfaces(roots, false, false, false, new MaterialPropertyBlock());
+                if (!preview && Application.IsPlaying(set) && layout.combineTreesAtRuntime)
+                {
+                    var stand = layout.transform.Find("03 植被/可编辑乔木");
+                    try { trees = new HewanTreeBatches(stand, layout.treeBatchCellSize); }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"树木合并失败，已保留原始树木渲染。{ex}", layout);
+                    }
+                }
+                if (!preview && Application.IsPlaying(set) && layout.combineGrassAtRuntime)
+                {
+                    var patches = layout.transform.Find("03 植被/可编辑散草");
+                    try { grass = new HewanTreeBatches(patches, 16f, grass: true); }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"散草合并失败，已保留原始草丛渲染。{ex}", layout);
+                    }
+                }
                 return;
             }
         }
@@ -199,6 +218,8 @@ internal sealed class HewanScenery : IDisposable
 
     public void Dispose()
     {
+        grass?.Dispose();
+        trees?.Dispose();
         if (halls != null)
         {
             foreach (var pair in halls) pair.Value.Dispose();

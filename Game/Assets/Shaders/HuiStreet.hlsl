@@ -23,6 +23,12 @@ half MeadowCoverage(float3 ws, half3 n)
     return (1.-smoothstep(3.5,7.,ws.y)) * smoothstep(.48,.89,n.y);
 }
 
+// HewanScenery tags green and spotted bamboo leaves as 7 and 9. Stems keep full shadows.
+half HuiLeafShadowResponse()
+{
+    return (_HuiKind == 7. || _HuiKind == 9.) ? clamp(_BambooLeafShadowStrength, .1h, 1.h) : 1.h;
+}
+
 // Match the same tagged surfaces and slope blend as HuiStreetAlbedo.
 half MeadowSurface(float3 ws, half3 n)
 {
@@ -182,6 +188,8 @@ half3 HuiStreetLight(half3 color, float3 ws, half3 n)
     half amount = (_HuiKind == 1. || _HuiKind == 12.) ? .15h : 1.h;
     if (_HuiKind == 2.) amount = 1.h - MeadowCoverage(ws, n);
     if (amount <= 0) return color;
-    return lerp(color, HuiShade(color, ws, n), amount);
+    // Simulated dapple should stay fainter than the real cast shadows.
+    half response = HuiLeafShadowResponse();
+    return lerp(color, HuiShade(color, ws, n), amount * response * response);
 }
 #endif

@@ -107,14 +107,45 @@ namespace GuiLian.Riverside
             }
         }
 
+        // A terrace packs its retaining wall first, then one continuous textured cap.
+        int pavingStart = -1;
+        internal void BeginPaving() => pavingStart = triangles.Count;
+
+        // Contiguous textured faces after BeginPaving. The first submesh uses
+        // vertex colours and has no UVs of its own.
+        List<Vector2> surfaceUV;
+        internal void MappedQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 min, Vector2 max)
+        {
+            surfaceUV ??= new List<Vector2>();
+            while (surfaceUV.Count < points.Count) surfaceUV.Add(Vector2.zero);
+            Quad(a,b,c,d,0xffffff);
+            surfaceUV.Add(min);
+            surfaceUV.Add(new Vector2(min.x,max.y));
+            surfaceUV.Add(max);
+            surfaceUV.Add(new Vector2(max.x,min.y));
+        }
+
         public Mesh Bake(string name,Mesh existing=null)
         {
             // Write through Mesh's native API so existing prefab instances also get new GPU buffers.
             var m=existing!=null?existing:new Mesh{name=name};
             if(existing!=null) m.Clear(false);
             m.indexFormat=points.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16;
-            m.SetVertices(points); m.SetColors(paint); m.SetTriangles(triangles,0);
+            m.SetVertices(points); m.SetColors(paint);
+            m.subMeshCount = pavingStart > 0 ? 2 : 1;
+            if (pavingStart > 0)
+            {
+                m.SetTriangles(triangles, 0, pavingStart, 0);
+                m.SetTriangles(triangles, pavingStart, triangles.Count - pavingStart, 1);
+            }
+            else m.SetTriangles(triangles, 0);
             m.RecalculateNormals(); m.RecalculateBounds();
+            if (pavingStart >= 0)
+            {
+                // Stairs supply unfolded UVs. Terrace tops still use village XZ in metres.
+                m.SetUVs(0, surfaceUV ?? points.ConvertAll(p => new Vector2(p.x, p.z)));
+                m.RecalculateTangents();
+            }
             return m;
         }
     }

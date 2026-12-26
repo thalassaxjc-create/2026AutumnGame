@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>苔边石阶 · 河湾</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f1e9;color:#322f26;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main{width:min(94vw,1320px);margin:3vh auto}header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header{justify-content:space-between}
+h1{font:600 clamp(26px,3vw,38px) SimSun,serif;letter-spacing:.1em;margin:0}small{letter-spacing:.09em;color:#787256}
+button,a{color:inherit;font:inherit;cursor:pointer;text-decoration:none}button{padding:6px 13px;border:1px solid #b0ab98;border-radius:5px;background:transparent}a{border-bottom:1px solid #a09b83}button:hover{background:#e6e3d6}button[aria-pressed=true]{color:white;background:#434f37;border-color:#434f37}
+nav{margin:14px 0}figure{width:100%;height:min(64vh,57vw);background:#e4e0d5;position:relative;overflow:hidden;border-radius:6px;margin:0;display:grid;place-items:center}#view{width:100%;height:100%;position:absolute;object-fit:cover}#view.map{object-fit:contain}footer{gap:18px;border-top:1px solid #c6c0aa;padding:12px 0}p{color:#5a543e;margin:.7em 0}select{font:inherit;border:0;background:transparent;color:inherit;padding:5px}a:hover{color:#73855f}#zoom{margin-left:auto}
+@media(max-width:690px){button,footer,p,select{font-size:13px}button{padding:4px 7px}nav,footer{gap:6px}figure{height:62vw}#zoom{margin-left:0}}
+</style></head>
+<body><main><header><h1>苔边石阶</h1><small>河湾山村　/　Substance 3D Designer　·　2K</small></header>
+<nav id="nav"></nav>
+<figure><img id="view" alt="台阶预览"></figure>
+<p id="note"></p>
+<footer><a href="LimestoneSteps.sbs">SD 节点图</a><a href="LimestoneSteps.sbsar">SBSAR</a><a href="StairUV.obj">UV 样例</a><a href="使用说明.md">使用说明</a>
+<select id="variant" aria-label="选择贴图"><option value="Relief_2K">完整阶梯贴图</option><option value="Model_2K">逐砖模型贴图</option></select><a id="zoom" target="_blank" rel="noopener">打开原图 ↗</a></footer>
+</main>
+<script>
+const list=[['削角近景','corner','砖缝旁削出宽斜面，向前棱中段收成细边。左右两端的切面长度和深度不同。'],['斜视','angle','踏面横扫暖米色和灰紫色，立面叠短笔。SD 里将「块面分色强度」调至 0 可回到原版配色。'],['正面','front','沿阶根留少量橄榄绿薄苔，立面有轻微的竖向水痕。'],['灰模','clay','关闭底色，查看切面受光、砖缝和缺角。'],['与路面衔接','road','下方为当前项目的石板路贴图。两种材质在同一光照下渲染，实际游戏光照会有差异。'],['底色','BaseColor'],['法线','Normal'],['高度','Height'],['环境遮蔽','AO'],['粗糙度','Roughness'],['苔藓','Moss'],['分区','Bands']];
+let current=0;const $=id=>document.getElementById(id);
+function show(i){
+ current=i;let [title,key,note]=list[i], tex=i>=5;
+ let dir=tex?$('variant').value:'Studio';const url=dir+'/'+key+'.png';
+ $('view').parentElement.style.height=key==='corner'?'min(31.56vw,443px)':'';$('zoom').href=url;$('view').src=url;$('view').alt=title;$('view').className=(tex||key==='corner')?'map':'';
+ $('note').textContent=tex?title+'　·　'+(dir==='Relief_2K'?'完整阶梯，含八级起伏与错缝。':'逐砖模型，保留微小凿痕和前棱亮边，关闭整级起伏及竖缝。'):'完整阶梯置换预览　·　'+note;
+ [...$('nav').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+}
+list.forEach(([title],i)=>{const btn=document.createElement('button');btn.textContent=title;btn.onclick=()=>show(i);$('nav').append(btn)});
+$('variant').onchange=()=>show(Math.max(current,5));show(1);
+</script></body></html>

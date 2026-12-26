@@ -36,9 +36,9 @@ half3 SceneStyleLight(half3 original, half3 dye, float3 ws, half3 normalWS,
 
     half3 styled;
     if (_GameSoftIllustration > 0.5)
-        styled = SoftFragment(data, surface, meadow).rgb;
+        styled = SoftFragment(data, surface, meadow, 1.h).rgb;
     else
-        styled = PrintStylizedLighting(data, surface, meadow);
+        styled = PrintStylizedLighting(data, surface, meadow, 1.h);
     return lerp(original, max(styled, 0), saturate(_PrintControls.x));
 }
 

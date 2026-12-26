@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>石板路与石坪 · 互换预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f1e9;color:#323a32;font:15px/1.55 "Microsoft YaHei","PingFang SC",sans-serif}main{width:min(1280px,94vw,148vh);margin:clamp(14px,3vh,38px) auto}header,nav,footer,.toggle,section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer,section{justify-content:space-between}small{font-size:12px;letter-spacing:.19em;color:#767c68}h1{font-family:"STSong","SimSun",serif;font-size:clamp(23px,4vw,36px);line-height:1.4;margin:3px 0 0;font-weight:600;letter-spacing:.08em}p{margin:0}button,a{cursor:pointer;color:inherit;background:transparent;border:1px solid #cccabb;font:inherit;font-size:14px;border-radius:6px;padding:.44em .93em;text-decoration:none;transition:.16s}button:hover,a:hover{background:#e5e6d9}button[aria-pressed=true]{color:white;border-color:#455940;background:#455940}figure{--x:50%;margin:18px 0 12px;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:10px;box-shadow:0 3px 12px #33352318;background:#d7d6c9;isolation:isolate;user-select:none}img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}#old{clip-path:inset(0 calc(100% - var(--x)) 0 0)}.line{position:absolute;top:0;bottom:0;left:var(--x);transform:translateX(-50%);width:2px;background:#fff;box-shadow:0 0 3px #18291f78;pointer-events:none}.line b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border-radius:50%;display:grid;place-items:center;width:40px;height:40px;box-shadow:0 2px 12px #30382c44;color:#394737;font-size:22px}input{cursor:ew-resize;touch-action:pan-y;margin:0;position:absolute;inset:0;width:100%;height:100%;appearance:none;opacity:0}figure:focus-within{outline:3px solid #85916a;outline-offset:3px}figcaption{position:absolute;inset:14px 14px auto;display:flex;justify-content:space-between;pointer-events:none}figcaption span{padding:4px 12px;color:white;background:#253323d9;font-size:13px;border-radius:4px}section p,footer{font-size:13px;color:#68715e}footer{border-top:1px solid #d7d6c9;margin-top:16px;padding-top:12px}footer a{font-size:13px}footer nav{gap:5px}.toggle{gap:4px}.toggle button{font-size:13px}button:focus-visible,a:focus-visible{outline:2px solid #627653;outline-offset:3px}
+@media(max-width:780px){main{width:94vw}header,footer,section{gap:12px}nav{gap:5px}button{padding:.38em .63em;font-size:13px}figcaption{inset:8px 8px auto}figcaption span{font-size:12px}.line b{width:30px;height:30px;font-size:18px}figure{margin-top:12px}}
+#note{max-width:53em;font-size:14px;color:#485342}#options{margin-top:16px}#options span{font-size:13px}#options button{font-size:14px}#stage{margin-top:12px}footer{align-items:center}footer a{white-space:nowrap}.toggle{gap:6px}figure [hidden]{display:none}
+</style></head>
+<body><main>
+<header><div><small>河湾山村　/　Unity 场景预览</small><h1>石板路与石坪互换</h1></div>
+<nav aria-label="切换机位"><button data-view="十字街口">十字街口</button><button data-view="回竹弯道">回竹弯道</button><button data-view="南门石埠">南门石埠</button><button data-view="院门巷">院门巷</button><button data-view="市集">市集</button><button data-view="接缝近景">接缝近景</button></nav></header>
+<section id="options"><nav class="toggle" aria-label="右侧方案"><span>右侧方案</span><button data-mode="直接互换">直接互换</button><button data-mode="互换少苔">互换少苔</button><button data-mode="靠墙留苔">靠墙留苔</button></nav><p>同一机位 · 上午 11 点 · 仅预览</p></section>
+<figure id="stage">
+<img id="new" alt="互换效果" src="Unity预览/直接互换-十字街口.png">
+<img id="old" alt="游戏现状" src="Unity预览/现状-十字街口.png">
+<figcaption><span id="l">现状</span><span id="r">直接互换</span></figcaption>
+<div class="line" id="handle"><b>↔</b></div>
+<input aria-label="现状所占比例" type="range" min="0" max="100" step=".1" value="50" id="slide">
+</figure>
+<section>
+<div class="toggle"><button data-x="100">看现状</button><button data-x="50" aria-pressed="true">对比</button><button data-x="0">看方案</button></div>
+<p>拖动分隔线或按左右方向键</p>
+<a href="Unity预览/直接互换-十字街口.png" id="full" target="_blank">查看方案原图 ↗</a>
+</section>
+<footer><p id="note" aria-live="polite"></p><nav><a id="original" target="_blank" href="Unity预览/现状-十字街口.png">查看现状原图 ↗</a></nav></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id),slide=el('slide')
+const descriptions={
+ '直接互换':'原来是青苔长砖铺路，米白碎拼石铺石坪。互换后，米白碎拼石跟着道路转弯，青苔长砖铺满两侧石坪。',
+ '互换少苔':'路面保持米白碎拼石。石坪上的青苔遮罩平均覆盖率从约 11% 降到约 2.6%，砖形和尺寸不变。',
+ '靠墙留苔':'路面保持米白碎拼石。石坪中央减少苔藓，在路沿和墙根附近多保留一些。位置由路沿轮廓和遮蔽贴图估算。'
+}
+let view='十字街口',mode='直接互换'
+function show(x){
+ x=Number(x)
+ el('stage').style.setProperty('--x',x+'%')
+ el('l').style.visibility=x<14?'hidden':'visible'
+ el('r').style.visibility=x>84?'hidden':'visible'
+ el('handle').hidden=x===0||x===100
+ document.querySelectorAll('[data-x]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.x===String(x===0||x===100?x:50)))
+}
+slide.addEventListener('input',()=>show(slide.value))
+slide.addEventListener('keydown',ev=>{
+ if(!['ArrowRight','ArrowLeft'].includes(ev.key))return
+ ev.preventDefault()
+ slide.value=Number(slide.value)+(ev.key==='ArrowRight'?2:-2)
+ show(slide.value)
+})
+function update(){
+ const path=id=>'Unity预览/'+id+'-'+view+'.png'
+ el('new').src=path(mode)
+ el('old').src=path('现状')
+ el('full').href=path(mode)
+ el('original').href=path('现状')
+ el('l').textContent='现状'
+ el('r').textContent=mode
+ el('new').alt=mode+' · '+view
+ el('old').alt='现状 · '+view
+ el('note').textContent=descriptions[mode]
+ document.querySelectorAll('[data-mode]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.mode===mode)))
+ document.querySelectorAll('[data-view]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.view===view)))
+ show(slide.value)
+}
+document.querySelectorAll('[data-x]').forEach(btn=>btn.onclick=()=>{slide.value=btn.dataset.x;show(slide.value)})
+document.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=()=>{view=btn.dataset.view;update()})
+document.querySelectorAll('[data-mode]').forEach(btn=>btn.onclick=()=>{mode=btn.dataset.mode;if(Number(slide.value)===100)slide.value=50;update()})
+update()
+</script></body></html>

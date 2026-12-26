@@ -60,7 +60,8 @@ void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
 #endif
     InitializeBakedGIData(input, inputData);
     surfaceData.albedo = HuiStreetAlbedo(surfaceData.albedo, inputData.positionWS, inputData.normalWS, input.uv);
-    half4 color = PrintFragment(inputData, surfaceData, MeadowSurface(inputData.positionWS, inputData.normalWS));
+    half4 color = PrintFragment(inputData, surfaceData, MeadowSurface(inputData.positionWS, inputData.normalWS),
+        HuiLeafShadowResponse());
     color.rgb = HuiStreetLight(color.rgb, inputData.positionWS, inputData.normalWS);
     color.rgb = MixFog(VillageAir(color.rgb, inputData.positionWS), inputData.fogCoord);
     color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent(_Surface));

@@ -158,6 +158,83 @@ namespace GuiLian.Riverside
     public class RiversidePassageTests
     {
         [Test]
+        public void MossyPavingIsContinuousAndConfinedToStreets()
+        {
+            var scene = EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+            var village = GameObject.Find(RiversideLayout.RootName).transform;
+            var streets = village.Find("街巷 · 石板路");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(RiversideLayout.RoadMaterialPath);
+            Assert.IsNotNull(material);
+            foreach (string slot in new[] { "_BaseMap", "_BumpMap", "_OcclusionMap", "_MetallicGlossMap" })
+            {
+                var map = material.GetTexture(slot);
+                Assert.IsNotNull(map, slot);
+                Assert.AreEqual(TextureWrapMode.Repeat, map.wrapMode, slot);
+            }
+            var lanes = streets.GetComponentsInChildren<MeshFilter>(true);
+            Assert.That(lanes.Length, Is.GreaterThan(0));
+            foreach (var lane in lanes)
+            {
+                Assert.AreSame(material, lane.GetComponent<MeshRenderer>().sharedMaterial, lane.name);
+                var mesh = lane.sharedMesh;
+                Assert.IsTrue(mesh.isReadable, mesh.name);
+                var uv = mesh.uv;
+                var points = mesh.vertices;
+                Assert.AreEqual(points.Length, uv.Length, mesh.name);
+                Assert.AreEqual(points.Length, mesh.tangents.Length, mesh.name);
+                var seams = new Dictionary<Vector3,Vector2>();
+                for (int i=0; i<points.Length; i++)
+                {
+                    if (!float.IsFinite(uv[i].x) || !float.IsFinite(uv[i].y))
+                        Assert.Fail($"无效的道路 UV {mesh.name} {i}");
+                    if (seams.TryGetValue(points[i],out Vector2 other) && (uv[i]-other).sqrMagnitude>1e-6f)
+                        Assert.Fail($"路面和路沿的 UV 不连续 {mesh.name} {i}");
+                    seams[points[i]]=uv[i];
+                }
+            }
+
+            // Sample the saved triangles, independently of the generator. The long
+            // texture axis must follow both the straight approach and the bend.
+            void CheckDirection(string name, Vector2 from, Vector2 to)
+            {
+                var lane = streets.Find(name+"/Model").GetComponent<MeshFilter>();
+                var mesh = lane.sharedMesh;
+                var matrix = village.worldToLocalMatrix * lane.transform.localToWorldMatrix;
+                var p = Array.ConvertAll(mesh.vertices, vertex => {
+                    var world = matrix.MultiplyPoint3x4(vertex);
+                    return new Vector2(world.x,world.z);
+                });
+                var triangles = mesh.triangles;
+                var uv = mesh.uv;
+                float Cross(Vector2 a,Vector2 b) => a.x*b.y-a.y*b.x;
+                Vector2 Sample(Vector2 point)
+                {
+                    for (int i=0; i<triangles.Length; i+=3)
+                    {
+                        int a=triangles[i], b=triangles[i+1], c=triangles[i+2];
+                        Vector2 ab=p[b]-p[a], ac=p[c]-p[a], ap=point-p[a];
+                        float area=Cross(ab,ac);
+                        if (Mathf.Abs(area)<1e-6f) continue;
+                        float u=Cross(ap,ac)/area, v=Cross(ab,ap)/area;
+                        if (u>=-.0001f && v>=-.0001f && u+v<=1.0001f)
+                            return uv[a]+u*(uv[b]-uv[a])+v*(uv[c]-uv[a]);
+                    }
+                    throw new AssertionException($"石板路上找不到采样点 {name} {point}");
+                }
+                var delta = Sample(to)-Sample(from);
+                Assert.That(Mathf.Abs(delta.x)/Vector2.Distance(from,to),Is.InRange(.88f,1.12f),name);
+                Assert.That(Mathf.Abs(delta.normalized.y),Is.LessThan(.18f),name);
+            }
+            CheckDirection("石板主街",new(11.95f,9.3f),new(11.88f,12.2f));
+            CheckDirection("院门巷",new(-7.35f,-20.75f),new(-5.42f,-18.20f));
+            CheckDirection("院门巷",new(-1.8f,-16.14f),new(.4f,-16.09f));
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+                    if (r.sharedMaterial == material)
+                        Assert.IsTrue(r.transform.IsChildOf(streets), r.name);
+        }
+
+        [Test]
         public void CanTurnAwayFromEveryStairEntrance()
         {
             EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);

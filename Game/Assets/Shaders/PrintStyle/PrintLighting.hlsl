@@ -92,14 +92,14 @@ half3 PrintExtraLight(Light light, InputData inputData, half3 albedo)
     return albedo * light.color * band * light.distanceAttenuation * light.shadowAttenuation * _PrintLighting.w;
 }
 
-half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meadow)
+half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meadow, half shadowResponse)
 {
     half3 albedo = PrintAlbedo(surface.albedo, meadow);
     half4 shadowMask = CalculateShadowMask(inputData);
     AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
-    MeadowContact(ao, meadow);
+    SurfaceContact(ao, meadow, shadowResponse);
     Light mainLight = GetMainLight(inputData, shadowMask, ao);
-    mainLight.shadowAttenuation = MeadowSun(inputData.positionWS, mainLight.shadowAttenuation, meadow);
+    mainLight.shadowAttenuation = lerp(1.h, MeadowSun(inputData.positionWS, mainLight.shadowAttenuation, meadow), shadowResponse);
     half ndl = saturate(dot(inputData.normalWS, mainLight.direction));
     half band = smoothstep(_PrintLighting.x - _PrintLighting.y, _PrintLighting.x + _PrintLighting.y, ndl);
     // Keep the print band, but retain orientation within each band instead of flattening whole walls.
@@ -169,7 +169,8 @@ half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meado
     if (meadow < 1.h && _PrintShadowEdge.x > 0.0001 && _PrintShadowEdge.y > 0.0001)
     {
         half border = PrintShadowBorder(inputData, ndl, band);
-        border *= mainEnergy * saturate(mainLight.distanceAttenuation);
+        // A wide pigment border can cover most of a thin bamboo leaf.
+        border *= mainEnergy * saturate(mainLight.distanceAttenuation) * shadowResponse * shadowResponse;
 #ifdef _LIGHT_LAYERS
         if (!IsMatchingLightLayer(mainLight.layerMask, GetMeshRenderingLayer())) border = 0;
 #endif
@@ -238,14 +239,14 @@ half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meado
     return color;
 }
 
-half4 PrintFragment(InputData inputData, SurfaceData surface, half meadow)
+half4 PrintFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse)
 {
     half4 result = half4(0, 0, 0, surface.alpha);
     if (_PrintControls.x < 0.9999)
         result = UniversalFragmentPBR(inputData, surface);
     if (_PrintControls.x > 0.0001)
     {
-        half3 color = PrintStylizedLighting(inputData, surface, meadow);
+        half3 color = PrintStylizedLighting(inputData, surface, meadow, shadowResponse);
         if (_PrintControls.x < 0.9999) color = lerp(result.rgb, color, _PrintControls.x);
         result = half4(max(color, 0), surface.alpha);
     }
