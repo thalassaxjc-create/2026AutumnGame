@@ -7,22 +7,13 @@ using UnityEngine.UI;
 
 internal static class WorkshopStoryUI
 {
-    internal static readonly Color32 Ink = new(54, 42, 31, 255);
-    internal static readonly Color32 Paper = new(245, 231, 199, 255);
-    internal static readonly Color32 Green = new(77, 115, 97, 255);
+    internal static readonly Color32 Ink = SharedGameUI.Ink;
+    internal static readonly Color32 Paper = SharedGameUI.Paper;
+    internal static readonly Color32 Green = SharedGameUI.Green;
     internal static readonly Color32 Wood = new(103, 76, 55, 255);
 
-    internal static void ConfigureOverlay(GameObject root, int sortingOrder)
-    {
-        var canvas = root.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = sortingOrder;
-        var scaler = root.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
-        scaler.matchWidthOrHeight = .5f;
-        root.AddComponent<GraphicRaycaster>();
-    }
+    internal static void ConfigureOverlay(GameObject root, int sortingOrder) =>
+        SharedGameUI.ConfigureOverlay(root, sortingOrder);
 
     internal static void EnsureEventSystem(Transform owner)
     {
@@ -32,23 +23,11 @@ internal static class WorkshopStoryUI
         local.transform.SetParent(owner, false);
     }
 
-    internal static RectTransform Region(Transform parent, string name, Rect anchors)
-    {
-        var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = anchors.min;
-        rect.anchorMax = anchors.max;
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
-        return rect;
-    }
+    internal static RectTransform Region(Transform parent, string name, Rect anchors) =>
+        SharedGameUI.Region(parent, name, anchors);
 
-    internal static Image Panel(Transform parent, string name, Rect anchors, Color color, bool block = false)
-    {
-        var image = Region(parent, name, anchors).gameObject.AddComponent<Image>();
-        image.color = color;
-        image.raycastTarget = block;
-        return image;
-    }
+    internal static Image Panel(Transform parent, string name, Rect anchors, Color color, bool block = false) =>
+        SharedGameUI.Panel(parent, name, anchors, color, block);
 
     internal static Text Label(Transform parent, string name, string content, Rect anchors, int size,
         Color color, TextAnchor alignment = TextAnchor.MiddleCenter, bool bold = false)

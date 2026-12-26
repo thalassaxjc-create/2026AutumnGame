@@ -157,7 +157,7 @@ public static class WorldWhiteboxBuilder
         public Material NpcUncle;
     }
 
-    [MenuItem("宣纸帘/生成第二阶段大地图白盒")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/生成第二阶段大地图白盒")]
     public static void BuildMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -169,7 +169,7 @@ public static class WorldWhiteboxBuilder
         Debug.Log(BuildWorldMap());
     }
 
-    [MenuItem("宣纸帘/检查第二阶段大地图")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/检查第二阶段大地图")]
     public static void ValidateMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -186,6 +186,7 @@ public static class WorldWhiteboxBuilder
 
     public static string BuildWorldMap()
     {
+        LegacySceneToolSafety.RejectProductionSceneRewrite();
         if (SceneManager.GetActiveScene().path != WorldScenePath)
         {
             EditorSceneManager.SaveOpenScenes();

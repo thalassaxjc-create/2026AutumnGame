@@ -55,7 +55,7 @@ public static class WorkshopWhiteboxBuilder
         public Material Player;
     }
 
-    [MenuItem("宣纸帘/生成第三阶段工坊白盒")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/生成第三阶段工坊白盒")]
     public static void BuildMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -67,7 +67,7 @@ public static class WorkshopWhiteboxBuilder
         Debug.Log(BuildWorkshop());
     }
 
-    [MenuItem("宣纸帘/检查第三阶段工坊白盒")]
+    [MenuItem("宣纸帘/历史白盒（已停用）/检查第三阶段工坊白盒")]
     public static void ValidateMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -113,6 +113,7 @@ public static class WorkshopWhiteboxBuilder
 
     public static string BuildWorkshop()
     {
+        LegacySceneToolSafety.RejectProductionSceneRewrite();
         if (!OpenWorkshopSceneIfNeeded())
             return "已取消：当前不能安全打开 WorkshopScene。";
 

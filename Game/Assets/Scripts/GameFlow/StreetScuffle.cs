@@ -32,7 +32,7 @@ internal sealed class StreetScuffle
             Panel(street,"青石街",new Rect(i%12/12f,i/12*.194f,.0829f,.193f),
                 Color.Lerp(new Color32(195,172,138,255),Paper,.13f+.082f*(i*7%5)));
         foreach (var guest in new[] { ("七坨头像",.02f), ("小皮头像",.82f) })
-            WorkshopHudV2.Art(street,guest.Item1,new Rect(guest.Item2,.63f,.16f,.34f));
+            HudArtwork.Art(street,guest.Item1,new Rect(guest.Item2,.63f,.16f,.34f));
         crowd=Label(Panel(street,"茶客",new Rect(.185f,.788f,.63f,.185f),Ink).transform,
             "起哄","",new Rect(.01f,.05f,.98f,.9f),34,Paper,bold:true);
         lane=Region(street,"街面",new Rect(.10f,.15f,.80f,.42f));

@@ -1,8 +1,10 @@
-# Intro / Outro Game-Flow Integration (game_v2)
+# GameFlow and historical game_v2 integration
 
-This folder owns only the entry and exit boundaries of one order cycle. It does not create orders,
-calculate settlement values, change inventory, or replace scene transitions. The implementation is
-attached to the existing `村口大爷` NPC in `WorldScene`; it does not create or reposition an NPC.
+This directory currently contains the order model, inventory, story and market interactions,
+minigame views, snapshots, and session-related code as well as the intro/outro integration below.
+See [code organization](../../../../docs/code-organization.md) for the current ownership map and
+editor-tool inventory. The material below describes the earlier game_v2 integration; it is not a
+complete description of this directory or a verification guide for the current village layout.
 
 ## Dialogue/order integration
 
@@ -26,8 +28,8 @@ public sealed class DialogueBridge : MonoBehaviour, IDialogueEntryPoint
 
 Return `false` if the dialogue cannot open. Invoke `onDialogueClosed` exactly once after the UI closes;
 the adapter then restores the player's prior enabled state and releases shared interaction input.
-`TemporaryDialogueEntryPoint` is the current development adapter. Replace its reference when the real
-dialogue/order system is available.
+`TemporaryDialogueEntryPoint` is also used by the current story flow; check its callers before changing
+or replacing it.
 
 ## Settlement integration
 
@@ -56,7 +58,11 @@ settlement began.
 `SettlementDevelopmentHarness` is active only in the Editor or Development builds. F9 simulates order
 completion; Enter, Space, or Esc confirms. It contains no economy, inventory, scoring, or order logic.
 
-## Exact manual Play Mode verification
+## Historical game_v2 manual verification
+
+The coordinates and test flow in this section belong to the old whitebox layout. Do not use them to
+reposition objects or validate the current Riverside scene. For the current game and route, see the
+[project README](../../../../README.md) and [Riverside scene guide](../../../河湾场景说明.md).
 
 Use Unity `6000.3.27f1` and open the `Game/` project.
 
