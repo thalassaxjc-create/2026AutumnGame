@@ -20,5 +20,7 @@ internal static class LegacySceneToolSafety
     [MenuItem("宣纸帘/历史白盒（已停用）/生成家里室内白盒", true)]
     [MenuItem("宣纸帘/历史白盒（已停用）/配置第四阶段场景切换", true)]
     [MenuItem("宣纸帘/历史白盒（已停用）/检查第四阶段场景切换", true)]
+    [MenuItem("宣纸帘/历史白盒（已停用）/应用村镇场景改造", true)]
+    [MenuItem("宣纸帘/历史白盒（已停用）/应用院子正屋", true)]
     static bool HistoricalMenusAvailable() => false;
 }

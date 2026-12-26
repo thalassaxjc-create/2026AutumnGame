@@ -35,6 +35,14 @@ public sealed class LegacySceneToolSafetyTests
             Assert.That(SceneManager.GetActiveScene().handle, Is.EqualTo(active.handle));
             Assert.That(active.isDirty, Is.EqualTo(wasDirty));
         }
+        Action[] artActions = { CurtainVillageArt.VillageArtSetup.Apply, CurtainVillageArt.CourtyardHouseSetup.Apply };
+        foreach (var action in artActions)
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => action());
+            Assert.That(error.Message, Does.Contain("正式场景").And.Contain("已停用"));
+            Assert.That(SceneManager.GetActiveScene().handle, Is.EqualTo(active.handle));
+            Assert.That(active.isDirty, Is.EqualTo(wasDirty));
+        }
         for (int i = 0; i < paths.Length; i++)
             Assert.That(File.ReadAllBytes(paths[i]), Is.EqualTo(before[i]), paths[i]);
     }

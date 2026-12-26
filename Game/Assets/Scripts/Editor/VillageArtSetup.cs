@@ -15,9 +15,10 @@ namespace CurtainVillageArt
     {
         internal const string Evidence = "Logs/EnvironmentArt";
 
-        [MenuItem("宣纸帘/美术/应用村镇场景改造")]
+        [MenuItem("宣纸帘/历史白盒（已停用）/应用村镇场景改造")]
         public static void Apply()
         {
+            LegacySceneToolSafety.RejectProductionSceneRewrite();
             if (EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("请在 Edit Mode 应用场景改造。");
 

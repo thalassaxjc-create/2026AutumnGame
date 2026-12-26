@@ -25,9 +25,10 @@ namespace CurtainVillageArt
         static readonly Vector3 FrontDoor = Hall + new Vector3(IndoorDoorX, 0, -HallDepth * .5f);
         static readonly Vector3 InsideDoor = new(IndoorDoorX, .045f, -7f);
 
-        [MenuItem("宣纸帘/美术/应用院子正屋")]
+        [MenuItem("宣纸帘/历史白盒（已停用）/应用院子正屋")]
         public static void Apply()
         {
+            LegacySceneToolSafety.RejectProductionSceneRewrite();
             if (EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("请在编辑模式应用院子正屋。");
             string[] paths = { SceneTransitionState.WorldScenePath, SceneTransitionState.HomeScenePath };
