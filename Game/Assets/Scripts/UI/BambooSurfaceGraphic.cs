@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using static BambooBenchArt;
@@ -6,9 +7,23 @@ using static BambooBenchArt;
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class BambooSurfaceGraphic : MaskableGraphic
 {
-    public BambooCraftProgress Progress { get; set; }
+    BambooCraftProgress progress;
+    public BambooCraftProgress Progress
+    {
+        get => progress;
+        set
+        {
+            if (progress == value) return;
+            progress = value;
+            ResetScarTiming(true);
+            SetVerticesDirty();
+        }
+    }
     const float SplitDuration = .29f;
     const float SparkDuration = .31f;
+    const float ScarRevealDelay = .9f;
+    readonly List<float> scarRevealTimes = new List<float>(32);
+    int visibleScars, scarRound;
     float splitAge = SplitDuration, sparkAge = SparkDuration;
     Vector2 cut, contact;
     // Record height per column instead of a frame-dependent, unbounded list of points.
@@ -38,15 +53,44 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
 
     void Update()
     {
-        if (sparkAge >= SparkDuration && splitAge >= SplitDuration) return;
+        bool scarsChanged = UpdateScarTiming();
+        if (!scarsChanged && sparkAge >= SparkDuration && splitAge >= SplitDuration) return;
         sparkAge += Time.unscaledDeltaTime;
         splitAge += Time.unscaledDeltaTime;
         SetVerticesDirty();
     }
 
+    int CurrentScarRound => Progress.ScrapingRoundsCompleted +
+        (Progress.Stage == BambooCraftProgress.Step.Scraping ? 1 : 0);
+
+    void ResetScarTiming(bool showExisting)
+    {
+        scarRevealTimes.Clear();
+        visibleScars = 0;
+        scarRound = Progress == null ? 0 : CurrentScarRound;
+        if (!showExisting || Progress == null) return;
+        // Restored work already contains old scars; delay only newly created damage.
+        for (int i = 0; i < Progress.Scars.Count; i++) scarRevealTimes.Add(0f);
+        visibleScars = Progress.Scars.Count;
+    }
+
+    bool UpdateScarTiming()
+    {
+        if (Progress == null) return false;
+        int previousVisible = visibleScars;
+        if (scarRound != CurrentScarRound || Progress.Scars.Count < scarRevealTimes.Count)
+            ResetScarTiming(false);
+        for (int i = scarRevealTimes.Count; i < Progress.Scars.Count; i++)
+            scarRevealTimes.Add(Time.unscaledTime + ScarRevealDelay);
+        while (visibleScars < scarRevealTimes.Count && Time.unscaledTime >= scarRevealTimes[visibleScars])
+            visibleScars++;
+        return visibleScars != previousVisible;
+    }
+
     // Register each crossing once, even if a fast drag spans the entire joint in one frame.
     internal bool Touch(Vector2 point, bool held, bool nick, bool removing)
     {
+        UpdateScarTiming();
         bool crossed = false;
         if (held && Progress.SplittingStroke)
         {
@@ -90,6 +134,7 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
     {
         mesh.Clear();
         if (Progress == null) return;
+        UpdateScarTiming();
         Rect r = rectTransform.rect;
         bool spotted = Progress.IsSpottedBatch;
         if (Progress.Stage == BambooCraftProgress.Step.RoughReady)
@@ -343,7 +388,7 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
             Stroke(mesh, new Vector2(x-w, r.y), new Vector2(x-w, r.yMax), 2.5f, new Color(1,.93f,.69f,.59f));
             Stroke(mesh, new Vector2(x+w, r.y), new Vector2(x+w, r.yMax), 2, Cast);
         }
-        for (int i = 0; i < Progress.Scars.Count; i++)
+        for (int i = 0; i < visibleScars; i++)
         {
             Vector2 p = Progress.Scars[i];
             var a = At(r, p.x - .03f, Mathf.Max(0, p.y - .04f));

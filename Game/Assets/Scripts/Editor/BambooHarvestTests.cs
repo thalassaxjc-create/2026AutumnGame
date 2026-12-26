@@ -16,6 +16,23 @@ public class BambooHarvestTests
     const string EvidencePath = "Logs/BambooHarvest";
 
     [Test]
+    public void WorldInteractionClipsAreReadyForImmediatePlayback()
+    {
+        foreach (string path in WorldInteractionAudioSetup.AssetPaths)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+            Assert.That(clip, Is.Not.Null, path);
+            Assert.That(clip.channels, Is.EqualTo(1), path);
+            Assert.That(clip.frequency, Is.EqualTo(44100), path);
+            Assert.That(clip.length, Is.InRange(.05f, .5f), path);
+            var settings = ((AudioImporter)AssetImporter.GetAtPath(path)).defaultSampleSettings;
+            Assert.That(settings.compressionFormat, Is.EqualTo(AudioCompressionFormat.PCM), path);
+            Assert.That(settings.loadType, Is.EqualTo(AudioClipLoadType.DecompressOnLoad), path);
+            Assert.That(settings.preloadAudioData, Is.True, path);
+        }
+    }
+
+    [Test]
     public void WorldSceneHasExactlySixHarvestableStalks()
     {
         EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
@@ -126,6 +143,8 @@ public class BambooHarvestTests
         yield return SetKeyboardState(keyboard, new KeyboardState(Key.Space));
         Assert.That(first.Chops, Is.EqualTo(1));
         Assert.That(first.GetComponent<AudioSource>().isPlaying, Is.True, "Each press must trigger audio.");
+        Assert.That(first.GetComponent<AudioSource>().clip,
+            Is.SameAs(Resources.Load<AudioClip>(WorldInteractionAudio.Chop1Path)));
         yield return WaitGameSeconds(0.4f);
         Assert.That(first.Chops, Is.EqualTo(1), "Holding Space must not repeat chops.");
         yield return SetKeyboardState(keyboard, new KeyboardState());
@@ -139,6 +158,8 @@ public class BambooHarvestTests
         Assert.That(harvest.CurrentTarget, Is.SameAs(first));
         yield return PressSpace(keyboard);
         Assert.That(first.Chops, Is.EqualTo(2));
+        Assert.That(first.GetComponent<AudioSource>().clip,
+            Is.SameAs(Resources.Load<AudioClip>(WorldInteractionAudio.Chop2Path)), "第二次有效砍击应切换音效。");
         Assert.That(other.Chops, Is.Zero);
         MovePlayer(player, firstPosition + Vector3.right * 4f);
         yield return null;
@@ -190,6 +211,9 @@ public class BambooHarvestTests
         yield return PressSpace(keyboard);
         Assert.That(GreenBambooBag.Count, Is.EqualTo(1));
         Assert.That(first.CurrentStage, Is.EqualTo(ChopableBamboo.Stage.Collected));
+        Assert.That(first.GetComponent<AudioSource>().clip,
+            Is.SameAs(Resources.Load<AudioClip>(WorldInteractionAudio.PickupPath)), "只在拾取成功后播放拾取声。");
+        Assert.That(first.GetComponent<AudioSource>().pitch, Is.EqualTo(1f));
         Assert.That(first.TryPickup(player.transform.position), Is.False, "No duplicate rewards.");
         Assert.That(InteractionPromptUI.CurrentMessage, Is.EqualTo("获得1根完整青竹"));
         Capture("05-collected.png");
