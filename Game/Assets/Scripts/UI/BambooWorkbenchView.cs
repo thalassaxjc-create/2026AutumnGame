@@ -11,7 +11,33 @@ public class BambooWorkbenchView : MonoBehaviour
     BambooSurfaceGraphic surface;
     BambooFinishingGraphic finishingSurface;
     RectTransform root, blade, coverageFill, basketRoot;
-    RectTransform workRoot;
+    RectTransform workRoot, resultRoot;
+    Image done, again;
+    Text resultYield, resultStock;
+    static readonly Color BambooGreen = new Color32(49, 87, 70, 255);
+
+    internal bool HitResult(Vector2 position, bool repeat) =>
+        RectTransformUtility.RectangleContainsScreenPoint((repeat ? again : done).rectTransform, position);
+
+    void BuildResult()
+    {
+        resultRoot = Panel(root, "BatchResult", new Vector2(0, -79), new Vector2(1404, 550), Color.clear).rectTransform;
+        Label(resultRoot, "抽丝完成", new Vector2(-400, 143), new Vector2(800, 90), 60, Ink).alignment = TextAnchor.MiddleCenter;
+        Panel(resultRoot, "Rule", new Vector2(0, 83), new Vector2(620, 3), Cinnabar);
+        resultYield = Label(resultRoot, "", new Vector2(-500, 26), new Vector2(1000, 70), 38, Ink);
+        resultStock = Label(resultRoot, "", new Vector2(-500, -172), new Vector2(1000, 48), 25, Ink);
+        resultYield.alignment = resultStock.alignment = TextAnchor.MiddleCenter;
+        done = Choice("完成", -185, Cinnabar);
+        again = Choice("再处理一根", 185, BambooGreen);
+
+        Image Choice(string title, float x, Color color)
+        {
+            var button = Panel(resultRoot, title, new Vector2(x, -84), new Vector2(330, 84), color);
+            Label(button.transform, title, new Vector2(-165, 0), button.rectTransform.sizeDelta, 34, Cream).alignment = TextAnchor.MiddleCenter;
+            return button;
+        }
+    }
+
     CanvasGroup workGroup;
     bool awaitingRelease;
     BambooBenchGraphic bench;
@@ -173,6 +199,7 @@ public class BambooWorkbenchView : MonoBehaviour
         tip.alignment = TextAnchor.MiddleCenter;
         Label(notice, "点击继续", new Vector2(-72, -34), new Vector2(144, 32), 21, new Color32(244,203,131,255)).alignment = TextAnchor.MiddleCenter;
         notice.gameObject.SetActive(false);
+        BuildResult();
         scrapeSource = gameObject.AddComponent<AudioSource>();
         cutSource = gameObject.AddComponent<AudioSource>();
         scrapeSource.playOnAwake = cutSource.playOnAwake = false;
@@ -305,7 +332,6 @@ public class BambooWorkbenchView : MonoBehaviour
             BambooCraftProgress.Step.BatchFinished => $"+{BambooCraftProgress.PiecesPerBatch - rejects} 精竹片" +
                 (rejects > 0 ? $"    残次片 +{rejects}" : ""),
             BambooCraftProgress.Step.GateResult => $"竹条 +{progress.BatchGoodRods}    残条 +{BambooCraftProgress.ThreadsPerBatch - progress.BatchGoodRods}",
-            BambooCraftProgress.Step.CraftFinished => $"竹丝 +{BambooCraftProgress.ThreadsPerBatch - rejects}    残丝 +{rejects}",
             _ => null
         };
         if (text == null) return;
@@ -405,11 +431,24 @@ public class BambooWorkbenchView : MonoBehaviour
         if (lastRevision == progress.Revision && lastRaw == raw && lastSpotted == spotted) return;
         lastRevision = progress.Revision; lastRaw = raw; lastSpotted = spotted;
         var step = progress.Stage;
+        bool complete = step == BambooCraftProgress.Step.CraftFinished;
+        resultRoot.gameObject.SetActive(complete);
+        workRoot.gameObject.SetActive(!complete);
+        if (complete)
+        {
+            amount.enabled = false;
+            resultYield.text = $"本批入库    竹丝 {BambooCraftProgress.ThreadsPerBatch - progress.BatchRejects} 根    残丝 {progress.BatchRejects} 根";
+            bool available = raw > 0 || spotted is > 0;
+            again.color = available ? BambooGreen : new Color32(115, 117, 106, 255);
+            resultStock.text = available ? $"剩余青竹 {raw} 根    斑竹 {spotted ?? 0} 根" : "竹材已用完，请先补充竹材";
+        }
         ShowYield(step);
         if (progress.IsFinishingStage)
         {
             finishingSurface.SetVerticesDirty();
-            if (!(guideGate && step == BambooCraftProgress.Step.GatePassing) && lastFinishingStep == step && lastFlying == progress.InFlight && Time.unscaledTime < nextFinishingTextTime)
+            bool activeGuide = (guideGate && step == BambooCraftProgress.Step.GatePassing) ||
+                (guideDraw && step == BambooCraftProgress.Step.Drawing);
+            if (!activeGuide && lastFinishingStep == step && lastFlying == progress.InFlight && Time.unscaledTime < nextFinishingTextTime)
                 return;
             lastFlying = progress.InFlight;
         }
@@ -425,7 +464,7 @@ public class BambooWorkbenchView : MonoBehaviour
         bench.gameObject.SetActive(!waiting);
         bench.SetFinishing(finishing, progress.IsGateStage);
         surface.gameObject.SetActive(!waiting && !finishing);
-        finishingSurface.gameObject.SetActive(finishing);
+        finishingSurface.gameObject.SetActive(finishing && !complete);
         basketRoot.gameObject.SetActive(step == BambooCraftProgress.Step.Scraping || step == BambooCraftProgress.Step.StripFinished);
         bool scraping = step == BambooCraftProgress.Step.Scraping;
         bool measuring = scraping || step == BambooCraftProgress.Step.Drawing;
@@ -472,9 +511,13 @@ public class BambooWorkbenchView : MonoBehaviour
         if (step == BambooCraftProgress.Step.CraftFinished) firstBatch = false;
         surface.GuideSplit = firstBatch && !awaitingRelease;
         bool coaching = guideGate && step == BambooCraftProgress.Step.GatePassing && progress.GatesCompleted == 0;
-        bool drawingGuide = guideDraw && step == BambooCraftProgress.Step.Drawing;
-        finishingSurface.Guided = coaching || drawingGuide;
+        bool drawingGuide = guideDraw &&
+            (step == BambooCraftProgress.Step.DrawingReady || step == BambooCraftProgress.Step.Drawing);
+        bool drawingActive = guideDraw && step == BambooCraftProgress.Step.Drawing;
+        finishingSurface.Guided = coaching || drawingActive;
         action.rectTransform.anchoredPosition = new Vector2(-350, waiting ? -79 : 122);
+        action.enabled = !notice.gameObject.activeSelf;
+        action.transform.SetAsLastSibling();
         action.color = Ink;
         actionOutline.enabled = false;
         action.fontStyle = FontStyle.Normal;
@@ -490,6 +533,7 @@ public class BambooWorkbenchView : MonoBehaviour
                     => "按住左键  来回刮",
                 BambooCraftProgress.Step.GatePassing when progress.GatesCompleted == 0 => !progress.InFlight ? "轻点空格起步" :
                     progress.NeedsGuideLift ? "再点一次空格 ↑" : progress.VerticalSpeed > 0 ? "松开空格" : "等竹尖下落 ↓",
+                BambooCraftProgress.Step.DrawingReady when drawingGuide => "按空格开始抽丝",
                 BambooCraftProgress.Step.Drawing when drawingGuide => drawRelease ? "松开空格" : "长按空格抽丝",
                 _ => ""
             };
@@ -523,14 +567,7 @@ public class BambooWorkbenchView : MonoBehaviour
             stage.text = step == BambooCraftProgress.Step.GateResult ? "竹条已理齐" : "过剑门";
             return;
         }
-        bool complete = step == BambooCraftProgress.Step.CraftFinished;
-        stage.text = complete ? "抽丝完成" : "抽丝";
-        if (complete)
-        {
-            if (lastSpotted is > 0 || GreenBambooBag.Count > 0)
-                prompt.text = lastSpotted is > 0 ? "空格 放青竹    V 放斑竹" : "空格 放青竹";
-            return;
-        }
+        stage.text = "抽丝";
         if (step != BambooCraftProgress.Step.Drawing) return;
         if (progress.DrawingPassCount > 1)
             workHint.text = $"第 {progress.DrawingGroupsCompleted + 1} / {progress.DrawingPassCount} 轮";

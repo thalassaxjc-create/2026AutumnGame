@@ -24,6 +24,54 @@ public class BambooFinishingTests
         return model;
     }
 
+    [UnityTest]
+    public IEnumerator PendingGateAndDrawingGuidesStayVisibleAcrossRebind()
+    {
+        yield return new EnterPlayMode();
+        var model = Ready();
+        Assert.IsTrue(model.Advance());
+        var view = BambooWorkbenchView.Create(model);
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic;
+        var type = typeof(BambooWorkbenchView);
+        void SetGuide(string method, params object[] args) => type.GetMethod(method, flags).Invoke(view, args);
+        var action = (UnityEngine.UI.Text)type.GetField("action", flags).GetValue(view);
+        SetGuide("SetGateGuide", true);
+        SetGuide("SetDrawGuide", true, false);
+        view.SetFlowPresentation(0, 1, false);
+        view.Refresh();
+        Assert.That(action.isActiveAndEnabled, Is.True);
+        Assert.That(action.text, Does.Contain("空格"));
+        Assert.That(action.fontStyle, Is.EqualTo(FontStyle.Bold));
+        PassGates(model);
+        Assert.That(model.Stage, Is.EqualTo(BambooCraftProgress.Step.DrawingReady));
+        view.Refresh();
+        Assert.That(action.text, Does.Contain("开始抽丝"));
+        Assert.IsTrue(model.BeginDrawingGroup());
+        view.Refresh();
+        Assert.That(action.text, Does.Contain("长按空格"));
+        yield return null;
+        Assert.That(action.isActiveAndEnabled, Is.True);
+        Assert.That(action.text, Does.Contain("长按空格"));
+        SetGuide("SetDrawGuide", true, true);
+        view.Refresh();
+        Assert.That(action.text, Is.EqualTo("松开空格"));
+        // Rebinding after Esc must restore the pending lesson's initial cue.
+        view.gameObject.SetActive(false);
+        type.GetMethod("Bind", flags).Invoke(view, new object[] { model });
+        view.gameObject.SetActive(true);
+        SetGuide("SetDrawGuide", true, false);
+        view.Refresh();
+        Assert.That(action.isActiveAndEnabled, Is.True);
+        Assert.That(action.text, Does.Contain("长按空格"));
+        SetGuide("SetDrawGuide", false, false);
+        view.Refresh();
+        Assert.That(action.text, Is.Empty);
+        Object.Destroy(view.gameObject);
+        yield return null;
+        yield return new ExitPlayMode();
+    }
+
     [Test]
     public void FirstGateCueLeadsToCleanCrossing()
     {
@@ -423,7 +471,26 @@ public class BambooFinishingTests
         Assert.That(station.Progress.RodCount + station.Progress.DefectiveRodCount, Is.Zero);
         ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/finishing-complete.png");
         yield return Frames(4);
+        Assert.IsNull(Object.FindFirstObjectByType<BambooFinishingGraphic>());
+        Assert.IsNotNull(GameObject.Find("BatchResult"));
+        yield return ClickResult(mouse, "再处理一根");
+        Assert.That(station.Progress.Stage, Is.EqualTo(BambooCraftProgress.Step.CraftFinished));
+        var result = BambooCraftSession.CaptureSnapshot();
+        GreenBambooBag.AddOne();
+        yield return Press(keyboard, Key.Space);
+        Assert.That(station.Progress.Stage, Is.EqualTo(BambooCraftProgress.Step.CraftFinished));
+        yield return ClickResult(mouse, "再处理一根");
+        Assert.That(station.Progress.Stage, Is.EqualTo(BambooCraftProgress.Step.PlaceBamboo));
+        Assert.IsNull(GameObject.Find("BatchResult"));
+        Assert.That(GreenBambooBag.Count, Is.EqualTo(1));
+        Assert.That(station.Progress.TotalThreads, Is.EqualTo(100));
         yield return Press(keyboard, Key.Escape);
+        BambooCraftSession.RestoreSnapshot(result);
+        yield return Press(keyboard, Key.E);
+        yield return Frames(2);
+        yield return ClickResult(mouse, "完成");
+        Assert.IsFalse(station.IsOpen);
+        Assert.That(station.Progress.TotalThreads, Is.EqualTo(100));
         Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
         yield return new ExitPlayMode();
     }
@@ -536,6 +603,13 @@ public class BambooFinishingTests
     }
     // Keep input closures outside the UnityTest iterator: EnterPlayMode reloads
     // the domain and does not restore compiler-generated display-class objects.
+    static IEnumerator ClickResult(Mouse mouse, string title)
+    {
+        Vector2 point = GameObject.Find("BatchResult").transform.Find(title).position;
+        yield return InputFrame(() => InputSystem.QueueStateEvent(mouse, new MouseState { position = point }.WithButton(MouseButton.Left, true)));
+        yield return InputFrame(() => InputSystem.QueueStateEvent(mouse, new MouseState { position = point }));
+    }
+
     static IEnumerator RightButtonFrame(Mouse mouse, bool held) => InputFrame(() =>
         InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right, held)));
     static IEnumerator PullSpace(Keyboard keyboard, bool held) => InputFrame(() =>

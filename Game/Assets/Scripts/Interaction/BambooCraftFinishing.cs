@@ -285,6 +285,14 @@ public sealed partial class BambooCraftProgress
         return true;
     }
 
+    internal void DismissResult()
+    {
+        if (Stage != Step.CraftFinished) return;
+        BatchRejects = 0;
+        Stage = Step.PlaceBamboo;
+        Say("选下一根竹子继续加工");
+    }
+
     void RemoveThreads(int plainGood, int plainDefective, int spottedGood, int spottedDefective)
     {
         ThreadCount -= plainGood + spottedGood;
@@ -292,11 +300,7 @@ public sealed partial class BambooCraftProgress
         spottedGoodThreads -= spottedGood;
         spottedDefectiveThreads -= spottedDefective;
         if (Stage == Step.CraftFinished && TotalThreads == 0)
-        {
-            BatchRejects = 0;
-            Stage = Step.PlaceBamboo;
-            Say("选下一根竹子继续加工");
-        }
+            DismissResult();
         else
             Revision++;
     }

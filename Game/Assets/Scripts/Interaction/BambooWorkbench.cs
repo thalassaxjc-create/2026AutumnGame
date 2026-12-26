@@ -154,6 +154,23 @@ public class BambooWorkbench : MonoBehaviour
             activeOrder?.ObserveBamboo(Progress);
             return;
         }
+        if (Progress.Stage == BambooCraftProgress.Step.CraftFinished)
+        {
+            activeOrder?.ObserveBamboo(Progress);
+            view.Refresh();
+            var mouse = Mouse.current;
+            bool click = mouse?.leftButton.wasPressedThisFrame == true;
+            if (keyboard?.enterKey.wasPressedThisFrame == true || (click && view.HitResult(mouse.position.ReadValue(), false)))
+                Close();
+            else if ((GreenBambooBag.Count > 0 || activeOrder?.SpottedBamboo > 0) &&
+                (keyboard?.rKey.wasPressedThisFrame == true || (click && view.HitResult(mouse.position.ReadValue(), true))))
+            {
+                Progress.DismissResult();
+                flow.Reset(true);
+                view.Refresh();
+            }
+            return;
+        }
         if (showScrapeNotice && Progress.Stage == BambooCraftProgress.Step.Scraping)
         {
             CancelPointer();
@@ -179,7 +196,7 @@ public class BambooWorkbench : MonoBehaviour
             view.Refresh();
         }
         else if (spaceDown &&
-            (Progress.Stage == BambooCraftProgress.Step.PlaceBamboo || Progress.Stage == BambooCraftProgress.Step.CraftFinished))
+            Progress.Stage == BambooCraftProgress.Step.PlaceBamboo)
         {
             bool changed = Progress.Advance();
             if (changed) held = false;
@@ -193,17 +210,17 @@ public class BambooWorkbench : MonoBehaviour
             bool pulling = Progress.Stage == BambooCraftProgress.Step.Drawing && keyboard?.spaceKey.isPressed == true;
             bool coaching = guideGate && Progress.Stage == BambooCraftProgress.Step.GatePassing &&
                 Progress.GatesCompleted == 0;
-            bool drawingGuide = guideDraw && Progress.Stage == BambooCraftProgress.Step.Drawing;
-            if (drawingGuide && drawRelease && !pulling)
+            bool drawingActive = guideDraw && Progress.Stage == BambooCraftProgress.Step.Drawing;
+            if (drawingActive && drawRelease && !pulling)
             {
                 TutorialProgress.MarkCompleted(DrawGuideKey);
                 guideDraw = drawRelease = false;
                 view.SetDrawGuide(false, false);
             }
-            bool waitingForDrawInput = guideDraw && drawingGuide && (drawRelease || !pulling);
+            bool waitingForDrawInput = drawingActive && (drawRelease || !pulling);
             if ((!coaching || tap || !Progress.NeedsGuideLift) && !waitingForDrawInput)
                 Progress.TickFinishing(coaching ? Mathf.Min(.035f, Time.deltaTime * .6f) : Time.deltaTime, tap, pulling);
-            if (drawingGuide && guideDraw && !drawRelease && pulling &&
+            if (drawingActive && guideDraw && !drawRelease && pulling &&
                 (Progress.Tension >= .55f || Progress.DrawNeedsRelease))
             {
                 drawRelease = true;
@@ -379,7 +396,7 @@ public class BambooWorkbench : MonoBehaviour
             view.Bind(Progress);
             view.gameObject.SetActive(true);
         }
-        bool eligible = !directPractice && !lesson && !WorkshopPracticeMode.Enabled && order?.Days == 1;
+        bool eligible = !directPractice && !lesson && !WorkshopPracticeMode.Enabled && order != null;
         releasingNotice = false;
         view.ScrapeNotice(false);
         showScrapeNotice = !directPractice && !lesson && !WorkshopPracticeMode.Enabled && order != null &&
@@ -423,6 +440,7 @@ public class BambooWorkbench : MonoBehaviour
     void Close(bool waitForInteractRelease)
     {
         if (!IsOpen) return;
+        Progress.DismissResult();
         flow.Reset();
         if (view != null) view.SetFlowPresentation(0, 1, false);
         CancelPointer();

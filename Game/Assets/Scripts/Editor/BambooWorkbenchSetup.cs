@@ -79,6 +79,26 @@ public static class BambooWorkbenchSetup
                 case "configure-black-market": VillageMarketSetup.ConfigureBlackMarket(); break;
                 case "configure-official": VillageMarketSetup.ConfigureOfficial(); break;
                 case "test": RunAllTests(); break;
+                case "test-bamboo-result": RunTests(new Filter
+                {
+                    testMode = TestMode.EditMode,
+                    testNames = new[]
+                    {
+                        "BambooFinishingTests.SpaceTapsAndHoldsCompleteSixGatesAndTwoGroupsWithStableResources",
+                        "InteractionPromptUITests.RepeatedShowAndHideKeepsNativeFontCountStable"
+                    }
+                }, "Testing bamboo results..."); break;
+                case "test-craft-guides": RunTests(new Filter
+                {
+                    testMode = TestMode.EditMode,
+                    testNames = new[]
+                    {
+                        "BambooFinishingTests.PendingGateAndDrawingGuidesStayVisibleAcrossRebind",
+                        "BambooFinishingTests.FirstGateCueLeadsToCleanCrossing",
+                        "WorkshopOrderSceneTests.FirstDayGuidesWaitForCorrectKeysAndSkipOnReopen",
+                        "InteractionPromptUITests.RepeatedShowAndHideKeepsNativeFontCountStable"
+                    }
+                }, "Running craft guide regression tests..."); break;
                 case "test-village-prompts": RunTests(new Filter
                 {
                     testMode = TestMode.EditMode,
