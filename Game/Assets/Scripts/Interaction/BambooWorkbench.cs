@@ -161,10 +161,14 @@ public class BambooWorkbench : MonoBehaviour
             var mouse = Mouse.current;
             bool click = mouse?.leftButton.wasPressedThisFrame == true;
             if (keyboard?.enterKey.wasPressedThisFrame == true || (click && view.HitResult(mouse.position.ReadValue(), false)))
+            {
+                UIClickAudio.PlayClick();
                 Close();
+            }
             else if ((GreenBambooBag.Count > 0 || activeOrder?.SpottedBamboo > 0) &&
                 (keyboard?.rKey.wasPressedThisFrame == true || (click && view.HitResult(mouse.position.ReadValue(), true))))
             {
+                UIClickAudio.PlayClick();
                 Progress.DismissResult();
                 flow.Reset(true);
                 view.Refresh();
@@ -177,6 +181,7 @@ public class BambooWorkbench : MonoBehaviour
             view.ScrapeNotice(true);
             if (Mouse.current?.leftButton.wasPressedThisFrame == true)
             {
+                UIClickAudio.PlayClick();
                 TutorialProgress.MarkCompleted(ScrapeNotice);
                 showScrapeNotice = false;
                 releasingNotice = true;
