@@ -170,7 +170,8 @@ internal sealed class HewanVillageAuthoring
         var scale = link.gameObject.AddComponent<ScaleConstraint>();
         scale.AddSource(source);
         scale.scaleAtRest = Vector3.one;
-        scale.scaleOffset = Vector3.zero;
+        // ScaleConstraint multiplies by this offset. Zero collapses the NPCs and triggers.
+        scale.scaleOffset = Vector3.one;
         scale.weight = 1;
         scale.locked = true;
         scale.constraintActive = true;

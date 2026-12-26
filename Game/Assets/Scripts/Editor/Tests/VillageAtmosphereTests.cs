@@ -2,6 +2,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Animations;
 using UnityEngine.SceneManagement;
 
 public sealed class VillageAtmosphereTests
@@ -112,6 +113,15 @@ public sealed class VillageAtmosphereTests
                 {
                     Assert.IsNotNull(saved);
                     Assert.IsNotNull(saved.GetComponent<HewanVillageLayout>());
+                    var links = System.Array.FindAll(Object.FindObjectsByType<ScaleConstraint>(FindObjectsSortMode.None),
+                        link => link.name.StartsWith("联动 · ", System.StringComparison.Ordinal));
+                    Assert.IsNotEmpty(links);
+                    foreach (var link in links)
+                    {
+                        Assert.AreEqual(Vector3.one, link.scaleOffset, link.name);
+                        Assert.AreEqual(1, link.sourceCount, link.name);
+                        Assert.IsNotNull(link.GetSource(0).sourceTransform, link.name);
+                    }
                     foreach (string section in new[] { "01 建筑", "02 装饰", "03 植被" })
                         Assert.IsNotNull(saved.transform.Find(section), section);
                     Assert.IsNotNull(old);
