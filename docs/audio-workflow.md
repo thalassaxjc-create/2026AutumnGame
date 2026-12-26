@@ -90,3 +90,14 @@ git diff --cached --check
 - 菜单 `宣纸帘 → 音频 → 配置竹林鸟鸣` 仅应用 Streaming、Vorbis 和预加载导入设置，不打开场景或运行测试。
 - 原始文件、处理成品及参数记录保存在仓库外 `G:\workstation\2026Autumn_game_audio_work\20261226-bamboo-birds-v1`；Unity 只接收成品及其自动生成的 `.meta`。
 - 按本对话约定暂不执行试听、场景运行验证或回归测试，后续等用户明确要求再执行。
+
+## 通用界面点击音效
+
+- 来源：`E:\courses\大三上\game\音乐包\UI 与系统\按钮点击.wav`。
+- 成品：`Game/Assets/Resources/Audio/Audio/UI/UIClick.wav`，44.1 kHz、单声道、16-bit PCM WAV，约 0.173 秒，15,344 字节。素材原声较轻，经 FFmpeg 增益约 14.91 dB、目标峰值 -6 dBFS，并对末尾加入 5 ms 淡出；播放音量为 0.9。
+- `UIClickAudio` 在游戏启动时建立一个跨场景共享音源，运行时自动给活动的 Unity Button 绑定 `UIButtonClickSound`。鼠标、触摸和键盘提交沿用 Button.onClick 的原有判定；动态创建的按钮也会自动接入。扫描复用 Selectable 缓冲数组，不每帧创建音源或音频素材。
+- 使用单个音源播放点击声，同一帧去重；暂停菜单仍可发声，界面关闭或切换场景不会提前销毁音源。`VillageActivityView` 重新设置按钮回调时同步重新绑定音效。
+- 工位结算“完成 / 再处理一根”、剐青提示继续、艾琳教学点评继续等手动处理的界面操作调用 `UIClickAudio.PlayClick()`。
+- `UIClickAudioSetup` 在导入该音效及打开工程时自动应用 PCM、DecompressOnLoad 和预加载设置；也可使用菜单 `宣纸帘 → 音频 → 配置通用界面点击音效`。原始文件和处理记录保存在仓库外 `G:\workstation\2026Autumn_game_audio_work\20261226-ui-click-v1`。
+- 音频及新脚本的 `.meta` 已由 Unity 生成并随素材保留；当前音频导入设置为 PCM、DecompressOnLoad 和预加载。
+- 本次按用户要求跳过试听、运行验证和测试；提交与推送仅在用户明确要求时执行。

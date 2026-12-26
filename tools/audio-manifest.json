@@ -85,6 +85,28 @@
       "output_sha256": "2040bb2afcd3384a9bc30e55c3629f870284d20f6adcec556ba4582e8608c4fa"
     }
   ],
+  "ui": [
+    {
+      "id": "ui.button.click",
+      "guid": "218d57eca7964a0429c55885f1f98e09",
+      "source_name": "UI 与系统/按钮点击.wav",
+      "target": "Game/Assets/Resources/Audio/Audio/UI/UIClick.wav",
+      "resource_path": "Audio/Audio/UI/UIClick",
+      "trigger": "通用 Button.onClick，以及工位结算、提示继续等手动界面操作",
+      "loop": false,
+      "volume_scale": 0.9,
+      "pitch": 1,
+      "sample_rate": 44100,
+      "channels": 1,
+      "bits": 16,
+      "duration_seconds": 0.17308390022675738,
+      "gain_db": 14.912412,
+      "target_peak_dbfs": -6,
+      "output_bytes": 15344,
+      "source_sha256": "4935e0500ece44f96342b590b5cf64899e39aefefed8aba1f4dd210b7c0fead9",
+      "output_sha256": "b58e5709834da559e176c913eb36d4a76ccb3adf797befd4b3058d65c3689529"
+    }
+  ],
   "effects": [
     {
       "id": "sfx.world.item.pickup",
