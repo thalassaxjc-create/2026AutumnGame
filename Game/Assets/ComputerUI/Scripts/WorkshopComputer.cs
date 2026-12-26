@@ -41,7 +41,8 @@ public sealed class WorkshopComputer : MonoBehaviour
         {
             if (SceneTransitionState.IsLoading)
                 Close(false);
-            else if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            else if (keyboard?.escapeKey.wasPressedThisFrame == true ||
+                (interactAction?.WasPressedThisFrame() ?? keyboard?.eKey.wasPressedThisFrame == true))
                 Close();
             return;
         }

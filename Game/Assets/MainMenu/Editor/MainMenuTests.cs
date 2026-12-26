@@ -133,6 +133,27 @@ public sealed class MainMenuTests
     }
 
     [UnityTest]
+    public IEnumerator HoverKeepsButtonCentersFixed()
+    {
+        EditorSceneManager.OpenScene(MainMenuSetup.ScenePath);
+        yield return new EnterPlayMode();
+        yield return Frames(2);
+        var controller = Object.FindFirstObjectByType<MainMenuController>();
+        var hover = new PointerEventData(EventSystem.current);
+        foreach (var button in controller.GetComponentsInChildren<Button>())
+        {
+            var rect = (RectTransform)button.transform;
+            Vector3 center = rect.TransformPoint(rect.rect.center);
+            ExecuteEvents.Execute(button.gameObject, hover, ExecuteEvents.pointerEnterHandler);
+            yield return Frames(3);
+            Assert.Greater(rect.localScale.x, 1f, button.name);
+            Assert.Less(Vector3.Distance(center, rect.TransformPoint(rect.rect.center)), .1f, button.name);
+            ExecuteEvents.Execute(button.gameObject, hover, ExecuteEvents.pointerExitHandler);
+        }
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator StartButtonLoadsWorldAndStartsExistingOpening()
     {
         EditorSceneManager.OpenScene(MainMenuSetup.ScenePath);

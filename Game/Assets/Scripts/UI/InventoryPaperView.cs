@@ -74,6 +74,7 @@ public sealed class InventoryPaperView:MonoBehaviour
     readonly int[] pages = new int[2];
     int revision = -1, orderRevision = -1, curtainRevision = -1;
     bool built;
+    internal RectTransform Board { get; private set; }
     public int MaterialPage => pages[0];
     public int ProductPage => pages[1];
 
@@ -113,7 +114,7 @@ public sealed class InventoryPaperView:MonoBehaviour
 
  public void Build() {
  if(built)return;built=true;
- var board=PaperUI.Art(transform,"背包底图素材",new Rect(0,0,1,1)).rectTransform;
+ var board=Board=PaperUI.Art(transform,"背包底图素材",new Rect(0,0,1,1)).rectTransform;
  Canvas.ForceUpdateCanvases(); float unit=Mathf.Max(900,board.rect.height);
  for(int s=0;s<2;s++) {int section=s;float left=.105f+s*.425f;
  PaperUI.Text(board,s==0?"材料标题":"成品标题",s==0?"材料":"成品",new Rect(left,.79f,.36f,.065f),unit*.038f);

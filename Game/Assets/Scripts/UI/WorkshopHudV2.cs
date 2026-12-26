@@ -20,6 +20,8 @@ public sealed class WorkshopHudV2 : MonoBehaviour
     GameObject hud;
     GameObject bookNews;
     GameObject modal;
+    RectTransform frame;
+    int openedFrame;
     InventoryPaperView inventoryPaper;
     TMP_Text funds;
     TMP_Text clock;
@@ -109,7 +111,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         background.raycastTarget = false;
         background.enabled = false;
 
-        Art(root, "深色框", new Rect(.27f, .12f, .46f, .78f));
+        frame = Art(root, "深色框", new Rect(.27f, .12f, .46f, .78f)).rectTransform;
         body = Label(root, "内容", new Rect(.34f, .24f, .30f, .49f), 29, TextAlignmentOptions.TopLeft);
         secondColumn = Label(root, "成品与其他材料", new Rect(.51f, .29f, .13f, .43f),
             26, TextAlignmentOptions.TopLeft);
@@ -143,6 +145,7 @@ public sealed class WorkshopHudV2 : MonoBehaviour
         }
 
         activePage = page;
+        openedFrame = Time.frameCount;
         player = FindFirstObjectByType<PlayerController>();
         if (player != null)
         {
@@ -282,19 +285,22 @@ public sealed class WorkshopHudV2 : MonoBehaviour
     void Update()
     {
         var keyboard = Keyboard.current;
-        if (hud == null || keyboard == null)
+        if (hud == null)
             return;
 
         if (GamePersistence.SaveMenuUI.ConsumesInput || FeatureTutorialOverlay.ConsumesInput) return;
 
         if (activePage != null)
         {
-            if (keyboard.escapeKey.wasPressedThisFrame)
+            bool bag = activePage == "背包";
+            if (Time.frameCount != openedFrame && (keyboard?.escapeKey.wasPressedThisFrame == true ||
+                (bag && keyboard?.bKey.wasPressedThisFrame == true) ||
+                SharedGameUI.PressedOutside(bag ? inventoryPaper.Board : frame)))
                 Close();
             return;
         }
 
-        if (!hud.activeSelf)
+        if (!hud.activeSelf || keyboard == null)
             return;
         if (keyboard.escapeKey.wasPressedThisFrame)
             dayOverlay.ClockExpanded = false;

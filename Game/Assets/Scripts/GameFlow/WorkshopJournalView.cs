@@ -9,6 +9,8 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
 {
     WorkshopJournal journal;
     GameObject page;
+    RectTransform sheet;
+    int openedFrame;
     SettlementExitController modal;
     TMP_Text title;
     TMP_Text notes;
@@ -51,8 +53,9 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
         bool available = !SceneTransitionState.IsLoading && !GameFlowModalState.IsModalOpen &&
             WorkshopOrder.Current?.CurrentPhase != WorkshopOrder.Phase.Opening;
         Keyboard keyboard = Keyboard.current;
-        if (modal.IsSettlementActive && keyboard != null &&
-            keyboard.escapeKey.wasPressedThisFrame)
+        if (modal.IsSettlementActive && Time.frameCount != openedFrame &&
+            (keyboard?.escapeKey.wasPressedThisFrame == true || keyboard?.nKey.wasPressedThisFrame == true ||
+             SharedGameUI.PressedOutside(sheet)))
         {
             CloseBook();
             return;
@@ -147,6 +150,7 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
         }
         else if (section is Section.People or Section.Events)
             index = Mathf.Max(0, Entries.Count - 1);
+        openedFrame = Time.frameCount;
         page.SetActive(true); textPage=1; RenderPage();
         modal.BeginSettlement(page);
     }
@@ -155,7 +159,7 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
     {
         page = WorkshopStoryUI.Panel(transform, "宣纸帘手册", new Rect(0, 0, 1, 1),
             new Color32(30, 24, 18, 209), true).gameObject;
-        var sheet = PaperUI.Art(page.transform,"手册素材",new Rect(.22f,.035f,.56f,.92f)).rectTransform;
+        sheet = PaperUI.Art(page.transform,"手册素材",new Rect(.22f,.035f,.56f,.92f)).rectTransform;
         BuildBookmarks(sheet);
         entryPage = PaperUI.Region(sheet, "见闻内页", new Rect(0,0,1,1));
         var photoArea=PaperUI.Region(entryPage,"截图区域",new Rect(.29f,.53f,.48f,.29f));

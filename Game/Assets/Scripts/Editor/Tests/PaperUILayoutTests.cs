@@ -61,6 +61,19 @@ public sealed class PaperUILayoutTests {
  Assert.IsNull(Field(hud,"activePage"));
  InputSystem.QueueStateEvent(keyboard,new KeyboardState());yield return null;
 
+ var mouse=InputSystem.AddDevice<Mouse>();mouse.MakeCurrent();
+ yield return Tap(keyboard, Key.B);
+ Assert.AreEqual("背包",Field(hud,"activePage"));
+ yield return ClickAt(mouse,new Vector2(Screen.width/2f,Screen.height/2f));
+ Assert.AreEqual("背包",Field(hud,"activePage"));
+ yield return Tap(keyboard, Key.B);
+ Assert.IsNull(Field(hud,"activePage"));
+ foreach(var panel in new[]{"背包","设置","小皮","七坨"}) {
+     hud.Open(panel);yield return null;
+     Assert.AreEqual(panel,Field(hud,"activePage"));
+     yield return ClickAt(mouse,Vector2.one);
+     Assert.IsNull(Field(hud,"activePage"),panel);
+ }
  var computer=Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ComputerUI/ComputerUI.prefab"));
  computer.SetActive(true);yield return null;var ui=computer.GetComponentInChildren<ComputerUI>(true);ui.gameObject.SetActive(true);yield return null;
  ui.ShowOrders();Assert.IsTrue(((GameObject)Field(ui,"orderPage")).activeSelf);ui.ShowOrders();Assert.IsFalse(((GameObject)Field(ui,"orderPage")).activeSelf);
@@ -111,8 +124,37 @@ public sealed class PaperUILayoutTests {
  typeof(WorkshopOrder).GetProperty("Current").SetValue(null,order);
  InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Escape));yield return null;yield return null;
  Assert.IsFalse(GameFlowModalState.IsModalOpen);
+ yield return Tap(keyboard,Key.N);
+ Assert.IsTrue(GameFlowModalState.IsModalOpen);
+ yield return ClickAt(mouse,new Vector2(Screen.width/2f,Screen.height/2f));
+ Assert.IsTrue(GameFlowModalState.IsModalOpen);
+ yield return Tap(keyboard,Key.N);
+ Assert.IsFalse(GameFlowModalState.IsModalOpen);
+ yield return Tap(keyboard,Key.N);
+ Assert.IsTrue(GameFlowModalState.IsModalOpen);
+ yield return ClickAt(mouse,Vector2.one);
+ Assert.IsFalse(GameFlowModalState.IsModalOpen);
+ hud.Open("设置");yield return null;
+ var saves=GamePersistence.SaveMenuUI.Instance;
+ saves.AskReturnToMenu(()=>Assert.Fail("点击背景不能确认返回主菜单"));
+ yield return ClickAt(mouse,new Vector2(Screen.width/2f,Screen.height/2f));
+ Assert.IsTrue(saves.ConfirmationOpen);
+ yield return ClickAt(mouse,Vector2.one);
+ Assert.IsFalse(saves.IsOpen);
+ Assert.AreEqual("设置",Field(hud,"activePage"));
+ yield return ClickAt(mouse,Vector2.one);
+ Assert.IsNull(Field(hud,"activePage"));
+ InputSystem.RemoveDevice(mouse);
  InputSystem.RemoveDevice(keyboard);InputSystem.settings.backgroundBehavior=oldBackground;InputSystem.settings.editorInputBehaviorInPlayMode=oldInput;
  yield return new ExitPlayMode();
+ }
+ static IEnumerator Tap(Keyboard keyboard, Key key) {
+     InputSystem.QueueStateEvent(keyboard,new KeyboardState(key));yield return null;yield return null;
+     InputSystem.QueueStateEvent(keyboard,new KeyboardState());yield return null;yield return null;
+ }
+ static IEnumerator ClickAt(Mouse mouse,Vector2 point) {
+     InputSystem.QueueStateEvent(mouse,new MouseState{position=point}.WithButton(MouseButton.Left,true));yield return null;yield return null;
+     InputSystem.QueueStateEvent(mouse,new MouseState{position=point});yield return null;yield return null;
  }
  static void Capture(string filename) {
  var go=new GameObject("截图相机");var camera=go.AddComponent<Camera>();camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.gray;

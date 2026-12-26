@@ -40,7 +40,7 @@ namespace GamePersistence
         public IntroCGSettings IntroSettingsOverride { get; set; }
         SaveFileStore store;
         GameObject overlay, list, confirmation;
-        RectTransform content;
+        RectTransform content, confirmationBox;
         TMP_Text status, confirmText, toast;
         ScrollRect scroll;
         CanvasGroup controls;
@@ -77,7 +77,7 @@ namespace GamePersistence
             Text(list.transform, "Esc返回提示", "ESC 返回", new Rect(.07f, .055f, .5f, .08f), 22);
 
             confirmation = SharedGameUI.Panel(overlay.transform, "确认遮罩", new Rect(0, 0, 1, 1), new Color(0, 0, 0, .28f), true).gameObject;
-            var box = SharedGameUI.Region(confirmation.transform, "确认纸张", new Rect(.28f, .31f, .44f, .38f));
+            var box = confirmationBox = SharedGameUI.Region(confirmation.transform, "确认纸张", new Rect(.28f, .31f, .44f, .38f));
             Paper(box);
             confirmText = Text(box, "确认正文", "", new Rect(.09f, .34f, .82f, .55f), 27);
             Button(box, "取消", "取消", new Rect(.09f, .10f, .35f, .17f), CancelConfirmation);
@@ -276,10 +276,23 @@ namespace GamePersistence
             toast.text = message; toastUntil = Time.unscaledTime + 4;
             toast.gameObject.SetActive(true); toast.transform.SetAsLastSibling();
         }
+        // Keep the blocking overlay active until the EventSystem has processed the press.
+        void LateUpdate()
+        {
+            if (!IsOpen || IsBusy || escapeFrame == Time.frameCount) return;
+            var panel = ConfirmationOpen ? confirmationBox : (RectTransform)list.transform;
+            if (SharedGameUI.PressedOutside(panel)) DismissTopPanel();
+        }
+
         void Update()
         {
             if (toast != null && toast.gameObject.activeSelf && Time.unscaledTime >= toastUntil) toast.gameObject.SetActive(false);
-            if (!IsOpen || IsBusy || Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame) return;
+            if (!IsOpen || IsBusy || Keyboard.current?.escapeKey.wasPressedThisFrame != true) return;
+            DismissTopPanel();
+        }
+
+        void DismissTopPanel()
+        {
             escapeFrame = Time.frameCount;
             if (ConfirmationOpen) CancelConfirmation(); else Close(true);
         }

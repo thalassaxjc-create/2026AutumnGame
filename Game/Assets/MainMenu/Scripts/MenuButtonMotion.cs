@@ -20,6 +20,10 @@ internal sealed class MenuButtonMotion : MonoBehaviour, IPointerEnterHandler, IP
     void Awake()
     {
         button = GetComponent<Button>();
+        var rect = (RectTransform)transform;
+        Vector3 center = rect.TransformPoint(rect.rect.center);
+        rect.pivot = new Vector2(.5f, .5f);
+        rect.position = center;
         rest = transform.localScale;
     }
 

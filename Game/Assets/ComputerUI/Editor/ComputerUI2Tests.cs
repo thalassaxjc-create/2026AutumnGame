@@ -239,7 +239,9 @@ public sealed class ComputerUI2Tests
             yield return Press(keyboard, Key.E);
             Click(Find(computer.Screen.gameObject, "订单").GetComponent<Button>());
             yield return Frames(2);
-            Click(Find(computer.Screen.gameObject, "离开按钮").GetComponent<Button>());
+            yield return Press(keyboard, Key.E);
+            Assert.IsFalse(computer.Screen.gameObject.activeSelf);
+            Assert.IsTrue(player.enabled);
             yield return Frames(2);
             Assert.That(Resources.FindObjectsOfTypeAll<Font>().Length, Is.EqualTo(fontCount));
         }

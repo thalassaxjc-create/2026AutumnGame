@@ -79,6 +79,12 @@ public static class BambooWorkbenchSetup
                 case "configure-black-market": VillageMarketSetup.ConfigureBlackMarket(); break;
                 case "configure-official": VillageMarketSetup.ConfigureOfficial(); break;
                 case "test": RunAllTests(); break;
+                case "test-menu-panels": RunTests(new Filter
+                {
+                    testMode = TestMode.EditMode,
+                    testNames = new[] { "MainMenuTests.HoverKeepsButtonCentersFixed", "PaperUILayoutTests.LocalViewsAndComputerToggle",
+                        "ComputerUI2Tests.ComputerSwitchesPagesAndExitRestoresPlayer" }
+                }, "Testing menu and panels..."); break;
                 case "test-bamboo-result": RunTests(new Filter
                 {
                     testMode = TestMode.EditMode,

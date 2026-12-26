@@ -7,6 +7,13 @@ internal static class SharedGameUI
     internal static readonly Color32 Paper = new(245, 231, 199, 255);
     internal static readonly Color32 Green = new(77, 115, 97, 255);
 
+    internal static bool PressedOutside(RectTransform panel)
+    {
+        var mouse = UnityEngine.InputSystem.Mouse.current;
+        return panel != null && mouse?.leftButton.wasPressedThisFrame == true &&
+            !RectTransformUtility.RectangleContainsScreenPoint(panel, mouse.position.ReadValue());
+    }
+
     internal static void ConfigureOverlay(GameObject root, int sortingOrder)
     {
         var canvas = root.AddComponent<Canvas>();
