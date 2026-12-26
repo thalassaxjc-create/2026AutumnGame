@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "8783dfe",
+  "max_audio_bytes": 10000000,
+  "vorbis_quality": 5,
+  "music": [
+    {
+      "id": "music.weaving.d1",
+      "source": "Game/Assets/Resources/Audio/Weaving_11_15.wav",
+      "target": "Game/Assets/Resources/Audio/Weaving_11_15.ogg",
+      "guid": "b1d3f17e609b47a47b1833a4a76e4890",
+      "charts": ["Game/Assets/Resources/Audio/Weaving_11_15_Stages.json"]
+    },
+    {
+      "id": "music.weaving.d2",
+      "source": "Game/Assets/Resources/Audio/Weaving/area184.wav",
+      "target": "Game/Assets/Resources/Audio/Weaving/area184.ogg",
+      "guid": "1d72689141524356bc558f704aaa9904",
+      "charts": [
+        "Game/Assets/Resources/Audio/Weaving/area184_Chart.json",
+        "Game/Assets/Resources/Audio/Weaving/area184_Stages.json"
+      ]
+    },
+    {
+      "id": "music.weaving.d3",
+      "source": "Game/Assets/Resources/Audio/Weaving/coronation.wav",
+      "target": "Game/Assets/Resources/Audio/Weaving/coronation.ogg",
+      "guid": "7fd1833201e8485d874e1147c85ecb4f",
+      "charts": [
+        "Game/Assets/Resources/Audio/Weaving/coronation_Chart.json",
+        "Game/Assets/Resources/Audio/Weaving/coronation_Stages.json"
+      ]
+    },
+    {
+      "id": "music.lacquer.d1",
+      "source": "Game/Assets/Resources/Audio/Lacquer/encanto.wav",
+      "target": "Game/Assets/Resources/Audio/Lacquer/encanto.ogg",
+      "guid": "729ac4a312484b1091e0cd6aa4710610",
+      "charts": [
+        "Game/Assets/Resources/Audio/Lacquer/encanto_Chart.json",
+        "Game/Assets/Resources/Audio/Lacquer/encanto_Stages.json"
+      ]
+    },
+    {
+      "id": "music.lacquer.d2",
+      "source": "Game/Assets/Resources/Audio/Lacquer/shoudie.wav",
+      "target": "Game/Assets/Resources/Audio/Lacquer/shoudie.ogg",
+      "guid": "37b51677fcf94391ae43bb7a935cf6e9",
+      "charts": [
+        "Game/Assets/Resources/Audio/Lacquer/shoudie_Chart.json",
+        "Game/Assets/Resources/Audio/Lacquer/shoudie_Stages.json"
+      ]
+    },
+    {
+      "id": "music.lacquer.d3",
+      "source": "Game/Assets/Resources/Audio/Lacquer/orchid.wav",
+      "target": "Game/Assets/Resources/Audio/Lacquer/orchid.ogg",
+      "guid": "141203665b1449ea97931c2ef5cfd1b7",
+      "charts": [
+        "Game/Assets/Resources/Audio/Lacquer/orchid_Chart.json",
+        "Game/Assets/Resources/Audio/Lacquer/orchid_Stages.json"
+      ]
+    }
+  ],
+  "legacy_sources": [
+    "Game/area184.wav",
+    "Game/coronation.wav",
+    "Game/encanto.wav",
+    "Game/orchid.wav",
+    "Game/shoudie.wav"
+  ]
+}
