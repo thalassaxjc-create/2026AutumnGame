@@ -57,18 +57,18 @@ namespace GamePersistence
 
         void Build()
         {
-            WorkshopStoryUI.ConfigureOverlay(gameObject, 1000);
+            SharedGameUI.ConfigureOverlay(gameObject, 1000);
             // EventSystem remains owned by the active scene; never create a second input module.
-            overlay = WorkshopStoryUI.Panel(transform, "存档遮罩", new Rect(0, 0, 1, 1), new Color(0, 0, 0, .52f), true).gameObject;
+            overlay = SharedGameUI.Panel(transform, "存档遮罩", new Rect(0, 0, 1, 1), new Color(0, 0, 0, .52f), true).gameObject;
             controls = overlay.AddComponent<CanvasGroup>();
-            list = WorkshopStoryUI.Region(overlay.transform, "存档列表", new Rect(.20f, .10f, .60f, .80f)).gameObject;
+            list = SharedGameUI.Region(overlay.transform, "存档列表", new Rect(.20f, .10f, .60f, .80f)).gameObject;
             Paper(list.transform);
             Text(list.transform, "列表标题", "读取游戏", new Rect(.07f, .88f, .65f, .075f), 38);
             status = Text(list.transform, "列表状态", "", new Rect(.07f, .785f, .86f, .08f), 23);
             status.enableAutoSizing = true; status.fontSizeMin = 15; status.fontSizeMax = 23;
-            var viewport = WorkshopStoryUI.Panel(list.transform, "滚动窗口", new Rect(.065f, .19f, .87f, .59f), new Color(1, 1, 1, .06f), true);
+            var viewport = SharedGameUI.Panel(list.transform, "滚动窗口", new Rect(.065f, .19f, .87f, .59f), new Color(1, 1, 1, .06f), true);
             viewport.gameObject.AddComponent<RectMask2D>();
-            content = WorkshopStoryUI.Region(viewport.transform, "存档条目", new Rect(0, 0, 1, 1));
+            content = SharedGameUI.Region(viewport.transform, "存档条目", new Rect(0, 0, 1, 1));
             content.anchorMin = new Vector2(0, 1); content.anchorMax = Vector2.one; content.pivot = new Vector2(.5f, 1);
             scroll = viewport.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = viewport.rectTransform; scroll.content = content; scroll.horizontal = false;
@@ -76,21 +76,21 @@ namespace GamePersistence
             Button(list.transform, "返回", "返回", new Rect(.72f, .055f, .20f, .08f), () => Close(true));
             Text(list.transform, "Esc返回提示", "ESC 返回", new Rect(.07f, .055f, .5f, .08f), 22);
 
-            confirmation = WorkshopStoryUI.Panel(overlay.transform, "确认遮罩", new Rect(0, 0, 1, 1), new Color(0, 0, 0, .28f), true).gameObject;
-            var box = WorkshopStoryUI.Region(confirmation.transform, "确认纸张", new Rect(.28f, .31f, .44f, .38f));
+            confirmation = SharedGameUI.Panel(overlay.transform, "确认遮罩", new Rect(0, 0, 1, 1), new Color(0, 0, 0, .28f), true).gameObject;
+            var box = SharedGameUI.Region(confirmation.transform, "确认纸张", new Rect(.28f, .31f, .44f, .38f));
             Paper(box);
             confirmText = Text(box, "确认正文", "", new Rect(.09f, .34f, .82f, .55f), 27);
             Button(box, "取消", "取消", new Rect(.09f, .10f, .35f, .17f), CancelConfirmation);
             Button(box, "确认", "确认", new Rect(.56f, .10f, .35f, .17f), Confirm);
             toast = Text(transform, "保存反馈", "", new Rect(.24f, .82f, .52f, .11f), 27);
-            toast.alignment = TextAlignmentOptions.Center; toast.color = WorkshopStoryUI.Paper;
+            toast.alignment = TextAlignmentOptions.Center; toast.color = SharedGameUI.Paper;
             toast.enableAutoSizing = true; toast.fontSizeMin = 18; toast.fontSizeMax = 27;
             toast.gameObject.SetActive(false); overlay.SetActive(false); confirmation.SetActive(false);
         }
 
         static void Paper(Transform parent)
         {
-            var art = WorkshopHudV2.Art(parent, "深色框", new Rect(0, 0, 1, 1));
+            var art = HudArtwork.Art(parent, "深色框", new Rect(0, 0, 1, 1));
             art.transform.SetAsFirstSibling();
             // The same paper and brush border as the existing settings menu; stretch only the UI panel container.
             var fitter = art.GetComponent<AspectRatioFitter>();
@@ -103,19 +103,19 @@ namespace GamePersistence
 
         static TMP_Text Text(Transform parent, string name, string value, Rect area, int size)
         {
-            var text = WorkshopStoryUI.Region(parent, name, area).gameObject.AddComponent<TextMeshProUGUI>();
+            var text = SharedGameUI.Region(parent, name, area).gameObject.AddComponent<TextMeshProUGUI>();
             text.font = GameUIFontSettings.Current.regularTMP;
-            text.fontSize = size; text.text = value; text.color = WorkshopStoryUI.Ink;
+            text.fontSize = size; text.text = value; text.color = SharedGameUI.Ink;
             text.alignment = TextAlignmentOptions.MidlineLeft; text.raycastTarget = false;
             text.textWrappingMode = TextWrappingModes.Normal;
             return text;
         }
         static Button Button(Transform parent, string name, string caption, Rect area, UnityAction action)
         {
-            var image = WorkshopStoryUI.Panel(parent, name, area, WorkshopStoryUI.Green, true);
+            var image = SharedGameUI.Panel(parent, name, area, SharedGameUI.Green, true);
             image.canvasRenderer.cullTransparentMesh = false;
             var label = Text(image.transform, "文字", caption, new Rect(.04f, .02f, .92f, .96f), 25);
-            label.color = WorkshopStoryUI.Paper; label.alignment = TextAlignmentOptions.Center;
+            label.color = SharedGameUI.Paper; label.alignment = TextAlignmentOptions.Center;
             var button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
             button.navigation = new Navigation { mode = Navigation.Mode.None }; button.onClick.AddListener(action);
             return button;
@@ -173,7 +173,7 @@ namespace GamePersistence
 
         void AddRow(SaveListEntry entry, int index)
         {
-            var image = WorkshopStoryUI.Panel(content, "存档 " + entry.EntryId, new Rect(0, 0, 1, 1),
+            var image = SharedGameUI.Panel(content, "存档 " + entry.EntryId, new Rect(0, 0, 1, 1),
                 entry.Kind == SaveKind.Automatic ? new Color(.96f, .94f, .84f, .7f) : new Color(1, .98f, .89f, .8f), true);
             var rect = image.rectTransform;
             rect.anchorMin = new Vector2(0, 1); rect.anchorMax = Vector2.one; rect.pivot = new Vector2(.5f, 1);

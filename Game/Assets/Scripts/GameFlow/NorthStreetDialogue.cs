@@ -78,7 +78,7 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
             DialogueInk.Back(illustration, "墨色手笺");
             exhibit = Label(illustration,"题签","",new Rect(.29f,.70f,.66f,.19f),32,DialogueInk.Gold,bold:true);
             copy = Label(illustration,"正文","",new Rect(.30f,.14f,.64f,.51f),26,DialogueInk.Ivory);
-            dog = (RectTransform)WorkshopHudV2.Art(illustration,"七坨头像",new Rect(.05f,.13f,.247f,.74f)).transform.parent;
+            dog = (RectTransform)HudArtwork.Art(illustration,"七坨头像",new Rect(.05f,.13f,.247f,.74f)).transform.parent;
         }
         illustration.gameObject.SetActive(true);
         dog.anchoredPosition = Vector2.zero;

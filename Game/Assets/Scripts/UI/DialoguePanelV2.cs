@@ -55,7 +55,7 @@ public sealed class DialoguePanelV2 : MonoBehaviour
         scroll.scrollSensitivity = 32;
 
         scroll.movementType = ScrollRect.MovementType.Clamped;
-        portrait = WorkshopHudV2.Art(strip, "头像背景", new Rect(.035f, .116f, .136f, .768f));
+        portrait = HudArtwork.Art(strip, "头像背景", new Rect(.035f, .116f, .136f, .768f));
         hint = WorkshopStoryUI.Label(strip, "推进提示", "", new Rect(.18f, .061f, .76f, .122f),
             21, DialogueInk.Mist, TextAnchor.MiddleRight);
         for (int i = 0; i < choices.Length; i++)
@@ -96,7 +96,7 @@ public sealed class DialoguePanelV2 : MonoBehaviour
         if (hasPortrait && asset != shownPortrait)
         {
             shownPortrait = asset;
-            WorkshopHudV2.SetArt(portrait, asset);
+            HudArtwork.SetArt(portrait, asset);
         }
 
         int visibleChoices = selecting ? Mathf.Min(options.Length, choices.Length) : 0;
