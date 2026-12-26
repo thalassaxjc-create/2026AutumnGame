@@ -76,3 +76,17 @@ git diff --cached --check
 每个素材提交的 Git 快照必须同时拥有音频、对应 `.meta`、谱面和配置。**没有变化的 `.meta` 和谱面本来就在提交快照中，不为了制造差异修改它们。** 新增或真正变化的依赖应与素材同批提交。
 
 工具不自动安装 Git Hook、不执行 `git add` 或 `git commit`。提交范围由当前任务显式指定；不夹带其他工作的变更。
+
+## 已接入的角色与世界交互音效
+
+“拾取物品”和两段“砍竹子”音效的触发位置、转换参数、资源路径及验证入口见 [角色与世界交互音效](world-interaction-audio.md)。三份成品及其 Unity 生成的 `.meta` 与 `tools/audio-manifest.json` 配套保留；原始素材与处理记录保存在仓库外。
+
+## 竹林鸟鸣环境音
+
+- 来源：`E:\courses\大三上\game\音乐包\环境音效\bird.m4a`。
+- 成品：`Game/Assets/Resources/Audio/Audio/Ambience/BambooForestBirds.ogg`，48 kHz、立体声，约 20.12 秒，302,871 字节。
+- FFmpeg 将素材降低 6 dB，首尾各加入 0.25 秒渐变以柔化循环衔接；运行时最大音量为 0.6，合计约为原始幅度的 30%。
+- `BambooHarvest.Awake` 初始化一个共享的 `BambooForestAmbience`。范围沿用 `BambooForestLandscape.Outline` 的不规则竹林边界；进入时 2 秒淡入，离开时 2 秒淡出。音源跨场景完成淡出后销毁，不销毁共享 AudioClip。
+- 菜单 `宣纸帘 → 音频 → 配置竹林鸟鸣` 仅应用 Streaming、Vorbis 和预加载导入设置，不打开场景或运行测试。
+- 原始文件、处理成品及参数记录保存在仓库外 `G:\workstation\2026Autumn_game_audio_work\20261226-bamboo-birds-v1`；Unity 只接收成品及其自动生成的 `.meta`。
+- 按本对话约定暂不执行试听、场景运行验证或回归测试，后续等用户明确要求再执行。
