@@ -1,0 +1,17 @@
+HomeScene 室内陈设
+
+Kenney 制作的 Furniture Kit 2.0（2018-10-20）
+原作 https://kenney.nl/assets/furniture-kit
+许可 CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+下载镜像及随包许可
+https://github.com/Arcane-WD/MajorProject/tree/c0733d8ec8bf5d4e4d2f2c31a62ababa87a1cb7f/assets/furniture/kenney_furniture-kit
+
+以下 OBJ 的几何数据已调整尺寸、重设顶点色，并与本项目制作的细节合并到 Unity 网格中。保留项目的卡通渲染方式，使用 VillagePaint 和室内专用的木器、织物、陶器共享材质。
+
+bookcaseOpen、books、plantSmall3 → Bookcase
+benchCushionLow → Seat、Daybed、Entry
+plantSmall1 → ChoppingBlock
+plantSmall2 → Study
+pottedPlant → JadePlanter
+
+其他装饰使用项目中的 RiversideMesh 制作。BrushGrain、DiamondWeave、CloudStitch 和 DippedGlaze 是为室内生成的可平铺纹理。墙面沿用项目原有的 Whitewash 纹理。

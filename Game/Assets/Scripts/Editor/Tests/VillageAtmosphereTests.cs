@@ -103,36 +103,60 @@ public sealed class VillageAtmosphereTests
             {
                 EditorSceneManager.OpenScene(path);
                 var solids = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None);
+                var exterior = area == "Town";
+                var saved = GameObject.Find("河湾 · " + area);
                 var old = System.Array.Find(Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None),
                     m => m.sharedMesh && m.sharedMesh.name.StartsWith("OrchardTree", System.StringComparison.Ordinal)
-                        && m.GetComponent<MeshRenderer>().enabled);
-                if (area == "Town") Assert.IsNotNull(old);
+                        && (exterior || m.GetComponent<MeshRenderer>().enabled));
+                if (exterior)
+                {
+                    Assert.IsNotNull(saved);
+                    Assert.IsNotNull(saved.GetComponent<HewanVillageLayout>());
+                    foreach (string section in new[] { "01 建筑", "02 装饰", "03 植被" })
+                        Assert.IsNotNull(saved.transform.Find(section), section);
+                    Assert.IsNotNull(old);
+                    Assert.IsFalse(old.GetComponent<MeshRenderer>().enabled);
+                }
                 using (var lighting = new VillageLighting(Camera.main))
                 {
                     lighting.Apply(12);
                     var set = GameObject.Find("河湾 · " + area);
                     Assert.IsNotNull(set, path);
-                    Assert.IsEmpty(set.GetComponentsInChildren<Collider>(true));
                     var parts = set.GetComponentsInChildren<MeshRenderer>();
-                    Assert.IsTrue(System.Array.Exists(parts, m => m.name == feature));
-                    if (area == "Town")
+                    var landmark = System.Array.Find(parts, m => m.name == feature);
+                    Assert.IsNotNull(landmark, feature);
+                    if (exterior)
+                    {
+                        Assert.AreSame(saved, set);
+                        Assert.IsTrue(PrefabUtility.IsPartOfPrefabInstance(landmark));
+                        var buildings = set.transform.Find("01 建筑");
+                        Assert.IsNotEmpty(buildings.GetComponentsInChildren<Collider>(true));
+                        Assert.IsEmpty(buildings.GetComponentsInChildren<DoorTransition>(true));
+                        Assert.IsEmpty(buildings.GetComponentsInChildren<NpcCharacter>(true));
+                        Assert.IsFalse(System.Array.Exists(buildings.GetComponentsInChildren<Collider>(true), c => c.isTrigger));
                         Assert.IsTrue(System.Array.Exists(parts, m => m.name.EndsWith("_Leaves")));
+                    }
                     else
                     {
+                        Assert.IsEmpty(set.GetComponentsInChildren<Collider>(true));
                         Assert.AreEqual(CameraClearFlags.SolidColor, Camera.main.clearFlags);
                         Assert.IsFalse(System.Array.Exists(parts, m => m.name.EndsWith("_Leaves") ||
                             m.name.EndsWith("_Yard") || m.name.EndsWith("_Lane") || m.name.EndsWith("_Roofscape")));
                     }
                     foreach (var part in parts)
                     {
-                        StringAssert.StartsWith(area + "_", part.name);
+                        if (!exterior) StringAssert.StartsWith(area + "_", part.name);
+                        if (exterior && !part.enabled) continue;
+                        Assert.IsNotNull(part.sharedMaterial, part.name);
                         Assert.IsFalse(ShaderUtil.ShaderHasError(part.sharedMaterial.shader), part.name);
                     }
                     if (old) Assert.IsFalse(old.GetComponent<MeshRenderer>().enabled);
                     CollectionAssert.AreEquivalent(solids, Object.FindObjectsByType<Collider>(FindObjectsSortMode.None));
                 }
-                if (old) Assert.IsTrue(old.GetComponent<MeshRenderer>().enabled);
-                Assert.IsTrue(GameObject.Find("河湾 · " + area) == null);
+                if (old) Assert.AreEqual(!exterior, old.GetComponent<MeshRenderer>().enabled);
+                if (exterior) Assert.AreSame(saved, GameObject.Find("河湾 · Town"));
+                else Assert.IsTrue(GameObject.Find("河湾 · " + area) == null);
+                CollectionAssert.AreEquivalent(solids, Object.FindObjectsByType<Collider>(FindObjectsSortMode.None));
                 Assert.Zero(Shader.GetGlobalFloat("_HuiRoom"));
             }
         }
