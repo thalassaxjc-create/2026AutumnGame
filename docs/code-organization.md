@@ -8,12 +8,12 @@
 | --- | --- |
 | `Game/Assets/Scripts/GameFlow` | 订单、库存、剧情、集市互动、流程视图及部分存档快照。`WorkshopOrder` 的多个 `partial` 文件仍组成同一个类。 |
 | `Game/Assets/Scripts/Interaction` | 采竹、竹工进度、工位和门的交互。 |
-| `Game/Assets/Scripts/Minigames` | 编帘和刷漆等小游戏的控制、视图和工位。其他工序目前也分布在 `GameFlow` 和 `UI`。 |
-| `Game/Assets/Scripts/UI` | HUD、交互提示和多个工序界面。`InteractionPromptUI` 持有共享中文字体缓存，使用规则见 `Game/AGENTS.md`。 |
+| `Game/Assets/Scripts/Minigames` | 编帘、刷漆和纹样等小游戏的控制、视图和工位。其他工序目前也分布在 `GameFlow` 和 `UI`。 |
+| `Game/Assets/Scripts/UI` | HUD、交互提示和多个工序界面。`SharedGameUI` 和 `HudArtwork` 提供共享布局与图片；`InteractionPromptUI` 持有共享中文字体缓存，使用规则见 `Game/AGENTS.md`。 |
 | `Game/Assets/Scripts/Save` | 存档读写、会话切换和存档界面。`GameSessionBootstrap` 协调新游戏、读档与失败回滚。 |
 | `Game/Assets/ComputerUI/Scripts`、`Game/Assets/MainMenu/Scripts` | 工坊电脑与主菜单脚本，均与上述代码协作。 |
 
-正常从主菜单进入游戏时，会话入口使用 `GameSessionBootstrap`；直接播放 WorldScene 时，`WorkshopOrderGuide` 也提供初始化路径。编辑器试玩有自己的状态和入口。调整启动流程时需要分别验证这些路径。
+正常从主菜单进入游戏时，会话入口使用 `GameSessionBootstrap`；直接播放 WorldScene 时，`WorkshopStoryBootstrap` 负责初始化并由 `WorkshopOrderGuide` 接入场景。编辑器试玩有自己的状态和入口。调整启动流程时需要分别验证这些路径。
 
 ## 编辑器场景工具
 
@@ -35,7 +35,7 @@
 
 多数通用编辑器测试集中在 `Assets/Scripts/Editor/Tests`，仍与编辑器工具使用预定义编辑器程序集。`BambooHarvestTests`、`BambooWorkbenchTests` 和 `BambooFinishingTests` 保留在项目协作约定指定的位置；河湾测试与部分工具共用文件，也暂时保留原位。其他测试分布在 `Assets/Hud2/Editor`、`Assets/MainMenu/Editor`、`Assets/ComputerUI/Editor` 及 `Assets/Tests/Editor`。最后一处有单独的 `Game.Editor.Tests.asmdef`，其中 `InteractionPromptUITests` 因程序集引用限制通过反射访问运行时代码。
 
-运行时脚本目前主要使用 Unity 的预定义程序集。存档界面和 HUD 存在交叉引用；引入新的程序集定义前，先理顺依赖、确认测试可发现，并比较完整测试清单。不能只靠移动目录解决依赖问题。
+运行时脚本目前主要使用 Unity 的预定义程序集。存档界面和 HUD 使用共享界面组件，存档与游戏流程仍有依赖；引入新的程序集定义前，先理顺依赖、确认测试可发现，并比较完整测试清单。不能只靠移动目录解决依赖问题。
 
 ## 整理时的约束
 
