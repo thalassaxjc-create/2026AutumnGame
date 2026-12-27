@@ -329,6 +329,7 @@ internal sealed class VillageActivityView
         button.gameObject.name = caption;
         button.onClick.RemoveAllListeners();
         button.onClick.AddListener(action);
+        UIClickAudio.Bind(button);
         button.interactable = enabled;
         button.gameObject.SetActive(true);
     }

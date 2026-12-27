@@ -24,7 +24,7 @@ public partial class ChopableBamboo : MonoBehaviour
     [SerializeField, Min(0.05f), Tooltip("竹竿倒下所用的时间。")]
     float fallDuration = 0.7f;
 
-    [SerializeField, Tooltip("可选的砍击音效；留空时生成短促的竹木咔声。")]
+    [SerializeField, Tooltip("可选的砍击音效；留空时交替播放导入的两段砍竹声，资源缺失时使用合成声。")]
     AudioClip chopSound;
 
     [SerializeField, Tooltip("可选的断裂音效。")]
@@ -32,7 +32,6 @@ public partial class ChopableBamboo : MonoBehaviour
 
     const float CutHeight = 0.4f;
 
-    static readonly float[] ChopPitches = { 1.02f, 1.08f, 0.96f, 1.12f, 1f, 1.06f, 0.94f, 0.78f };
     static AudioClip chopClip;
     static AudioClip breakClip;
 
@@ -129,6 +128,7 @@ public partial class ChopableBamboo : MonoBehaviour
         if (Application.isPlaying && enabled)
         {
             InitializeSnapshotBinding();
+            WorldInteractionAudio.Preload();
             EnsureSource();
             BuildPlayVisuals();
             if ((WorkshopOrder.Current?.HarvestedStalks.Contains(name) == true || WorkshopOrder.Current?.HarvestedStalks.Contains(PersistenceId) == true))
@@ -212,6 +212,15 @@ public partial class ChopableBamboo : MonoBehaviour
         WorkshopOrder.Current?.HarvestedStalks.Add(PersistenceId);
         RememberSnapshot();
         GreenBambooBag.AddOne();
+        AudioClip pickup = WorldInteractionAudio.Pickup;
+        if (pickup != null)
+        {
+            EnsureSource();
+            audioSource.Stop();
+            audioSource.pitch = 1f;
+            audioSource.clip = pickup;
+            audioSource.Play();
+        }
         if (WorkshopOrder.Current?.Days == 1) FeatureTutorialOverlay.Request(FeatureTutorialOverlay.Backpack);
         return true;
     }
@@ -388,10 +397,14 @@ public partial class ChopableBamboo : MonoBehaviour
     void PlayChopSound(bool breaking)
     {
         EnsureSource();
-        int index = Mathf.Clamp(chops - 1, 0, ChopPitches.Length - 1);
-        audioSource.pitch = ChopPitches[index];
-        audioSource.PlayOneShot(chopSound != null ? chopSound : ChopClip, 0.9f);
-        if (breaking)
+        AudioClip imported = WorldInteractionAudio.Chop(chops - 1);
+        AudioClip selected = chopSound != null ? chopSound : imported;
+        audioSource.Stop();
+        audioSource.pitch = WorldInteractionAudio.NextChopPitch();
+        audioSource.clip = selected != null ? selected : ChopClip;
+        audioSource.volume = 0.9f;
+        audioSource.Play();
+        if (breaking && (breakSound != null || selected == null))
             audioSource.PlayOneShot(breakSound != null ? breakSound : BreakClip, 0.85f);
     }
 

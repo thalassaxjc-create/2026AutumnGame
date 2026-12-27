@@ -192,7 +192,9 @@ namespace GamePersistence
                         f.Name == nameof(BambooCraftProgress.Snapshot.BatchRejects));
                     bool oldHandbook = type == typeof(WorkshopOrder.Snapshot) && f.Name == nameof(WorkshopOrder.Snapshot.Learning);
                     bool oldBag = type == typeof(WorkshopOrder.Snapshot) && f.Name == nameof(WorkshopOrder.Snapshot.BagUnread);
-                    p.Required = oldFlight || oldHandbook || oldBag ? Required.Default : Required.AllowNull;
+                    bool oldMusic = type == typeof(WorkshopOrder.Snapshot) &&
+                        f.Name == nameof(WorkshopOrder.Snapshot.WorkshopOriginalMusicDay);
+                    p.Required = oldFlight || oldHandbook || oldBag || oldMusic ? Required.Default : Required.AllowNull;
                     return p;
                 }).ToList();
         }

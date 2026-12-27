@@ -14,8 +14,19 @@ public sealed class DryingStationTrigger : MonoBehaviour
     int displayedRevision = -1;
     const string CollectPrompt = "按 E 收取阴干帘，放入背包";
     string shownPrompt;
+    AudioSource pickupSource;
 
-    void Awake() => EnsureCountdownView();
+    void Awake()
+    {
+        EnsureCountdownView();
+        WorldInteractionAudio.Preload();
+        pickupSource = gameObject.AddComponent<AudioSource>();
+        pickupSource.playOnAwake = false;
+        pickupSource.spatialBlend = 0f;
+        pickupSource.loop = false;
+        pickupSource.volume = .65f;
+        pickupSource.clip = WorldInteractionAudio.Pickup;
+    }
 
     void Update()
     {
@@ -42,7 +53,11 @@ public sealed class DryingStationTrigger : MonoBehaviour
             countdownPivot.localPosition = new Vector3(0, prompt == null ? 2.6f : 3.85f, 0);
 
         if (prompt == null || !SceneTransitionManager.TryConsumeInteractPress()) return;
-        if (collect) order.TryCollectDried();
+        if (collect)
+        {
+            if (order.TryCollectDried() && pickupSource.clip != null)
+                pickupSource.Play();
+        }
         else order.BeginDrying();
         InteractionPromptUI.HideImmediate();
         shownPrompt = null;

@@ -143,7 +143,10 @@ public sealed class AilinLessonTalk : MonoBehaviour
             || keyboard.escapeKey.wasPressedThisFrame);
         bool click = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
         if (key || click)
+        {
+            UIClickAudio.PlayClick();
             Close();
+        }
     }
 
     void Close()

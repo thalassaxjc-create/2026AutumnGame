@@ -189,7 +189,11 @@ public class BambooHarvest : MonoBehaviour
         }
     }
 
-    void Awake() => EnsureHarvestStalks(transform, HarvestCount, WorkshopOrder.Current?.Days ?? 1);
+    void Awake()
+    {
+        EnsureHarvestStalks(transform, HarvestCount, WorkshopOrder.Current?.Days ?? 1);
+        BambooForestAmbience.EnsureForScene(gameObject.scene);
+    }
 
     void OnDisable()
     {

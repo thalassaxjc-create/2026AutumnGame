@@ -33,8 +33,9 @@ public sealed class VillageSpottedGrove : MonoBehaviour
     GameObject qteMeters;
     Image timeFill;
     Image pressFill;
-    AudioSource sounds;
+    AudioSource sounds, chopSource;
     AudioClip chopClip;
+    bool ownsChopClip;
     AudioClip coverClip;
     AudioClip alarmClip;
     int displayedTenths = -1;
@@ -269,7 +270,8 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         sneakHint.transform.parent.gameObject.SetActive(false);
         timingView.SetContent("硬竹节发出了响声！", "");
         qteMeters.SetActive(true);
-        sounds.PlayOneShot(chopClip);
+        chopSource.pitch = WorldInteractionAudio.NextChopPitch();
+        chopSource.Play();
         DrawChopTime(QteSeconds);
     }
 
@@ -316,6 +318,8 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         EnsureTimingView();
         qteMeters.SetActive(false);
         if (caught) sounds.PlayOneShot(alarmClip);
+        else if (WorldInteractionAudio.Pickup != null)
+            sounds.PlayOneShot(WorldInteractionAudio.Pickup);
         string resultMessage = caught
             ? $"黄狗叫醒了李婶。赔礼扣了 {WorkshopOrder.SpottedBambooPenalty} 元。"
             : "带回了两根斑竹。整张帘用斑竹，订单底价翻倍。";
@@ -344,7 +348,15 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         sounds = gameObject.AddComponent<AudioSource>();
         sounds.playOnAwake = false;
         sounds.volume = .35f;
-        chopClip = CreateSound("斑竹硬节咔声", .18f, 180, .75f);
+        chopClip = WorldInteractionAudio.Chop(1);
+        ownsChopClip = chopClip == null;
+        if (ownsChopClip) chopClip = CreateSound("斑竹硬节咔声", .18f, 180, .75f);
+        chopSource = gameObject.AddComponent<AudioSource>();
+        chopSource.playOnAwake = false;
+        chopSource.loop = false;
+        chopSource.spatialBlend = 0f;
+        chopSource.volume = sounds.volume;
+        chopSource.clip = chopClip;
         coverClip = CreateSound("竹叶掩声", .12f, 950, .95f);
         alarmClip = CreateBark();
     }
@@ -398,6 +410,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
 
     void OnDisable()
     {
+        if (chopSource != null) chopSource.Stop();
         // Leaving a scene during the live QTE must not erase the risk or award materials.
         if (timing && active == this && Application.isPlaying && !GamePersistence.GameSessionBootstrap.IsSwitching)
             WorkshopOrder.Current?.TryResolveSpottedBambooTheft(caught: true);
@@ -407,7 +420,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
 
     void OnDestroy()
     {
-        if (chopClip != null) Destroy(chopClip);
+        if (ownsChopClip && chopClip != null) Destroy(chopClip);
         if (coverClip != null) Destroy(coverClip);
         if (alarmClip != null) Destroy(alarmClip);
     }

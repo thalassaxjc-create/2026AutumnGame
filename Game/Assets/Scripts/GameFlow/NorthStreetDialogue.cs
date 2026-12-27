@@ -85,6 +85,7 @@ internal sealed class NorthStreetDialogue : MonoBehaviour, IDialogueEntryPoint, 
         if (job == Job.Review) Review(FirstBlank());
         else if (job == Job.Scholarship) Register();
         else Challenge();
+        SceneBgmController.NotifyVillageStoryBeat("street." + job, order);
         return true;
     }
 

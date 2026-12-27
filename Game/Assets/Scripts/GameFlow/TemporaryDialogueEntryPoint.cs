@@ -150,6 +150,8 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         RenderCurrent();
         CacheInteractAction();
         waitingForOpeningPressRelease = IsInteractPressed();
+        if (activeCompletesStory && storyPhase.HasValue && order?.CurrentPhase == storyPhase.Value)
+            SceneBgmController.NotifyVillageStoryBeat("story." + storyPhase.Value, order);
         return true;
     }
 

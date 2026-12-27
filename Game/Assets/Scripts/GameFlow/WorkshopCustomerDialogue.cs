@@ -34,6 +34,14 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
         else
             ShowPaperwork(order);
         view.Root.SetActive(true);
+        string musicCue = order.IsTeachingDay && order.CanTeachLesson
+            ? "customer.lesson." + order.CurrentLesson + "." + order.PaperStep
+            : order.NeedsThreadRepair ? "customer.repair.thread"
+            : order.NeedsWarpRepair ? "customer.repair.warp"
+            : order.PendingTrial ? "customer.zhou.trial"
+            : order.ZhouOrder && order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit
+                ? "customer.zhou.accept" : null;
+        if (musicCue != null) SceneBgmController.NotifyVillageStoryBeat(musicCue, order);
         return true;
     }
 

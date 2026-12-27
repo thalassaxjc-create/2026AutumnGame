@@ -4,6 +4,8 @@ using UnityEngine.UI;
 /// <summary>缓存的工作台界面和音效。小片竹青使用固定池，关闭/卸载时释放原生音频。</summary>
 public class BambooWorkbenchView : MonoBehaviour
 {
+    const string ScrapeAudioPath = "Audio/Audio/SFX/Bamboo/BambooScrape";
+    const string ScrapeDamageAudioPath = "Audio/Audio/SFX/Bamboo/BambooScrapeDamage";
     static readonly Color Ink = new Color(0.16f, 0.19f, 0.17f);
     static readonly Color Cinnabar = new Color(.62f,.19f,.10f);
     static readonly Color Cream = new Color(0.97f, 0.95f, 0.86f);
@@ -45,7 +47,6 @@ public class BambooWorkbenchView : MonoBehaviour
     bool brassKnife;
     bool nearDanger;
     float nextKnock;
-    int steadyCuts;
     bool readyToRelease;
     Text workHint, amount;
     RectTransform meter, notice;
@@ -56,7 +57,8 @@ public class BambooWorkbenchView : MonoBehaviour
     readonly Text[] processLabels = new Text[4];
     readonly RectTransform[] processMarks = new RectTransform[4];
     AudioSource scrapeSource, cutSource;
-    AudioClip scrapeClip, cutClip, metalClip, liftClip, chimeClip;
+    bool scrapingAudioActive;
+    AudioClip scrapeClip, scrapeDamageClip, drawingClip, cutClip, metalClip, liftClip, chimeClip;
     readonly BambooToolGraphic[] peel = new BambooToolGraphic[16];
     readonly Vector2[] peelStart = new Vector2[16];
     readonly float[] peelAge = new float[16];
@@ -203,8 +205,12 @@ public class BambooWorkbenchView : MonoBehaviour
         scrapeSource = gameObject.AddComponent<AudioSource>();
         cutSource = gameObject.AddComponent<AudioSource>();
         scrapeSource.playOnAwake = cutSource.playOnAwake = false;
+        scrapeSource.spatialBlend = cutSource.spatialBlend = 0f;
         scrapeSource.loop = true;
-        scrapeClip = MakeSound("BambooScrape", 0.4f);
+        drawingClip = MakeSound("BambooScrape", 0.4f);
+        scrapeClip = Resources.Load<AudioClip>(ScrapeAudioPath);
+        if (scrapeClip == null) scrapeClip = drawingClip;
+        scrapeDamageClip = Resources.Load<AudioClip>(ScrapeDamageAudioPath);
         cutClip = MakeStrike("BambooSplit", 495f, .16f, .49f);
         chimeClip = MakeStrike("BambooCenter", 880f, .25f, .28f);
         liftClip = MakeStrike("BambooLift", 335f, .08f, .08f);
@@ -221,6 +227,7 @@ public class BambooWorkbenchView : MonoBehaviour
 
     void ResetFeedback()
     {
+        StopScrapingAudio();
         shownStep = progress.Stage;
         amount.enabled = false;
         lastFeedbackSerial = progress.FinishingFeedbackSerial;
@@ -230,7 +237,6 @@ public class BambooWorkbenchView : MonoBehaviour
         knifeFast = false;
         scarUntil = nextKnock = 0;
         nearDanger = readyToRelease = false;
-        steadyCuts = 0;
         ParkKnife();
         lastRevision = -1;
         nextFinishingTextTime = 0;
@@ -250,17 +256,24 @@ public class BambooWorkbenchView : MonoBehaviour
 
     public void Pointer(Vector2 screen, bool held, float speed, int removedCells)
     {
-        if (progress.IsFinishingStage) { scrapeSource.Stop(); return; }
-        scrapeSource.pitch = .85f + Mathf.Min(speed, 3) * .125f;
+        if (progress.IsFinishingStage) { StopScrapingAudio(); return; }
         bool onBamboo = ScreenToSurface(screen, out Vector2 point);
         bool scraping = held && progress.Stage == BambooCraftProgress.Step.Scraping
-            && onBamboo && speed > .002f;
+            && onBamboo;
         if (scraping)
         {
-            scrapeSource.volume = Mathf.Clamp(speed * 0.35f, 0.07f, 0.34f);
-            if (!scrapeSource.isPlaying) scrapeSource.Play();
+            // Start once per contact. Brief pauses in mouse movement must not restart the loop.
+            if (!scrapingAudioActive || scrapeSource.clip != scrapeClip)
+            {
+                scrapeSource.Stop();
+                scrapeSource.clip = scrapeClip;
+                scrapeSource.pitch = 1f;
+                scrapeSource.volume = .28f;
+                scrapeSource.Play();
+                scrapingAudioActive = true;
+            }
         }
-        else scrapeSource.Stop();
+        else StopScrapingAudio();
         if (held && RectTransformUtility.ScreenPointToLocalPointInRectangle(workRoot, screen, null, out Vector2 local))
         {
             blade.anchoredPosition = local;
@@ -270,21 +283,19 @@ public class BambooWorkbenchView : MonoBehaviour
 
         bool nick = progress.Damage > seenDamage;
         bool clean = surface.Touch(point, held, nick, removedCells > 0);
-        if (!held || nick) steadyCuts = 0;
-        else if (clean && progress.Stage == BambooCraftProgress.Step.Scraping) steadyCuts++;
         if (progress.CanFinishSplit && !readyToRelease)
             cutSource.PlayOneShot(chimeClip, .37f);
-        else if (clean && Time.unscaledTime >= nextKnock)
+        else if (clean && progress.Stage == BambooCraftProgress.Step.Splitting && Time.unscaledTime >= nextKnock)
         {
-            bool smoothRun = steadyCuts > 0 && steadyCuts % 3 == 0;
-            cutSource.PlayOneShot(smoothRun ? chimeClip : liftClip, smoothRun ? .32f : .48f);
+            cutSource.PlayOneShot(liftClip, .48f);
             nextKnock = Time.unscaledTime + .075f;
         }
         readyToRelease = progress.CanFinishSplit;
         if (nick)
         {
             scarUntil = Time.unscaledTime + .43f;
-            cutSource.PlayOneShot(metalClip, .23f);
+            bool recordedDamage = progress.Stage == BambooCraftProgress.Step.Scraping && scrapeDamageClip != null;
+            cutSource.PlayOneShot(recordedDamage ? scrapeDamageClip : metalClip, recordedDamage ? .68f : .23f);
         }
         seenDamage = progress.Damage;
         knifeFast = scraping && speed > BambooCraftProgress.SafeNodeSpeed;
@@ -304,6 +315,13 @@ public class BambooWorkbenchView : MonoBehaviour
             peel[i].gameObject.SetActive(true);
             lastPeelTime = Time.unscaledTime;
         }
+    }
+
+    void StopScrapingAudio()
+    {
+        bool wasActive = scrapingAudioActive;
+        scrapingAudioActive = false;
+        if (scrapeSource != null && (wasActive || scrapeSource.isPlaying)) scrapeSource.Stop();
     }
 
     void ShowKnifeSpeed()
@@ -367,6 +385,7 @@ public class BambooWorkbenchView : MonoBehaviour
 
     public void FinishingInput(bool pulling)
     {
+        scrapingAudioActive = false;
         bool active = pulling && progress.Stage == BambooCraftProgress.Step.Drawing && !progress.DrawNeedsRelease;
         finishingSurface.Pulling = active;
         bool alarm = progress.Stage == BambooCraftProgress.Step.Drawing && progress.DangerWarning;
@@ -374,6 +393,11 @@ public class BambooWorkbenchView : MonoBehaviour
         nearDanger = alarm;
         if (active)
         {
+            if (scrapeSource.clip != drawingClip)
+            {
+                scrapeSource.Stop();
+                scrapeSource.clip = drawingClip;
+            }
             scrapeSource.volume = 0.12f;
             scrapeSource.pitch = 0.75f + progress.Tension * 0.35f;
             if (!scrapeSource.isPlaying) scrapeSource.Play();
@@ -619,7 +643,7 @@ public class BambooWorkbenchView : MonoBehaviour
 
     void OnDisable()
     {
-        if (scrapeSource != null) scrapeSource.Stop();
+        StopScrapingAudio();
         if (cutSource != null) cutSource.Stop();
         for (int i = 0; i < peel.Length; i++)
         {
@@ -630,7 +654,8 @@ public class BambooWorkbenchView : MonoBehaviour
 
     void OnDestroy()
     {
-        if (scrapeClip != null) Destroy(scrapeClip);
+        // Imported clips are shared Unity assets; only generated clips belong to this view.
+        if (drawingClip != null) Destroy(drawingClip);
         if (cutClip != null) Destroy(cutClip);
         if (metalClip != null) Destroy(metalClip);
         if (chimeClip != null) Destroy(chimeClip);

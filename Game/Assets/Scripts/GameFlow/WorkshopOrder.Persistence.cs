@@ -61,6 +61,7 @@ public sealed partial class WorkshopOrder
         public int XiaoPiFunds;
         public int XiaoBaiFunds;
         public int Days;
+        public int WorkshopOriginalMusicDay;
         public bool SampleBatch;
         public int BatchBonus;
         public ClockSpeed Speed;
@@ -133,6 +134,7 @@ public sealed partial class WorkshopOrder
             XiaoPiFunds = XiaoPiFunds,
             XiaoBaiFunds = XiaoBaiFunds,
             Days = Days,
+            WorkshopOriginalMusicDay = workshopOriginalMusicDay,
             SampleBatch = SampleBatch,
             BatchBonus = BatchBonus,
             Speed = Speed,
@@ -257,6 +259,7 @@ public sealed partial class WorkshopOrder
         SnapshotGuard.Require(data != null && data.Deliveries != null && data.Settlements != null && data.Curtains != null &&
             data.StockIds != null && data.HarvestedStalks != null && data.HarvestStates != null, "order");
         SnapshotGuard.Range(data.Days, 1, LastStoryDay, "day");
+        SnapshotGuard.Range(data.WorkshopOriginalMusicDay, 0, data.Days, "workshop music day");
         SnapshotGuard.Range(data.minuteOfDay, FirstDayStartMinute, FirstDayEndMinute, "minute");
         SnapshotGuard.Range(data.elapsedGameMinutes, 0, FirstDayEndMinute, "elapsed game minutes");
         SnapshotGuard.Finite(data.realSecondAccumulator, "clock fraction");
@@ -276,6 +279,7 @@ public sealed partial class WorkshopOrder
         order.XiaoPiFunds = data.XiaoPiFunds;
         order.XiaoBaiFunds = data.XiaoBaiFunds;
         order.Days = data.Days;
+        order.workshopOriginalMusicDay = data.WorkshopOriginalMusicDay;
         order.SampleBatch = data.SampleBatch;
         order.BatchBonus = data.BatchBonus;
         order.Speed = data.Speed;
