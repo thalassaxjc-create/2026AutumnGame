@@ -79,6 +79,32 @@ public sealed class HewanTreeTests
     }
 
     [Test]
+    public void MergedFarTreesShareTonesBetweenBarkAndCrownsOnly()
+    {
+        var meshes = AssetDatabase.LoadAllAssetsAtPath(HewanForestImporter.Source)
+            .OfType<Mesh>().ToDictionary(m => m.name);
+        var tones = new System.Collections.Generic.HashSet<byte>();
+        foreach (var batch in HewanForestImporter.ReadBatches(HewanForestImporter.Source).Where(b => b.far))
+        {
+            var wood = meshes[batch.key + "_Forest"];
+            var bark = wood.uv3;
+            Assert.AreEqual(wood.vertexCount, bark.Length, wood.name);
+            Assert.IsTrue(bark.All(t => t.y == -8f), wood.name);
+            var leaves = meshes[batch.key + "_Leaves"];
+            var tags = leaves.colors32.Select(c => c.a).ToHashSet();
+            Assert.IsFalse(tags.Contains(255), leaves.name);
+            Assert.IsTrue(bark.All(t => tags.Contains((byte)Mathf.RoundToInt(255f * t.x))), leaves.name);
+            tones.UnionWith(tags);
+            Assert.IsFalse(meshes[batch.key + "_Scenery"].HasVertexAttribute(
+                UnityEngine.Rendering.VertexAttribute.TexCoord2), batch.key);
+        }
+        Assert.That(tones.Min(), Is.LessThan(80));
+        Assert.That(tones.Max(), Is.GreaterThan(174));
+        Assert.IsTrue(meshes.Values.Where(m => m.name.Contains("_Crown"))
+            .All(m => m.colors32.All(c => c.a == 255)));
+    }
+
+    [Test]
     public void CanopyEditsStayOnTheChosenInstanceAndNeverCarryGrass()
     {
         var catalog = AssetDatabase.LoadAssetAtPath<TextAsset>(HewanForestImporter.Source);

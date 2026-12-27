@@ -18,8 +18,9 @@ internal sealed class HewanScenery : IDisposable
     readonly int room;
     public bool Ready => set;
     public bool SceneOwned { get; }
-    readonly Dictionary<Transform, CourtyardOcclusion> halls;
-    internal bool HallObstructsView { get; private set; }
+    readonly CourtyardOcclusion occlusion;
+    internal bool HallObstructsView => occlusion?.HallObstructsView == true;
+    internal bool Fading => occlusion?.Fading == true;
 
     public HewanScenery(Scene scene, bool preview = false)
     {
@@ -28,7 +29,7 @@ internal sealed class HewanScenery : IDisposable
         if (room == 0 && scene.path != SceneTransitionState.WorldScenePath) return;
         atlas = Resources.Load<Texture2D>("Rendering/HuiMaterials");
         var roots = scene.GetRootGameObjects();
-        if (room == 0 && !preview) halls = new Dictionary<Transform, CourtyardOcclusion>();
+        if (room == 0 && !preview) occlusion = new CourtyardOcclusion();
         if (room == 0)
         {
             foreach (var root in roots)
@@ -101,41 +102,13 @@ internal sealed class HewanScenery : IDisposable
                 piece.SetPropertyBlock(settings);
                 settings.Clear();
             }
-            if (piece.name == "Town_StoveWing") BindHall(piece);
+            if (piece.name == "Town_StoveWing") occlusion?.Bind(piece, piece.name, set.transform);
         }
         BindSurfaces(roots, hasHouses, hasCutaway, hasKitchen, settings);
     }
 
-    void BindHall(Renderer part)
-    {
-        if (halls == null) return;
-        // The chimney is a direct child of each house. Use that common frame so a renamed
-        // or duplicated prefab fades independently of the original courtyard.
-        Transform frame = set.transform;
-        if (SceneOwned)
-        {
-            for (var t = part.transform.parent; t; t = t.parent)
-                if (t.Find("Town_StoveWing"))
-                {
-                    frame = t;
-                    break;
-                }
-        }
-        if (!halls.TryGetValue(frame, out var hall))
-            halls.Add(frame, hall = new CourtyardOcclusion());
-        hall.Bind(part);
-    }
-
-    internal void UpdateSightline(Vector3 eye, Vector3 player, float seconds)
-    {
-        if (halls == null) return;
-        HallObstructsView = false;
-        foreach (var pair in halls)
-        {
-            pair.Value.Evaluate(eye, player, seconds);
-            HallObstructsView |= pair.Value.Obstructing;
-        }
-    }
+    internal void UpdateSightline(Vector3 eye, Vector3 player, float seconds) =>
+        occlusion?.Evaluate(eye, player, seconds, trees);
 
     void BindSurfaces(GameObject[] roots, bool hasHouses, bool hasCutaway, bool hasKitchen, MaterialPropertyBlock settings)
     {
@@ -145,9 +118,6 @@ internal sealed class HewanScenery : IDisposable
         {
             if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
             var id = filter.sharedMesh.name;
-            if ((SceneOwned && id == "Town_StoveWing") ||
-                id is "V4_Roofs" or "V4_DoorsAndWindows" or "V4_HouseWalls" or "HomeWallWithWicket")
-                BindHall(renderer);
             if ((!SceneOwned && room == 0 && HewanVillageLayout.SupersededExterior(renderer, id, hasHouses))
                 // Only replace the visible face of the south wall. Preserve the solid wall,
                 // door trigger and the original scene's choice of low or high collider.
@@ -162,18 +132,22 @@ internal sealed class HewanScenery : IDisposable
                 continue;
             }
             float kind = SurfaceKind(renderer, id);
-            if (kind == 0) continue;
-            MaterialPropertyBlock old = null;
-            if (renderer.HasPropertyBlock())
+            if (kind != 0)
             {
-                old = new MaterialPropertyBlock();
-                renderer.GetPropertyBlock(old);
+                MaterialPropertyBlock old = null;
+                if (renderer.HasPropertyBlock())
+                {
+                    old = new MaterialPropertyBlock();
+                    renderer.GetPropertyBlock(old);
+                }
+                surfaces.Add((renderer,old));
+                renderer.GetPropertyBlock(settings);
+                settings.SetFloat(Surface,kind);
+                renderer.SetPropertyBlock(settings);
             }
-            surfaces.Add((renderer,old));
-            renderer.GetPropertyBlock(settings);
-            settings.SetFloat(Surface,kind);
-            renderer.SetPropertyBlock(settings);
+            occlusion?.Bind(renderer, id, set.transform);
         }
+        occlusion?.BindRoofDetails();
     }
 
     float SurfaceKind(Renderer renderer, string id)
@@ -220,11 +194,7 @@ internal sealed class HewanScenery : IDisposable
     {
         grass?.Dispose();
         trees?.Dispose();
-        if (halls != null)
-        {
-            foreach (var pair in halls) pair.Value.Dispose();
-            halls.Clear();
-        }
+        occlusion?.Dispose();
         foreach (var pair in surfaces) if (pair.target) pair.target.SetPropertyBlock(pair.old);
         foreach (var r in replaced) if (r) r.enabled = true;
         surfaces.Clear();

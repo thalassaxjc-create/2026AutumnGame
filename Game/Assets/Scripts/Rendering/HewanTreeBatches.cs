@@ -7,6 +7,14 @@ using Object = UnityEngine.Object;
 /// <summary>One runtime snapshot of the editable grove. The scene keeps every transform and collider.</summary>
 public sealed class HewanTreeBatches : IDisposable
 {
+    sealed class Batch
+    {
+        internal MeshRenderer combined;
+        internal List<MeshRenderer> sources;
+        internal int fading;
+    }
+
+    readonly Dictionary<MeshRenderer, Batch> batches = new();
     readonly List<MeshRenderer> hidden = new();
     readonly List<(GameObject item, Mesh mesh)> created = new();
 
@@ -60,7 +68,7 @@ public sealed class HewanTreeBatches : IDisposable
             {
                 if (parts.Count < 2) continue;
                 string label = (grass ? "散草" : key.leaves ? "树冠" : "树干") + $" · 合批 [{key.x}, {key.z}]";
-                Combine(stand, parts, label);
+                Combine(stand, parts, label, grass);
             }
         }
         catch
@@ -70,7 +78,7 @@ public sealed class HewanTreeBatches : IDisposable
         }
     }
 
-    void Combine(Transform stand, List<MeshRenderer> parts, string label)
+    void Combine(Transform stand, List<MeshRenderer> parts, string label, bool grass)
     {
         var toLocal = stand.worldToLocalMatrix;
         var sources = new CombineInstance[parts.Count];
@@ -112,11 +120,26 @@ public sealed class HewanTreeBatches : IDisposable
         target.motionVectorGenerationMode = first.motionVectorGenerationMode;
         target.allowOcclusionWhenDynamic = first.allowOcclusionWhenDynamic;
 
+        var batch = grass ? null : new Batch { combined = target, sources = parts };
         foreach (var part in parts)
         {
+            if (batch != null) batches.Add(part, batch);
             hidden.Add(part);
             part.enabled = false;
         }
+    }
+
+    // While any member is fading, draw this cell from its original renderers.
+    // Reuse the combined mesh as soon as the last member recovers.
+    internal void SetFading(MeshRenderer source, bool fading)
+    {
+        if (!batches.TryGetValue(source, out var batch)) return;
+        bool wasSplit = batch.fading > 0;
+        batch.fading += fading ? 1 : -1;
+        if (wasSplit == (batch.fading > 0)) return;
+        if (batch.combined) batch.combined.enabled = !fading;
+        foreach (var part in batch.sources)
+            if (part) part.enabled = fading;
     }
 
     public void Dispose()
@@ -130,6 +153,7 @@ public sealed class HewanTreeBatches : IDisposable
         created.Clear();
         foreach (var part in hidden) if (part) part.enabled = true;
         hidden.Clear();
+        batches.Clear();
     }
 
     static void Release(Object asset)

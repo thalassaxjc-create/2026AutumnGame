@@ -8,8 +8,8 @@ using UnityEngine.Rendering;
 [DisallowMultipleComponent]
 public sealed class BambooOcclusionFade : MonoBehaviour
 {
-    [SerializeField, Range(.08f,.65f)] float obscuredAlpha = .22f;
-    [SerializeField, Min(.1f)] float fadeSpeed = 5f;
+    [SerializeField, Range(.08f,.65f)] float obscuredAlpha = .46f;
+    [SerializeField, Min(.1f)] float fadeSpeed = 1f / CourtyardOcclusion.FadeOutSeconds;
     sealed class Entry
     {
         public Renderer renderer;
@@ -17,7 +17,7 @@ public sealed class BambooOcclusionFade : MonoBehaviour
         public bool canopy;
         public Material[] originals, transparent;
         public Color color;
-        public float alpha = 1f;
+        public float fade;
         public MaterialPropertyBlock originalBlock;
         public bool swapped;
     }
@@ -61,7 +61,7 @@ public sealed class BambooOcclusionFade : MonoBehaviour
                 originals=originals,transparent=new[]{transparent},color=original.GetColor("_BaseColor"),originalBlock=saved});
         }
     }
-    void LateUpdate() => Evaluate(Time.unscaledDeltaTime);
+    void LateUpdate() => Evaluate(Mathf.Min(.05f, Time.unscaledDeltaTime));
     public void Evaluate(float deltaTime)
     {
         Initialize();
@@ -102,12 +102,14 @@ public sealed class BambooOcclusionFade : MonoBehaviour
                     {occludes=true;break;}
                 }
             }
-            entry.alpha=Mathf.MoveTowards(entry.alpha,occludes ? (entry.canopy ? .075f : obscuredAlpha) : 1f,Mathf.Max(0,deltaTime)*fadeSpeed);
-            if(entry.alpha<.999f)
+            float speed = occludes ? fadeSpeed : fadeSpeed * CourtyardOcclusion.FadeOutSeconds / CourtyardOcclusion.FadeInSeconds;
+            entry.fade = Mathf.MoveTowards(entry.fade, occludes ? 1 : 0, Mathf.Max(0, deltaTime) * speed);
+            if(entry.fade > 0)
             {
                 if(!entry.swapped){renderer.sharedMaterials=entry.transparent;entry.swapped=true;}
                 renderer.GetPropertyBlock(block);
-                Color color=entry.color;color.a*=entry.alpha;
+                Color color = entry.color;
+                color.a *= Mathf.SmoothStep(1, entry.canopy ? obscuredAlpha * .85f : obscuredAlpha, entry.fade);
                 block.SetColor("_BaseColor",color);block.SetColor("_Color",color);
                 renderer.SetPropertyBlock(block);
                 FadedRendererCount++;
@@ -119,7 +121,7 @@ public sealed class BambooOcclusionFade : MonoBehaviour
     {
         if(entry.renderer!=null && entry.swapped)
         {entry.renderer.sharedMaterials=entry.originals;entry.renderer.SetPropertyBlock(entry.originalBlock);}
-        entry.swapped=false;entry.alpha=1f;
+        entry.swapped=false;entry.fade=0;
     }
     void Restore(){foreach(var entry in entries)Restore(entry);FadedRendererCount=0;}
     void OnDisable()=>Restore();

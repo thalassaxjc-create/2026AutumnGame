@@ -37,6 +37,7 @@ public static class PrintStyleRuntime
     static void ApplyForCamera(ScriptableRenderContext context, Camera camera)
     {
         Shader.SetGlobalFloat(LeafFrame, VillageLighting.LeafDitherFrame(camera));
+        VillageLighting.EnqueueSunHalo(camera);
         ApplySelected();
     }
 

@@ -290,7 +290,10 @@ namespace GuiLian.Riverside
                 for(int side=-1;side<=1;side+=2)
                 {
                     float x=side*(half+.18f), h=y+.305f;
-                    m.Box(P(x,h*.5f-.113f,front+f.Tread*.5f),P(.365f,h+.018f,f.Tread-.008f),j%2==0?0x9b977a:0xb0a287);
+                    // Keep the outside ends inset, but meet between steps so the wall has no vertical slits.
+                    float z0 = j == 0 ? .004f : front;
+                    float z1 = j == f.Count-1 ? f.Run-.004f : (j+1)*f.Tread;
+                    m.Box(P(x,h*.5f-.113f,(z0+z1)*.5f),P(.365f,h+.018f,z1-z0),j%2==0?0x9b977a:0xb0a287);
                     CutBlock(m,P(x-.242f,h,front-.013f),Vector3.right,Vector3.forward,.484f,f.Tread+.01f,
                         rise+.058f,Tone(0xcdbe98,Range(.93f,1.054f)),.044f,.067f);
                     if(j%3==1)

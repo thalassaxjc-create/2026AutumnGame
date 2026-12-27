@@ -71,8 +71,8 @@ namespace GuiLian.Riverside
                 string group=mf.transform.parent.parent.name;
                 bool street=group is "石砌台地" or "石阶" or "街巷 · 石板路" ||
                             key is "GateBank" or "院内晒帘坪" or "市集晒场";
-                // Roads and terraces contribute to the atlas but own their material slots.
-                if(street && group!="街巷 · 石板路" && group!="石砌台地")
+                // Roads, terraces and stairs contribute to the atlas but own their material slots.
+                if(street && group!="街巷 · 石板路" && group!="石砌台地" && group!="石阶")
                     surfaces.Add(mf.GetComponent<MeshRenderer>());
                 // The living orchard and hedges are supplied by HewanScenery. Baking
                 // their retired stand-ins leaves dark circles on clear paving.

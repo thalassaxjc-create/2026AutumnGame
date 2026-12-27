@@ -2,6 +2,10 @@ Shader "Riverside/Tea surfaces"
 {
     Properties
     {
+        [HideInInspector] _SrcBlend("Source", Float) = 1
+        [HideInInspector] _DstBlend("Destination", Float) = 0
+        [HideInInspector] _ZWrite("Depth", Float) = 1
+        [HideInInspector] _Veil("Visibility", Range(0,1)) = 1
         [NoScaleOffset] _Atlas ("Oak, stone, lime and hemp", 2D) = "white" {}
         [NoScaleOffset] _Courtyard ("Local visibility", 2D) = "white" {}
         [Toggle(TEA_STEPS)] _Steps ("Existing stone stairs", Float) = 0
@@ -13,6 +17,8 @@ Shader "Riverside/Tea surfaces"
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
             Cull Off
             HLSLPROGRAM
             #pragma target 3.0
@@ -22,6 +28,7 @@ Shader "Riverside/Tea surfaces"
             #include_with_pragmas "Assets/Shaders/SceneStyleVariants.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
+            half _Veil;
             TEXTURE2D(_Atlas);
             SAMPLER(sampler_Atlas);
             TEXTURE2D(_Courtyard);
@@ -157,7 +164,7 @@ Shader "Riverside/Tea surfaces"
                 }
                 if (_HuiRoom == 1.)
                     color = lerp(color, HuiShade(color,i.ws,normal), paving ? .15h : 1.h);
-                return half4(SceneStyleAir(color,i.ws),1);
+                return half4(SceneStyleAir(color,i.ws),_Veil);
             }
             ENDHLSL
         }

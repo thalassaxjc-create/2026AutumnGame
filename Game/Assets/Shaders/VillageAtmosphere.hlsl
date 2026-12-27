@@ -5,6 +5,7 @@ float4 _VillagePigment; // alpha is zero outside a live session
 float4 _VillageAir;     // exterior, low mist, game hours since dawn, night
 float4 _VillageZenith, _VillageHorizon, _VillageOrb;
 float4 _VillageWeather; // haze multiplier, cloud-shadow multiplier, clear daylight, unused
+float4 _VillageSunContrast; // fraction of sun energy above the authored palette, shade depth, rose tint
 
 float ClearDay()
 {
@@ -14,6 +15,25 @@ float ClearDay()
 half3 VillagePigment()
 {
     return lerp(half3(1, 1, 1), _VillagePigment.rgb, _VillagePigment.a);
+}
+
+// Keep the original light for the ink bands. Only direct sun can push paint into HDR.
+half3 VillageSplitSun(inout half3 sunlight)
+{
+    half3 extra = sunlight * _VillageSunContrast.x;
+    sunlight -= extra;
+    return extra;
+}
+
+half3 VillageDaylight(half3 paint, half3 extraSun, half incidence)
+{
+    half exposed = smoothstep(.05h, .78h, incidence);
+    half pale = smoothstep(.08h, .55h, dot(paint, half3(.2126h, .7152h, .0722h)));
+    half shade = _VillageSunContrast.y * (1.h - smoothstep(.0h, .48h, incidence));
+    half3 fill = 1.h - shade * half3(1.h, .93h, .52h);
+    half3 lit = paint * (fill + extraSun * (exposed * lerp(.18h, 1.12h, pale)));
+    half rose = saturate(_VillageSunContrast.z) * exposed * pale;
+    return lit * (1.h + rose * half3(.13h, -.22h, .38h));
 }
 
 // Broad, irregular bands fixed in world space. Clock-based drift freezes with the game.

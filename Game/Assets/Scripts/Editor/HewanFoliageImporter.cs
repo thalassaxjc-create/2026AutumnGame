@@ -53,7 +53,7 @@ sealed partial class HewanFoliageImporter : AssetPostprocessor
         return result;
     }
 
-    public override uint GetVersion() => 27;
+    public override uint GetVersion() => 28;
 
     void OnPostprocessModel(GameObject root)
     {
@@ -68,6 +68,14 @@ sealed partial class HewanFoliageImporter : AssetPostprocessor
         var meshes = root.GetComponentsInChildren<MeshFilter>(true);
         var batches = new Dictionary<string, MeshFilter>(StringComparer.Ordinal);
         foreach (var part in meshes) batches[part.name] = part;
+        // Read only the survey file, not the forest artifact built from this FBX.
+        var far = new Dictionary<string, HewanForestImporter.Batch>();
+        if (!lots)
+        {
+            context.DependsOnSourceAsset(HewanForestImporter.Source);
+            foreach (var batch in HewanForestImporter.ReadBatches(HewanForestImporter.Source))
+                if (batch.far) far.Add("Town_" + batch.key + "_Leaves", batch);
+        }
         // The fence boulders are four rings of seven vertices, in a separate
         // batch overlapping the ground cover from several adjacent tiles.
         batches.TryGetValue("Town_SpottedGarden", out var garden);
@@ -81,7 +89,8 @@ sealed partial class HewanFoliageImporter : AssetPostprocessor
             if (!filter.name.StartsWith("Town_", StringComparison.Ordinal) ||
                 !filter.name.EndsWith("_Leaves", StringComparison.Ordinal) || !filter.sharedMesh) continue;
             batches.TryGetValue(filter.name.Substring(0, filter.name.Length - "_Leaves".Length), out var wood);
-            Paint(filter.sharedMesh, filter.name, filter.transform, wood, rocks, brushes, meadow, worldSign);
+            far.TryGetValue(filter.name, out var survey);
+            Paint(filter.sharedMesh, filter.name, filter.transform, wood, rocks, brushes, meadow, worldSign, survey);
         }
     }
 
@@ -240,8 +249,51 @@ sealed partial class HewanFoliageImporter : AssetPostprocessor
         }
     }
 
+    // 255 is the ungraded default. Combine a fine per-tree variation with
+    // a broader wash so that neighbouring crowns occasionally form a group.
+    static byte ForestTone(Vector3 anchor)
+    {
+        float single = Mathf.Sin(4.37f * anchor.x + 7.13f * anchor.z + 2.51f * anchor.y);
+        float wash = 2f * Mathf.PerlinNoise(37f + anchor.x * .13f, 53f + anchor.z * .13f) - 1f;
+        float tone = Mathf.Clamp(.79f * single + .52f * wash, -1f, 1f);
+        return (byte)Mathf.RoundToInt(127f + 126f * tone);
+    }
+
+    // A planted tree has five primary sprays. Match their original centre
+    // vertices to the last branch rings, before either brush moves the tips.
+    static List<(Vector3 tip, byte tone)> MarkForest(HewanForestImporter.Batch survey, MeshFilter wood)
+    {
+        var tips = new List<(Vector3, byte)>(5 * survey.trees.Count);
+        var owners = new Dictionary<Vector3Int,byte>();
+        var frame = wood.transform.localToWorldMatrix;
+        foreach (var tree in survey.trees)
+        {
+            var root = tree.root;
+            byte tone = ForestTone(frame.MultiplyPoint3x4(new Vector3(-root.x, root.z, root.y)));
+            foreach (var p in tree.wood) owners[HewanForestImporter.Key(p)] = tone;
+            for (int j = 0; j < 5; j++)
+            {
+                Vector3 end = Vector3.zero;
+                for (int k = 0; k < 5; k++) end += tree.wood[102 + j*25 + 10 + k];
+                tips.Add((frame.MultiplyPoint3x4(end / 5f), tone));
+            }
+        }
+        // The bark shader already uses colour alpha for trim. Reserve a tagged
+        // UV3 only on these five wood batches, leaving stones and banks untagged.
+        var mesh = wood.sharedMesh;
+        if (mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord2))
+            throw new InvalidDataException("Forest UV3 already in use: " + mesh.name);
+        var vertices = mesh.vertices;
+        var tags = new Vector2[vertices.Length];
+        for (int i = 0; i < vertices.Length; i++)
+            if (owners.TryGetValue(HewanForestImporter.Key(vertices[i]), out byte tone))
+                tags[i] = new Vector2(tone / 255f, -8f);
+        mesh.uv3 = tags;
+        return tips;
+    }
+
     static void Paint(Mesh mesh, string name, Transform transform, MeshFilter wood, List<Bounds> rocks, Corner[][] brushes,
-        HewanMeadowSettings meadow, float worldSign)
+        HewanMeadowSettings meadow, float worldSign, HewanForestImporter.Batch survey)
     {
         var points = mesh.vertices;
         var uv = mesh.uv;
@@ -301,7 +353,8 @@ sealed partial class HewanFoliageImporter : AssetPostprocessor
         bool painted = brushes == null;
         var axes = !painted && crowns.Count > 0 ? new TreeAxes(wood) : null;
         var stems = painted && crowns.Count > 0 ? PaintedStems(wood) : null;
-        var clusters = new List<Cluster>();
+        var tips = survey == null ? null : MarkForest(survey, wood);
+        var clusters = new List<(Cluster crown, byte tone)>();
         foreach (var card in crowns)
         {
             Vector3 centre = card.bounds.center;
@@ -331,9 +384,32 @@ sealed partial class HewanFoliageImporter : AssetPostprocessor
                 if (!primary && !distant) continue;
                 float span = Mathf.Max(card.bounds.size.x, card.bounds.size.z);
                 float radius = Mathf.Max(.12f, span * (distant ? .355f : .542f));
-                clusters.Add(distant ? new Cluster(centre, centre, radius, u > .5f, true)
+                byte tone = distant ? ForestTone(centre) : byte.MaxValue;
+                if (primary && tips != null)
+                {
+                    // A spray is a 3x3 grid in one atlas quadrant. Only its
+                    // middle vertex coincides with the original branch anchor.
+                    int mid = card.vertices.FindIndex(i => Mathf.Abs(uv[i].y - .75f) < .01f &&
+                        Mathf.Abs(Mathf.Abs(uv[i].x - .5f) - .25f) < .01f);
+                    if (mid < 0) throw new InvalidDataException("Missing spray centre: " + name);
+                    Vector3 tip = points[card.vertices[mid]];
+                    float best = .12f * .12f;
+                    int match = -1;
+                    for (int j = 0; j < tips.Count; j++)
+                    {
+                        float d = (tip - tips[j].tip).sqrMagnitude;
+                        if (d >= best) continue;
+                        best = d;
+                        match = j;
+                    }
+                    if (match < 0) throw new InvalidDataException("Unmatched far crown: " + name);
+                    tone = tips[match].tone;
+                    tips.RemoveAt(match);
+                }
+                var crown = distant ? new Cluster(centre, centre, radius, u > .5f, true)
                     : painted ? FitPaintedCluster(stems, centre, radius, u > .5f)
-                    : axes.Fit(centre, radius, u > .5f));
+                    : axes.Fit(centre, radius, u > .5f);
+                clusters.Add((crown, tone));
                 continue;
             }
 
@@ -369,10 +445,19 @@ sealed partial class HewanFoliageImporter : AssetPostprocessor
             if (clearance > .1f) output.AddGround(plant.bounds, plant.wind, grove, meadow, clearance);
         }
         foreach (var shrub in shrubs) output.AddBankShrub(shrub);
-        foreach (var cluster in clusters)
+        if (tips != null && tips.Count != 0) throw new InvalidDataException("Missing far crowns: " + name);
+        foreach (var (cluster, tone) in clusters)
         {
+            int start = output.colors.Count;
             if (painted) output.AddPaintedCluster(cluster);
             else output.AddCluster(cluster, brushes);
+            if (tone == byte.MaxValue) continue;
+            for (int i = start; i < output.colors.Count; i++)
+            {
+                var c = output.colors[i];
+                c.a = tone;
+                output.colors[i] = c;
+            }
         }
         // Keep the import buffer alive even when Read/Write is disabled on the FBX.
         mesh.SetTriangles(Array.Empty<int>(), 0, false);

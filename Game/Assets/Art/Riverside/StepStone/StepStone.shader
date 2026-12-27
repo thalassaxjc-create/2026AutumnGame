@@ -106,12 +106,28 @@ Shader "Game/Riverside/Step Stone"
                     uv += viewTS.xy * ((h - 0.62h) * _Parallax * smoothstep(0.16h,0.44h,viewTS.z)
                         / max(0.45h,viewTS.z));
                 }
-                half4 mask = SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, uv);
-                half3 base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
+                // Derivatives must come from continuous UVs, before offsetting
+                // alternating courses by half a brick on the 4 x 8 wall atlas.
+                float2 dx = ddx(uv), dy = ddy(uv);
+            #if defined(_STAIR_UV)
+                // Only stair posts use negative V. Treads and caps use positive V.
+                if (uv.y < 0)
+                {
+                    uv.x += .25 * frac(floor(uv.y * 8) * .5);
+                    paint = 1.h; // Ignore the old alternating post tint across a single brick.
+                }
+            #endif
+                half4 mask = SAMPLE_TEXTURE2D_GRAD(_MetallicGlossMap, sampler_MetallicGlossMap, uv, dx, dy);
+                half3 base = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, uv, dx, dy).rgb;
+                half4 bump = SAMPLE_TEXTURE2D_GRAD(_BumpMap, sampler_BumpMap, uv, dx, dy);
                 half3 n = normalize(i.normalWS);
                 SurfaceData surface = (SurfaceData)0;
                 surface.alpha = 1;
-                surface.normalTS = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap), _BumpScale);
+            #if BUMP_SCALE_NOT_SUPPORTED
+                surface.normalTS = UnpackNormal(bump);
+            #else
+                surface.normalTS = UnpackNormalScale(bump, _BumpScale);
+            #endif
                 surface.smoothness = mask.a * _Smoothness;
                 surface.occlusion = lerp(1.h,mask.g,_OcclusionStrength);
                 surface.albedo = lerp(1.h,base,_BaseMapStrength) * _BaseColor.rgb;

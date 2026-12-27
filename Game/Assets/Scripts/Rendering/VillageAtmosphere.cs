@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.Rendering.Universal;
 
 /// <summary>Lives on the session guide, including during additive save/load and rollback.</summary>
+[DefaultExecutionOrder(500)] // Sample the final follow camera, like BambooOcclusionFade.
 [DisallowMultipleComponent]
 public sealed class VillageAtmosphere : MonoBehaviour
 {
@@ -27,7 +29,8 @@ public sealed class VillageAtmosphere : MonoBehaviour
         if (preview) hour = previewHour;
 #endif
         lighting.Apply(hour);
-        lighting.UpdateSightline(Time.unscaledDeltaTime);
+        // A slow scene-load frame must not skip the entire transition.
+        lighting.UpdateSightline(Mathf.Min(Time.unscaledDeltaTime, .05f));
     }
 
     void OnDisable()
@@ -79,6 +82,8 @@ public sealed class VillageLighting : IDisposable
     static readonly int Pigment = Shader.PropertyToID("_VillagePigment");
     static readonly int Air = Shader.PropertyToID("_VillageAir");
     static readonly int Weather = Shader.PropertyToID("_VillageWeather");
+    static readonly int SunContrast = Shader.PropertyToID("_VillageSunContrast");
+    static readonly int LeafLight = Shader.PropertyToID("_VillageLeafLight");
     static readonly int Zenith = Shader.PropertyToID("_VillageZenith");
     static readonly int Horizon = Shader.PropertyToID("_VillageHorizon");
     static readonly int Orb = Shader.PropertyToID("_VillageOrb");
@@ -88,18 +93,34 @@ public sealed class VillageLighting : IDisposable
     readonly Light sun = RenderSettings.sun;
     readonly Camera camera;
     readonly CameraFollow follow;
-    readonly UniversalAdditionalCameraData leafCamera;
+    readonly BambooOcclusionFade bamboo;
+    readonly OcclusionDepthPass foreground;
+    readonly UniversalAdditionalCameraData foregroundCamera;
+    readonly UniversalAdditionalCameraData viewData;
+    readonly Volume sunVolume;
+    readonly VolumeProfile sunProfile;
+    readonly Bloom bloom;
+    readonly VillageSunHaloPass sunHalo;
+    readonly ColorAdjustments grading;
+    readonly WhiteBalance balance;
     readonly AntialiasingMode previousAA;
     readonly bool previousPost;
 
     // Scene, reflection and offscreen views never inherit another camera's jitter.
     internal static int LeafDitherFrame(Camera view)
     {
-        if (owner == null || owner.camera != view || !owner.leafCamera ||
-            !owner.leafCamera.renderPostProcessing || owner.leafCamera.antialiasing != AntialiasingMode.TemporalAntiAliasing ||
-            view.targetTexture || view.allowDynamicResolution || owner.leafCamera.renderType != CameraRenderType.Base ||
-            owner.leafCamera.cameraStack is { Count: > 0 }) return 0;
+        if (owner == null || !owner.outside || owner.camera != view || !owner.viewData ||
+            !owner.viewData.renderPostProcessing || owner.viewData.antialiasing != AntialiasingMode.TemporalAntiAliasing ||
+            view.targetTexture || view.allowDynamicResolution || owner.viewData.renderType != CameraRenderType.Base ||
+            owner.viewData.cameraStack is { Count: > 0 }) return 0;
         return 1 + (Time.frameCount & 7);
+    }
+
+    internal static void EnqueueSunHalo(Camera view)
+    {
+        if (owner == null || owner.camera != view || owner.sunHalo?.Active != true
+            || !owner.viewData || !owner.viewData.renderPostProcessing) return;
+        owner.viewData.scriptableRenderer.EnqueuePass(owner.sunHalo);
     }
 
     internal static bool HallObstructsView => owner?.scenery?.HallObstructsView == true;
@@ -118,7 +139,12 @@ public sealed class VillageLighting : IDisposable
     readonly HewanScenery scenery;
     readonly VillageAtmosphereSettings settings = Resources.Load<VillageAtmosphereSettings>(VillageAtmosphereSettings.ResourceName);
     Vector4 lastMultipliers;
-    Color lastSunTint, lastDaylightTint;
+    Vector2 lastSunContrast;
+    Vector4 lastLeafLight;
+    Vector3 lastHalo;
+    (float threshold, float intensity, float scatter, float clamp) lastBloom;
+    Color lastSunTint, lastDaylightTint, lastBloomTint;
+    bool lastGrading;
     float lastHour = -1;
     bool disposed;
 
@@ -142,21 +168,49 @@ public sealed class VillageLighting : IDisposable
             if (!outside) camera.clearFlags = CameraClearFlags.SolidColor;
         }
         scenery = new HewanScenery(scene);
-        if (!outside) return;
-        if (camera) follow = camera.GetComponent<CameraFollow>();
-        // URP requires post processing, an unstacked base camera and a single-sample target.
-        if (Application.isPlaying && camera && camera.cameraType == CameraType.Game && camera.CompareTag("MainCamera")
-            && !camera.targetTexture && !camera.allowDynamicResolution
-            && UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp
-            && (!camera.allowMSAA || urp.msaaSampleCount == 1)
+        if (camera && camera.cameraType == CameraType.Game && camera.CompareTag("MainCamera")
+            && !camera.targetTexture && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp
             && camera.TryGetComponent<UniversalAdditionalCameraData>(out var data)
-            && data.renderType == CameraRenderType.Base && data.cameraStack is { Count: 0 })
+            && data.renderType == CameraRenderType.Base && data.cameraStack is { Count: 0 }
+            && (outside || scene.path == SceneTransitionState.WorkshopScenePath || scene.path == SceneTransitionState.HomeScenePath))
         {
-            leafCamera = data;
+            viewData = data;
             previousAA = data.antialiasing;
             previousPost = data.renderPostProcessing;
-            data.renderPostProcessing = true;
-            data.antialiasing = AntialiasingMode.TemporalAntiAliasing;
+            if (outside && Application.isPlaying && !camera.allowDynamicResolution && (!camera.allowMSAA || urp.msaaSampleCount == 1))
+                data.antialiasing = AntialiasingMode.TemporalAntiAliasing;
+
+            // One profile per lighting rig. Never edit the pipeline's shared defaults.
+            var go = new GameObject("日光辉光") { hideFlags = HideFlags.DontSave };
+            go.transform.SetParent(camera.transform, false);
+            sunVolume = go.AddComponent<Volume>();
+            sunVolume.isGlobal = true;
+            sunVolume.weight = 0;
+            sunProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            sunProfile.hideFlags = HideFlags.DontSave;
+            sunVolume.sharedProfile = sunProfile;
+            bloom = sunProfile.Add<Bloom>();
+            if (outside) sunHalo = new VillageSunHaloPass();
+            grading = sunProfile.Add<ColorAdjustments>();
+            balance = sunProfile.Add<WhiteBalance>();
+            if (!outside)
+            {
+                // These cameras originally had no post effects. Preserve the paper surround.
+                sunProfile.Add<Tonemapping>().mode.Override(TonemappingMode.None);
+                sunProfile.Add<Vignette>().intensity.Override(0);
+            }
+        }
+        if (!outside) return;
+        if (camera)
+        {
+            follow = camera.GetComponent<CameraFollow>();
+            bamboo = camera.GetComponent<BambooOcclusionFade>();
+            if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var cameraData))
+            {
+                foregroundCamera = cameraData;
+                foreground = new OcclusionDepthPass();
+                RenderPipelineManager.beginCameraRendering += EnqueueForeground;
+            }
         }
         if (!scenery.SceneOwned) trades = new RiverTrades(scene, scenery.Ready);
         var paintedSky = Resources.Load<Material>("Rendering/VillageSky");
@@ -220,6 +274,12 @@ public sealed class VillageLighting : IDisposable
         lamps.Add(lamp);
     }
 
+    void EnqueueForeground(ScriptableRenderContext context, Camera view)
+    {
+        if (view == camera && foregroundCamera && (scenery.Fading || (bamboo && bamboo.FadedRendererCount > 0)))
+            foregroundCamera.scriptableRenderer.EnqueuePass(foreground);
+    }
+
     public void UpdateSightline(float seconds)
     {
         if (!disposed && follow && follow.Target)
@@ -232,14 +292,32 @@ public sealed class VillageLighting : IDisposable
         if (disposed || scene != SceneManager.GetActiveScene()) return;
         // Inspector changes must also reach a paused clock or fixed preview hour.
         Vector4 multipliers = settings ? settings.Multipliers : Vector4.one;
+        Vector2 contrast = outside && settings
+            ? new Vector2(settings.outdoorSunBoost, settings.outdoorShadeDepth) : Vector2.zero;
+        Vector3 halo = outside && settings
+            ? new Vector3(settings.outdoorHalo, settings.outdoorHaloRadius, settings.outdoorRose) : Vector3.zero;
+        Vector4 leafLight = outside && settings
+            ? new Vector4(settings.leafTransmission, settings.leafCoolShade, settings.leafBounce, 0) : Vector4.zero;
         Color sunTint = settings ? settings.sunTint : Color.white;
         Color daylightTint = settings ? settings.daylightTint : Color.white;
-        if (owner == this && hour == lastHour && multipliers.Equals(lastMultipliers)
-            && sunTint.Equals(lastSunTint) && daylightTint.Equals(lastDaylightTint)) return;
+        var bloomParameters = settings ? settings.BloomParameters(outside) : default;
+        Color bloomTint = settings ? settings.bloomTint : Color.white;
+        bool grade = settings && (outside ? settings.daylightGrading : settings.indoorDaylightGrading);
+        if (owner == this && hour == lastHour && multipliers.Equals(lastMultipliers) && contrast.Equals(lastSunContrast)
+            && leafLight.Equals(lastLeafLight)
+            && halo.Equals(lastHalo) && sunTint.Equals(lastSunTint) && daylightTint.Equals(lastDaylightTint)
+            && bloomParameters.Equals(lastBloom) && bloomTint.Equals(lastBloomTint) && grade == lastGrading) return;
+        lastBloom = bloomParameters;
+        lastBloomTint = bloomTint;
+        lastGrading = grade;
         lastMultipliers = multipliers;
+        lastSunContrast = contrast;
+        lastLeafLight = leafLight;
+        lastHalo = halo;
         lastDaylightTint = daylightTint;
         lastSunTint = sunTint;
         lastHour = hour;
+        if (owner != this && owner?.sunVolume) owner.sunVolume.weight = 0;
         owner = this;
         scenery.Bind();
         int i = 1;
@@ -249,6 +327,10 @@ public sealed class VillageLighting : IDisposable
         float f = Mathf.SmoothStep(0, 1, t);
         float night = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(18, 20, hour));
         float lamp = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(17.25f, 18.75f, hour));
+        float clearDay = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Day[0].hour, MorningEnd, hour))
+            * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(SunsetStart, 17.7f, hour)));
+        float boost = clearDay * contrast.x;
+        float shade = clearDay * contrast.y;
         Color zenith = Color.Lerp(a.sky, b.sky, f);
         Color horizon = Color.Lerp(a.horizon, b.horizon, f);
         Color wash = Color.Lerp(a.wash, b.wash, f);
@@ -259,13 +341,14 @@ public sealed class VillageLighting : IDisposable
         {
             sun.transform.rotation = outside ? angle : rotation;
             sun.color = (outside ? direct : Color.Lerp(lightColor, direct, .38f)) * sunTint;
-            float intensity = outside ? power : energy * Mathf.Lerp(.68f, 1f, Mathf.InverseLerp(.5f, 1.4f, power));
+            float intensity = outside ? power * (1 + boost) : energy * Mathf.Lerp(.68f, 1f, Mathf.InverseLerp(.5f, 1.4f, power));
             sun.intensity = intensity * multipliers.x;
             sun.shadowStrength = shadow * (1 - .38f * night);
         }
 
         // Scale from the time palette, never from last frame's RenderSettings.
-        Color ambient = new Color(multipliers.y, multipliers.y, multipliers.y, 1);
+        float fill = multipliers.y * (1 - shade);
+        Color ambient = new Color(fill, fill, fill, 1);
         // Trilight is authored in all three scenes. Keep a warm bounce in the interiors.
         if (outside)
         {
@@ -296,14 +379,38 @@ public sealed class VillageLighting : IDisposable
         wash.a = 1f;
         Shader.SetGlobalVector(Pigment, wash.linear);
         // Share the palette timing with the sky, mist and dappled light. Keep wind and lamps on game time.
-        float clearDay = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Day[0].hour, MorningEnd, hour))
-            * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(SunsetStart, 17.7f, hour)));
         Shader.SetGlobalVector(Weather, new Vector4(multipliers.z, multipliers.w, clearDay, 0));
+        // Let the stylized shaders split the added energy from the original palette light.
+        Shader.SetGlobalVector(SunContrast, new Vector4(boost / (1 + boost), shade, boost * halo.z, 0));
+        Shader.SetGlobalVector(LeafLight, leafLight * clearDay);
+        sunHalo?.SetLight(halo.x * clearDay * Mathf.Clamp01(lastBloom.intensity), halo.y, halo.z);
+        ApplyDaylightPost(clearDay);
         Shader.SetGlobalVector(Air, new Vector4(outside ? 1 : 0, Mathf.Lerp(a.mist, b.mist, f), hour - 6, night));
         Shader.SetGlobalVector(Zenith, zenith.linear);
         Shader.SetGlobalVector(Horizon, horizon.linear);
         Vector3 toLight = angle * Vector3.back;
         Shader.SetGlobalVector(Orb, new Vector4(toLight.x, toLight.y, toLight.z, night));
+    }
+
+    void ApplyDaylightPost(float daylight)
+    {
+        if (!sunVolume || !viewData || !settings) return;
+        bool active = daylight > 0 && (lastBloom.intensity > 0 || lastGrading);
+        viewData.renderPostProcessing = outside || previousPost || active;
+        // Outdoors blend back to the original night profile. Indoors keep the paper
+        // surround free of tonemapping and vignette throughout the fade.
+        sunVolume.weight = outside ? daylight : (active ? 1f : 0f);
+        float fade = outside ? 1f : daylight;
+        bloom.threshold.Override(lastBloom.threshold);
+        bloom.intensity.Override(lastBloom.intensity * fade);
+        bloom.scatter.Override(lastBloom.scatter);
+        bloom.clamp.Override(lastBloom.clamp);
+        bloom.tint.Override(lastBloomTint);
+        grading.active = balance.active = lastGrading;
+        if (!lastGrading) return;
+        grading.contrast.Override(6f * fade);
+        grading.saturation.Override(5f * fade);
+        balance.temperature.Override(4f * fade);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -314,6 +421,8 @@ public sealed class VillageLighting : IDisposable
         Shader.SetGlobalVector(Pigment, Vector4.zero);
         Shader.SetGlobalVector(Air, Vector4.zero);
         Shader.SetGlobalVector(Weather, Vector4.zero);
+        Shader.SetGlobalVector(SunContrast, Vector4.zero);
+        Shader.SetGlobalVector(LeafLight, Vector4.zero);
         Shader.SetGlobalVector(Zenith, Vector4.zero);
         Shader.SetGlobalVector(Horizon, Vector4.zero);
         Shader.SetGlobalVector(Orb, Vector4.zero);
@@ -323,10 +432,22 @@ public sealed class VillageLighting : IDisposable
     {
         if (disposed) return;
         disposed = true;
-        if (leafCamera)
+        RenderPipelineManager.beginCameraRendering -= EnqueueForeground;
+        sunHalo?.Dispose();
+        if (viewData)
         {
-            leafCamera.antialiasing = previousAA;
-            leafCamera.renderPostProcessing = previousPost;
+            viewData.antialiasing = previousAA;
+            viewData.renderPostProcessing = previousPost;
+        }
+        if (sunVolume)
+        {
+            sunVolume.enabled = false;
+            CoreUtils.Destroy(sunVolume.gameObject);
+        }
+        if (sunProfile)
+        {
+            foreach (var component in sunProfile.components) CoreUtils.Destroy(component);
+            CoreUtils.Destroy(sunProfile);
         }
         trades?.Dispose();
         scenery?.Dispose();

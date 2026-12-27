@@ -42,6 +42,8 @@ half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half s
     AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
     SurfaceContact(ao, meadow, shadowResponse);
     Light sun = GetMainLight(inputData, shadowMask, ao);
+    half3 extraSun = VillageSplitSun(sun.color);
+    half sunShadow = sun.shadowAttenuation;
     sun.shadowAttenuation = lerp(1.h, MeadowSun(inputData.positionWS, sun.shadowAttenuation, meadow), shadowResponse);
     half ndl = saturate(dot(inputData.normalWS, sun.direction));
     half visibility = SoftBand(ndl) * sun.shadowAttenuation * saturate(sun.distanceAttenuation);
@@ -57,7 +59,7 @@ half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half s
     color *= max(_SoftLighting.w, saturate(ambient + energy));
     color *= lerp(0.78h, 1.0h, ao.indirectAmbientOcclusion);
     color = lerp(color, color * sun.color / max(energy, 0.001h), visibility * energy * 0.15h);
-    color *= VillagePigment();
+    color = VillageDaylight(color * VillagePigment(), extraSun, ndl * min(sunShadow, visibility));
     half3 albedo = SRGBToLinear(baseColor);
 #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();

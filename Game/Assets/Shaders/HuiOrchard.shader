@@ -2,6 +2,10 @@ Shader "GuiLian/Orchard sprays"
 {
     Properties
     {
+        [HideInInspector] _SrcBlend("Source", Float) = 1
+        [HideInInspector] _DstBlend("Destination", Float) = 0
+        [HideInInspector] _ZWrite("Depth", Float) = 1
+        [HideInInspector] _Veil("Visibility", Range(0,1)) = 1
         [MainTexture] _BaseMap("Sprays", 2D) = "white" {}
         _Cutoff("Alpha Cutoff", Range(.05,.95)) = .47
         _GrassRoot("Grass Root", Color) = (.21,.41,.31,1)
@@ -17,6 +21,10 @@ Shader "GuiLian/Orchard sprays"
         [Header(Tree Canopy)]
         _CanopyGlobalLighting("树冠全局光照影响 / Canopy Global Lighting", Range(0,1)) = .65
         _LeafBrush("手绘笔触强度 / Brush Variation", Range(0,1.5)) = 1
+        _LeafEdgeBrush("树冠明暗交界笔触 / Light Edge", Range(0,1.5)) = 1
+        _LeafFreshness("绿树嫩色 / Leaf Freshness", Range(0,1.5)) = 1
+        _LeafWarmth("绿树偏黄 / Leaf Warmth", Range(0,0.4)) = 0.17
+        _LeafSaturation("绿树饱和度 / Leaf Saturation", Range(0,1)) = 0.96
         [Header(Blender Leaf Cards)]
         [NoScaleOffset] _CardMask("Leaf brush mask (R)", 2D) = "black" {}
         _CardBase("Leaf local colour", Color) = (.61961,.78039,.47843,1)
@@ -48,13 +56,16 @@ Shader "GuiLian/Orchard sprays"
         TEXTURE2D(_CardMask); SAMPLER(sampler_CardMask);
         float _HewanLeafFrame;
         CBUFFER_START(UnityPerMaterial)
+            half _Veil;
             half4 _CardBase, _CardShade1, _CardShade2, _CardAOColor, _BloomAOColor;
             half _CardAOAmount, _CardTransparency, _CardCutoff, _CardSoftness;
             half4 _GrassRoot, _GrassTip, _CrownLow, _CrownHigh, _Shade, _Backlight;
             half _Cutoff, _ShadeAmount, _BackAmount, _CanopyGlobalLighting;
             half4 _LeafSun, _LeafMid, _LeafShade, _BloomSun, _BloomMid, _BloomShade;
-            half _LeafBrush, _LeafVariation, _GrassContrast, _GrassNormal;
+            half _LeafBrush, _LeafEdgeBrush, _LeafFreshness, _LeafWarmth;
+            half _LeafSaturation, _LeafVariation, _GrassContrast, _GrassNormal;
         CBUFFER_END
+        #include "Assets/Shaders/FarTreeTone.hlsl"
         #include "Assets/Shaders/PaintedCanopy.hlsl"
         #include "Assets/Shaders/PaintedGrass.hlsl"
         struct Inp
@@ -72,7 +83,7 @@ Shader "GuiLian/Orchard sprays"
             float3 ws:TEXCOORD1;
             half3 normal:TEXCOORD2;
             float2 shape:TEXCOORD3;
-            float2 paper:TEXCOORD4;
+            float3 paper:TEXCOORD4; // brush coordinates, whole-tree tone
         };
         float3 BreezePosition(float3 world, Inp v, float time)
         {
@@ -86,7 +97,7 @@ Shader "GuiLian/Orchard sprays"
             Leaf o;
             float3 world = TransformObjectToWorld(v.p);
             // Match the village camera elevation without rotating the texture as the player moves.
-            o.paper = float2(world.x, .83 * world.y + .56 * world.z);
+            o.paper = float3(world.x, .83 * world.y + .56 * world.z, FarTreeTone(v.top.a));
             world = BreezePosition(world, v, _TimeParameters.x);
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.shape = v.shape;
@@ -162,6 +173,8 @@ Shader "GuiLian/Orchard sprays"
         {
             Name "Leaves"
             Tags { "LightMode"="UniversalForwardOnly" }
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
             HLSLPROGRAM
             #pragma target 3.0
             #pragma vertex Cut
@@ -176,7 +189,13 @@ Shader "GuiLian/Orchard sprays"
                 // Both faces use one crown normal, independent of card orientation.
                 half3 n = FoliageNormal(i);
                 if (i.shape.y > 2.5)
-                    return half4(SceneStyleAir(CardLighting(i, n, sun), i.ws), 1);
+                {
+                    half3 card = CardLighting(i, n, sun);
+                    if (i.shape.y < 3.5)
+                        card = GreenLeafLight(card, n, sun, i.shape.x, (i.uv.w - .5h) * .32h,
+                            saturate(i.uv.z) * smoothstep(.35h, .96h, i.uv.y), 0.h);
+                    return half4(SceneStyleAir(GradeFarTree(card, i.paper.z), i.ws), _Veil);
+                }
                 bool meadow = i.shape.x < 0;
                 bool canopy = abs(i.shape.y) > .5;
                 // Riverbank shrubs use +/-0.75. Grass carries negative heights.
@@ -185,6 +204,7 @@ Shader "GuiLian/Orchard sprays"
                 half height = smoothstep(.03h, .97h, i.shape.x);
                 half3 localPaint = 0;
                 half3 strokeTint = 1.h;
+                half strokes = 0.h, edgeStroke = 0.h;
                 half3 dye;
                 if (meadow)
                 {
@@ -193,7 +213,7 @@ Shader "GuiLian/Orchard sprays"
                 else if (canopy)
                 {
                     half3 pigment;
-                    localPaint = PaintCanopy(c, i.shape, i.paper, i.uv.z, n, sun, tree, pigment, strokeTint);
+                    localPaint = PaintCanopy(c, i.shape, i.paper.xy, i.uv.z, n, sun, tree, pigment, strokeTint, strokes, edgeStroke);
                     dye = tree ? pigment : localPaint;
                 }
                 else
@@ -212,10 +232,37 @@ Shader "GuiLian/Orchard sprays"
                 // Thin overlapping sprays need weaker cast shadows, contact AO and shadow borders.
                 half shadowResponse = tree ? .28h : 1.h;
                 half3 original = tree ? localPaint : dye * (sky + key);
-                half3 painted = SceneStyleLight(original, dye, i.ws, n, i.clipPos,
+                // Break the main light band before it is quantized. Keep the transferred
+                // normal for transmission, bounce and all passes outside this band.
+                half3 styleNormal = n;
+                if (tree && _LeafEdgeBrush > 0.h)
+                {
+                    half2 band = _GameSoftIllustration > .5 ? _SoftLighting.xy : _PrintLighting.xy;
+                    half gap = abs(dot(n, sun.direction) - band.x);
+                    half edge = 1.h - smoothstep(band.y, band.y + .14h, gap);
+                    styleNormal = SafeNormalize(n + sun.direction * (edgeStroke * edge));
+                }
+                half3 painted = SceneStyleLight(original, dye, i.ws, styleNormal, i.clipPos,
                     meadow ? 1.h : 0.h, shadowResponse, influence);
                 // Apply one shared layer of brushwork after both lighting paths, before fog.
                 painted *= strokeTint;
+                // +/-1 are green crowns, +/-0.75 are shrubs. Keep blooms, wood and grass unchanged.
+                if (!meadow && canopy && abs(i.shape.y) < 1.5h)
+                {
+                    half tip = i.shape.y > 0 ? smoothstep(.32h, .94h, c.b) : 0.h;
+                    painted = GreenLeafLight(painted, n, sun, i.shape.x, strokes, tip, tree ? _LeafFreshness : 0.h);
+                    if (tree)
+                    {
+                        // Green over blue is strongest on sunlit leaves and weak in cool shade.
+                        // Trade green for red at nearly constant linear luminance.
+                        half daylight = saturate(_VillageLeafLight.y);
+                        half warmth = _LeafWarmth * daylight;
+                        painted.rg += half2(1.h, -.30h) * (max(painted.g - painted.b, 0.h) * warmth);
+                        half luma = Luminance(painted);
+                        painted = lerp(painted, luma.xxx, (1.h - _LeafSaturation) * daylight);
+                    }
+                }
+                if (tree) painted = GradeFarTree(painted, i.paper.z);
                 if (!meadow && !canopy)
                 {
                     half ndl = dot(n, sun.direction);
@@ -231,7 +278,7 @@ Shader "GuiLian/Orchard sprays"
                     painted += _Backlight.rgb * sun.color * _BackAmount * warmth
                         * (.22h + .78h * height) * (.42h + .58h * sqrt(saturate(value))) * (1 - _VillageAir.w);
                 }
-                return half4(SceneStyleAir(painted, i.ws, influence), 1);
+                return half4(SceneStyleAir(painted, i.ws, influence), _Veil);
             }
             ENDHLSL
         }

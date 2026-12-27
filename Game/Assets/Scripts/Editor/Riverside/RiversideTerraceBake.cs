@@ -96,18 +96,33 @@ namespace GuiLian.Riverside
             var stairs = terrain.Find("石阶") ?? Group(terrain,"石阶");
             var oldFlight = stairs.Find("药草巷石阶");
             if (oldFlight) Object.DestroyImmediate(oldFlight.gameObject);
-            BuildPavedTerraces(root, lanesOnly);
+            var stone = AssetDatabase.LoadAssetAtPath<Material>(ArtPath + "/MossyBlockWall/MossyBlockWall.mat");
+            var treads = AssetDatabase.LoadAssetAtPath<Material>(ArtPath + "/LimestoneSteps/LimestoneSteps.mat");
+            if (!stone || !treads) throw new IOException("缺少挡墙或踏步材质");
+            BuildPavedTerraces(root, lanesOnly, stone);
             foreach (var f in Flights)
                 if(!lanesOnly || f.Name is "南院短阶" or "后巷石阶" or "正院门阶" or "西后门阶" or "望市长阶")
-                    Block(stairs,f.Name,f.Name,Point(f.Foot,f.Low),m=>StoneFlight(m,f),f.Yaw);
+                {
+                    var stair = Block(stairs,f.Name,f.Name,Point(f.Foot,f.Low),m=>StoneFlight(m,f),f.Yaw);
+                    var renderer = stair.Find("Model").GetComponent<MeshRenderer>();
+                    var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+                    if (RiversideWallUV.Apply(mesh, stairSides: true)) EditorUtility.SetDirty(mesh);
+                    SetStoneMaterials(renderer, new[] { stone, treads });
+                }
         }
 
-        void BuildPavedTerraces(Transform root, bool lanesOnly)
+        static void SetStoneMaterials(MeshRenderer renderer, Material[] slots)
+        {
+            if (renderer.sharedMaterials.SequenceEqual(slots)) return;
+            renderer.sharedMaterials = slots;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+        }
+
+        void BuildPavedTerraces(Transform root, bool lanesOnly, Material stone)
         {
             const string path = ArtPath + "/IvoryFlagstone/IvoryFlagstone.mat";
             var paving = AssetDatabase.LoadAssetAtPath<Material>(path);
-            var stone = AssetDatabase.LoadAssetAtPath<Material>(ArtPath + "/CourtyardStone.mat");
-            if (!paving || !stone) throw new IOException("缺少石坪或挡墙材质");
+            if (!paving) throw new IOException("缺少石坪材质");
 
             void Pave(Terrace tier, string key, int? wallSeed = null)
             {
@@ -124,10 +139,12 @@ namespace GuiLian.Riverside
                     });
                 });
                 var renderer = lot.Find("Model").GetComponent<MeshRenderer>();
-                var slots = wallSeed.HasValue ? new[] { stone, paving } : new[] { paving };
-                if (renderer.sharedMaterials.SequenceEqual(slots)) return;
-                renderer.sharedMaterials = slots;
-                PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+                if (wallSeed.HasValue)
+                {
+                    var wall = renderer.GetComponent<MeshFilter>().sharedMesh;
+                    if (RiversideWallUV.Apply(wall)) EditorUtility.SetDirty(wall);
+                }
+                SetStoneMaterials(renderer, wallSeed.HasValue ? new[] { stone, paving } : new[] { paving });
             }
 
             int index = 0;

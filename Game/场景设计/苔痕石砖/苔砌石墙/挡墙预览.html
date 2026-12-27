@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>苔砌石墙 · Unity 场景对比</title>
+<style>
+*{box-sizing:border-box}body{background:#ede9de;color:#393e31;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;margin:0}main{width:min(1312px,100%);margin:auto;padding:clamp(12px,2.6vw,36px) 16px}header,nav,footer,.group{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header,nav,footer{justify-content:space-between}h1{font:600 clamp(23px,3.3vw,37px)/1.4 "Songti SC",SimSun,serif;letter-spacing:.06em;margin:0}small,footer{color:#616555;font-size:13px}button{font:inherit;font-size:14px;color:inherit;background:transparent;border:1px solid #c9c9ba;border-radius:18px;cursor:pointer;padding:6px 15px}button:hover{background:#e0e2d4}button[aria-pressed=true]{background:#4b624c;color:#fff;border-color:#4b624c}nav{margin:18px 0 14px}figure{position:relative;background:#d6d3bf;aspect-ratio:16/9;margin:0;overflow:hidden;border-radius:10px;--cut:50%}img,input{width:100%;height:100%;position:absolute;inset:0}img{object-fit:cover}#past{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}#line{position:absolute;left:var(--cut);top:0;bottom:0;width:2px;transform:translateX(-1px);background:white;box-shadow:0 0 5px #29302266}#line:before{position:absolute;top:50%;transform:translate(-47%,-50%);content:'‹  ›';display:block;white-space:pre;width:38px;height:38px;text-align:center;font-size:22px;line-height:35px;font-weight:bold;border-radius:50%;background:#fffcf1;box-shadow:0 1px 9px #17271244}figure:focus-within{outline:2px solid #4b624c;outline-offset:3px}figure span{position:absolute;left:14px;top:14px;background:#1e3023cc;color:#fff;border-radius:5px;padding:5px 12px;font-size:13px}figure span+span{left:auto;right:14px}input{margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}footer{margin-top:12px}a{color:#405941;text-underline-offset:4px}a+a{margin-left:12px}
+
+body{background:#f4f1e7;color:#363e2c}button{border-radius:5px}input{z-index:2}main{width:min(1248px,100%)}header{border-bottom:1px solid #c9c7b9;padding-bottom:14px}header a{display:inline-block;border:1px solid #aeb29e;padding:6px 16px;border-radius:25px;font-size:14px;text-decoration:none}a:hover{color:#805d24}footer{margin:14px 0 38px;line-height:1.8}h2{font:600 26px/1.5 SimSun,serif;letter-spacing:.05em;margin:0}h2 small{margin-left:1em;font-weight:400}#samples{border-top:1px solid #c9c7b9;padding-top:22px}#gallery{display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,3vw,48px);margin-top:20px}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#grid button{position:relative;border:0;aspect-ratio:2/1;padding:0;box-shadow:0 0 0 1px #5d604430;background-size:400% 800%;background-image:url('贴图/MossyBlockWall_BaseColor.png');border-radius:3px}#grid button:hover,#grid button[aria-pressed=true]{outline:3px solid #263e2a;outline-offset:1px;z-index:2}#grid button span{position:absolute;left:4px;bottom:3px;font:11px system-ui;color:#fff;background:#26241e9c;padding:1px 4px;border-radius:3px}#brick{width:100%;aspect-ratio:2/1;background-size:400% 800%;border-radius:6px}#surface{margin:14px 0}article p{color:#666653;font-size:14px}#values{display:flex;flex-wrap:wrap;gap:8px 22px;border-top:1px solid #c9c7b9;padding-top:12px;align-items:baseline}#values code{font-size:14px}#source{margin-top:24px;font-size:14px}#source a{display:inline-block;margin-bottom:12px}html{scroll-behavior:smooth}#up{margin-left:auto}button:focus-visible{outline:3px solid #847542}#samples{scroll-margin-top:20px}@media(max-width:780px){#gallery{grid-template-columns:1fr}#grid{order:2}#grid button span{font-size:10px}h2 small{display:block;margin:0}nav button{padding:5px 9px}header small{display:none}#surface button{padding:5px 9px}figure span{padding:3px 8px;font-size:12px}#line:before{width:28px;height:28px;line-height:25px}}
+</style>
+<main>
+<header id="top"><h1>苔砌石墙</h1><small>河湾山村　/　暖灰砂岩　·　Unity 材质对比</small><a href="#samples">挑选单砖　↓</a></header>
+<nav><div class="group" id="views" aria-label="选择机位"></div>
+<div class="group" id="modes"><button data-cut="100">原版</button><button data-cut="50">对比</button><button data-cut="0">新材质</button></div></nav>
+<figure><img id="now" alt="调整后的挡墙"><img id="past" alt="原来的挡墙"><div id="line"></div><span id="oldLabel">原版</span><span id="newLabel">新材质</span><input id="bar" aria-label="原版画面比例" type="range" value="50" min="0" max="100" step=".1"></figure>
+<footer><div>左右拖动看对比，按住空格看原墙。<br><span id="info"></span></div><div><a id="oldFile">查看原版大图</a><a id="newFile">查看新版大图</a></div></footer>
+<section id="samples">
+<h2>单砖图集<small>4 列 × 8 行　·　2048 × 2048</small></h2>
+<div id="gallery"><div id="grid" aria-label="32 种墙砖"></div>
+<article><div id="brick" role="img" aria-label="选中砖面的贴图"></div>
+<div class="group" id="surface"></div><div id="values"><strong id="tileTitle"></strong><code>Tiling　0.25 / 0.125</code><code id="offset"></code></div>
+<p>点选石砖可查看不同通道。单砖正面使用完整的 0–1 UV 时，在材质的色图上填写对应的 Tiling 和 Offset。法线和遮蔽会同步对齐。数值从 Unity 的左下角起算。</p>
+<p>上方对比图拍摄于应用前的临时副本。WorldScene 的 6 组挡墙现已使用同一套逐砖 UV 和新材质，保留了原有砖形。这里的缩略图显示未经场景光照的底色。</p>
+<div id="source"><a id="mapLink" href="贴图/MossyBlockWall_BaseColor.png" target="_blank">查看整张贴图</a><a href="MossyBlockWall.sbs">SD 工程</a><a href="MossyBlockWall.sbsar">SBSAR</a><a href="#top">回到对比 ↑</a></div>
+</article></div></section>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const bar=el('bar'),modes=Array.from(el('modes').children)
+function cut(value){
+ bar.value=value
+ document.querySelector('figure').style.setProperty('--cut',value+'%')
+ el('line').hidden=value==100||value==0
+ el('oldLabel').hidden=value<18
+ el('newLabel').hidden=value>82
+ modes.forEach((b,i)=>b.setAttribute('aria-pressed',i===(value==100?0:value==0?2:1)))
+}
+bar.addEventListener('input',()=>cut(+bar.value))
+modes.forEach(b=>b.onclick=()=>cut(+b.dataset.cut))
+const tabs=[['台阶衔接','village'],['向阳墙面','grove'],['背阴墙面','willow'],['墙角近景','corner'],['厚苔','river'],['高墙','shade']].map(([name,key])=>{
+ const b=document.createElement('button')
+ b.textContent=name
+ b.onclick=()=>{
+   tabs.forEach(t=>t.setAttribute('aria-pressed',t===b))
+   el('past').src=el('oldFile').href='预览/old-'+key+'.png'
+   el('now').src=el('newFile').href='预览/new-'+key+'.png'
+   el('info').textContent=({village:'对照路面和台阶的石色，检查压顶与墙身的衔接。',grove:'看横向石理、磨损的切角和缝底的遮蔽。',willow:'树荫下的石色偏冷，苔痕集中在边角。',corner:'只替换预览中的挡墙，台阶与阶边石保持原样。',river:'苔藓从潮湿的下缘向上延伸。',shade:'高墙侧面保留原有的错位和凹凸轮廓。'})[key]
+ }
+ el('views').appendChild(b)
+ return b
+})
+let hold
+function release(){if(hold!=null){cut(hold);hold=null}}
+document.addEventListener('keydown',ev=>{
+ if(ev.code==='Space' && !ev.target.closest('button,a') && !ev.altKey && !ev.ctrlKey && !ev.metaKey){
+   ev.preventDefault()
+   if(hold==null){hold=+bar.value;cut(100)}
+ }
+})
+document.addEventListener('keyup',ev=>{if(ev.code==='Space')release()})
+window.addEventListener('blur',release)
+tabs[0].click()
+cut(50)
+const channels=[['底色','BaseColor'],['法线','Normal'],['高度','Height'],['苔藓','Lichen'],['遮蔽','AO'],['粗糙度','Roughness']]
+let tile=28,channel=0
+function update(){
+ const x=tile%4,y=Math.floor(tile/4)
+ const map='贴图/MossyBlockWall_'+channels[channel][1]+'.png'
+ el('mapLink').href=map
+ el('brick').style.backgroundImage='url("'+map+'")'
+ el('brick').style.backgroundPosition=x*100/3+'% '+y*100/7+'%'
+ el('tileTitle').textContent='砖 '+String(tile+1).padStart(2,'0')
+ el('offset').textContent='Offset　'+(x/4)+' / '+((7-y)/8)
+ Array.from(el('grid').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===tile))
+ Array.from(el('surface').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===channel))
+}
+for(let n=0;n<32;n++){
+ const b=document.createElement('button')
+ b.setAttribute('aria-label','选择第 '+(n+1)+' 块砖')
+ b.innerHTML='<span>'+String(n+1).padStart(2,'0')+'</span>'
+ b.style.backgroundPosition=(n%4)*100/3+'% '+Math.floor(n/4)*100/7+'%'
+ b.onclick=()=>{tile=n;update()}
+ el('grid').appendChild(b)
+}
+channels.forEach(([title],i)=>{
+ const b=document.createElement('button')
+ b.textContent=title;b.onclick=()=>{channel=i;update()}
+ el('surface').appendChild(b)
+})
+update()
+</script>
+</html>

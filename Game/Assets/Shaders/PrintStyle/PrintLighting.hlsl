@@ -99,6 +99,8 @@ half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meado
     AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
     SurfaceContact(ao, meadow, shadowResponse);
     Light mainLight = GetMainLight(inputData, shadowMask, ao);
+    half3 extraSun = VillageSplitSun(mainLight.color);
+    half sunShadow = mainLight.shadowAttenuation;
     mainLight.shadowAttenuation = lerp(1.h, MeadowSun(inputData.positionWS, mainLight.shadowAttenuation, meadow), shadowResponse);
     half ndl = saturate(dot(inputData.normalWS, mainLight.direction));
     half band = smoothstep(_PrintLighting.x - _PrintLighting.y, _PrintLighting.x + _PrintLighting.y, ndl);
@@ -146,7 +148,7 @@ half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meado
 
     // Only the sun and sky follow the time palette. Preserve warm light from lanterns.
     half3 pigmentTint = VillagePigment();
-    color *= pigmentTint;
+    color = VillageDaylight(color * pigmentTint, extraSun, ndl * min(sunShadow, visibility));
 #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();
 #if USE_CLUSTER_LIGHT_LOOP

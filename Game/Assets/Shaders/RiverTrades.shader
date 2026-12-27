@@ -8,6 +8,7 @@ Shader "GuiLian/River Trades"
         [HideInInspector] _Veil("Visibility", Range(0,1)) = 1
         _PropTint("摆件配色", Color) = (1,1,1,1)
         _TrimTint("编织和饰边配色", Color) = (1,1,1,1)
+        _PaperGlow("灯纸自发光", Range(0,1)) = 0
     }
     SubShader
     {
@@ -16,6 +17,7 @@ Shader "GuiLian/River Trades"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Assets/Shaders/VillageAtmosphere.hlsl"
+        #include "Assets/Shaders/FarTreeTone.hlsl"
         #include "Assets/Shaders/HuiMaterials.hlsl"
         #include "Assets/Shaders/PaintedMeadow.hlsl"
         half4 _PropTint, _TrimTint;
@@ -25,13 +27,14 @@ Shader "GuiLian/River Trades"
             half3 normal : NORMAL;
             half4 ink : COLOR;
             float2 hem : TEXCOORD0;
+            float2 forest : TEXCOORD2;
         };
         struct Interpolators
         {
             float4 position : SV_POSITION;
             float3 ws : TEXCOORD0;
             half3 normal : TEXCOORD1;
-            float2 weave : TEXCOORD3;
+            float3 weave : TEXCOORD3;
             half4 paint : COLOR;
         };
         // Wind is defined on the hem, with no displacement at the supporting rail.
@@ -65,7 +68,7 @@ Shader "GuiLian/River Trades"
             half3 pigment = SRGBToLinear(v.ink.rgb) * lerp(_PropTint.rgb, _TrimTint.rgb, v.ink.a);
             o.paint=half4(pigment,v.hem.y);
             float3 p=TransformObjectToWorld(v.position);
-            o.weave=float2(p.x-.38*p.z,p.y+.19*p.z);
+            o.weave=float3(p.x-.38*p.z,p.y+.19*p.z, v.forest.y == -8. ? FarTreeTone(v.forest.x) : 0.);
             return o;
         }
         bool MeadowBank(half tag) { return _HuiKind == 13. && tag < -1.5h; }
@@ -84,7 +87,7 @@ Shader "GuiLian/River Trades"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            half _Veil;
+            half _Veil, _PaperGlow;
             #pragma target 3.0
             #include_with_pragmas "Assets/Shaders/SceneStyleVariants.hlsl"
             #include "Assets/Shaders/SceneStyle.hlsl"
@@ -99,7 +102,7 @@ Shader "GuiLian/River Trades"
                 }
                 half3 n=TradeNormal(i, IS_FRONT_VFACE(front,1.,-1.));
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.ws));
-                half tooth=HuiTooth(i.weave);
+                half tooth=HuiTooth(i.weave.xy);
                 half3 light=HuiTradeLight(n,sun.direction,sun.color,sun.shadowAttenuation,tooth);
                 half3 paint=i.paint.rgb*(1.+.18*tooth);
                 half occlusion=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.position)).indirectAmbientOcclusion;
@@ -123,7 +126,8 @@ Shader "GuiLian/River Trades"
                 half3 c=SceneStyleLight(paint*baseLight,paint,i.ws,n,i.position,bank ? 1.h : 0.h);
                 if (blade)
                     return half4(SceneStyleAir(bank ? c : HuiShade(c,i.ws,n),i.ws),1);
-                half edge=1.-smoothstep(.045,.28,abs(dot(n,GetWorldSpaceNormalizeViewDir(i.ws))));
+                half facing=abs(dot(n,GetWorldSpaceNormalizeViewDir(i.ws)));
+                half edge=1.-smoothstep(.045,.28,facing);
                 c=lerp(c,sqrt(i.paint.rgb)*half3(.07,.051,.042),.5*edge);
                 if (stone)
                 {
@@ -142,7 +146,9 @@ Shader "GuiLian/River Trades"
                 half warmth=glow*glow+fire*fire;
                 c+=smoothstep(10.72,12.53,_VillageAir.z)*warmth*(paint*half3(.833,.32,.067)+half3(.103,.039,.009));
                 c += lantern*(half3(1.06,.162,.024)+n.y*half3(.16,.067,.004));
-                return half4(SceneStyleAir(c,i.ws),_Veil);
+                // The paper has positive UV0.y, while the frame, cord and tassel have zero.
+                c += _PaperGlow * saturate(i.paint.a) * (.3h + .7h * facing) * half3(1.h,.42h,.09h);
+                return half4(SceneStyleAir(GradeFarTree(c,i.weave.z),i.ws),_Veil);
             }
             ENDHLSL
         }

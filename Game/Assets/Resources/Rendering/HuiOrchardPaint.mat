@@ -43,6 +43,8 @@ Material:
     - _GrassContrast: 0.93
     - _GrassNormal: 0.14
     - _LeafBrush: 1.05
+    - _LeafEdgeBrush: 1
+    - _LeafFreshness: 1
     - _LeafVariation: 0.51
     - _ShadeAmount: 0.31
     m_Colors:
@@ -57,7 +59,7 @@ Material:
     - _CardShade2: {r: 0.20392, g: 0.36863, b: 0.29804, a: 1}
     - _CrownHigh: {r: 0.9529412, g: 1, b: 0.9882353, a: 1}
     - _CrownLow: {r: 1, g: 0.95686275, b: 0.70980394, a: 1}
-    - _GrassRoot: {r: 0.2627451, g: 0.39215687, b: 0.20784314, a: 1}
+    - _GrassRoot: {r: 0.33585557, g: 0.5525606, b: 0.3900318, a: 1}
     - _GrassTip: {r: 0.61960787, g: 0.7254902, b: 0.35686275, a: 1}
     - _LeafMid: {r: 0.5647059, g: 0.70980394, b: 0.36862746, a: 1}
     - _LeafShade: {r: 0.4117647, g: 0.53333336, b: 0.31764707, a: 1}

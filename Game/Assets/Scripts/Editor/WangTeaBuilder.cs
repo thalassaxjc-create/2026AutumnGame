@@ -137,6 +137,8 @@ public static class WangTeaBuilder
         foreach (string stair in new[] { "茶棚长阶", "市楼门阶" })
         {
             var stone = GameObject.Find(stair).transform.Find("Model").GetComponent<MeshRenderer>();
+            // BuildStonework owns the separate wall and tread slots on modern stairs.
+            if (stone.sharedMaterials.Length > 1) continue;
             stone.sharedMaterial = steps;
             if (PrefabUtility.IsPartOfPrefabInstance(stone))
                 PrefabUtility.RecordPrefabInstancePropertyModifications(stone);

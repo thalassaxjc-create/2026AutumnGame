@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 
 // Stable subasset names keep edits on scene instances and prefabs intact when
 // the brush style or grass density triggers a fresh import.
-[ScriptedImporter(2, "hewanforest")]
+[ScriptedImporter(3, "hewanforest")]
 public sealed class HewanForestImporter : ScriptedImporter
 {
     internal const string Source = "Assets/Art/HewanVillage/HewanTrees.hewanforest";
@@ -77,36 +77,14 @@ public sealed class HewanForestImporter : ScriptedImporter
                 sources[mf.name] = mf;
         }
         ctx.DependsOnSourceAsset(HewanTreeStyle.Source);
-        using var reader = new BinaryReader(File.OpenRead(ctx.assetPath));
-        if (new string(reader.ReadChars(4)) != "HWF1") throw new InvalidDataException(ctx.assetPath);
         var result = new Layout();
-        int count = reader.ReadInt32();
         var brush = new HewanFoliageImporter.TreeBrush(ctx);
-        for (int n = 0; n < count; n++)
+        foreach (var batch in ReadBatches(ctx.assetPath))
         {
-            var batch = new Batch { key = reader.ReadString(), far = reader.ReadBoolean() };
             result.batches.Add(batch);
-            int size = reader.ReadInt32();
-            for (int i = 0; i < size; i++)
-            {
-                var tree = new Tree {
-                    id = batch.key + "_" + (i+1).ToString("D2"),
-                    root = Point(reader, false), pink = reader.ReadBoolean(),
-                    form = reader.ReadInt32(), sample = reader.ReadBoolean(),
-                    wood = new Vector3[227], tips = new Vector3[batch.far ? 0 : 5]
-                };
-                // FBX stores Blender XYZ. Unity mirrors local X and applies the
-                // up-axis rotation at the model level, before the village's half turn.
-                for (int j = 0; j < tree.wood.Length; j++) tree.wood[j] = Point(reader, true);
-                if (!batch.far)
-                {
-                    bool selected = pending.Remove(tree.id);
-                    tree.omitGeometry = !selected && !importAllSourceTrees;
-                    tree.cards = new Vector3[45];
-                    for (int j = 0; j < tree.cards.Length; j++) tree.cards[j] = Point(reader, true);
-                }
-                batch.trees.Add(tree);
-            }
+            if (!batch.far)
+                foreach (var tree in batch.trees)
+                    tree.omitGeometry = !pending.Remove(tree.id) && !importAllSourceTrees;
 
             var wood = sources["Town_" + batch.key];
             var leaves = sources["Town_" + batch.key + "_Leaves"];
@@ -124,6 +102,38 @@ public sealed class HewanForestImporter : ScriptedImporter
         ctx.SetMainObject(catalog);
     }
 
+    // Shared survey parser. The FBX importer only depends on the raw source.
+    internal static IEnumerable<Batch> ReadBatches(string path)
+    {
+        using var reader = new BinaryReader(File.OpenRead(path));
+        if (new string(reader.ReadChars(4)) != "HWF1") throw new InvalidDataException(path);
+        int count = reader.ReadInt32();
+        for (int n = 0; n < count; n++)
+        {
+            var batch = new Batch { key = reader.ReadString(), far = reader.ReadBoolean() };
+            int size = reader.ReadInt32();
+            for (int i = 0; i < size; i++)
+            {
+                var tree = new Tree {
+                    id = batch.key + "_" + (i+1).ToString("D2"),
+                    root = Point(reader, false), pink = reader.ReadBoolean(),
+                    form = reader.ReadInt32(), sample = reader.ReadBoolean(),
+                    wood = new Vector3[227], tips = new Vector3[batch.far ? 0 : 5]
+                };
+                // FBX stores Blender XYZ. Unity mirrors local X and applies the
+                // up-axis rotation at the model level, before the village's half turn.
+                for (int j = 0; j < tree.wood.Length; j++) tree.wood[j] = Point(reader, true);
+                if (!batch.far)
+                {
+                    tree.cards = new Vector3[45];
+                    for (int j = 0; j < tree.cards.Length; j++) tree.cards[j] = Point(reader, true);
+                }
+                batch.trees.Add(tree);
+            }
+            yield return batch;
+        }
+    }
+
     static Vector3 Point(BinaryReader r, bool local)
     {
         float x = r.ReadSingle(), z = r.ReadSingle(), h = r.ReadSingle();
@@ -132,7 +142,7 @@ public sealed class HewanForestImporter : ScriptedImporter
 
     // Use vertex membership from the original sweep, not a distance to a
     // trunk. Overlapping branches, nearby boulders and bamboo stay distinct.
-    static Vector3Int Key(Vector3 v) => Vector3Int.RoundToInt(v * 1000f);
+    internal static Vector3Int Key(Vector3 v) => Vector3Int.RoundToInt(v * 1000f);
 
     sealed class Part
     {
@@ -150,6 +160,8 @@ public sealed class HewanForestImporter : ScriptedImporter
         using var normals = new NativeArray<Vector3>(n, Allocator.Temp);
         using var colors = new NativeArray<Color32>(n, Allocator.Temp);
         using var uv = new NativeArray<Vector2>(n, Allocator.Temp);
+        bool hasTreeTone = batch.far && !foliage && data.HasVertexAttribute(VertexAttribute.TexCoord2);
+        using var tone = new NativeArray<Vector2>(hasTreeTone ? n : 0, Allocator.Temp);
         using var shape = new NativeArray<Vector2>(foliage ? n : 0, Allocator.Temp);
         using var indices = new NativeArray<int>(data.GetSubMesh(0).indexCount, Allocator.Temp);
         data.GetVertices(points);
@@ -157,6 +169,7 @@ public sealed class HewanForestImporter : ScriptedImporter
         data.GetColors(colors);
         data.GetUVs(0, uv);
         if (foliage) data.GetUVs(1, shape);
+        if (hasTreeTone) data.GetUVs(2, tone);
         data.GetIndices(indices, 0);
 
         var owners = new Dictionary<Vector3Int,int>();
@@ -205,7 +218,7 @@ public sealed class HewanForestImporter : ScriptedImporter
             var norm = new Vector3[count];
             var dye = new Color32[count];
             var coord = new Vector2[count];
-            var extra = foliage ? new Vector2[count] : null;
+            var extra = foliage || (hasTreeTone && i > 0) ? new Vector2[count] : null;
             for (int j = 0; j < count; j++)
             {
                 int v = part.vertices[j];
@@ -214,6 +227,7 @@ public sealed class HewanForestImporter : ScriptedImporter
                 dye[j] = colors[v];
                 coord[j] = uv[v];
                 if (foliage) extra[j] = shape[v];
+                else if (extra != null) extra[j] = tone[v];
             }
             if (count > 65535) mesh.indexFormat = IndexFormat.UInt32;
             mesh.vertices = pos;
@@ -221,6 +235,7 @@ public sealed class HewanForestImporter : ScriptedImporter
             mesh.colors32 = dye;
             mesh.uv = coord;
             if (foliage) mesh.uv2 = extra;
+            else if (extra != null) mesh.uv3 = extra;
             mesh.SetTriangles(part.triangles, 0);
             if (foliage) mesh.bounds = new Bounds(mesh.bounds.center, mesh.bounds.size + Vector3.one*.28f);
         }

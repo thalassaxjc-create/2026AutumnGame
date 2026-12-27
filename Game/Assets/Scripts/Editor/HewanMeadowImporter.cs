@@ -9,7 +9,7 @@ using UnityEngine;
 
 // Reimporting the density settings only updates the mesh subassets. Placement,
 // deletion and prefab overrides are owned by WorldScene, never by the importer.
-[ScriptedImporter(3, "hewanmeadow")]
+[ScriptedImporter(4, "hewanmeadow")]
 public sealed class HewanMeadowImporter : ScriptedImporter
 {
     internal const string Source = "Assets/Art/HewanVillage/HewanGrass.hewanmeadow";
@@ -24,9 +24,13 @@ public sealed class HewanMeadowImporter : ScriptedImporter
         {
             ctx.DependsOnArtifact(path);
             foreach (var f in AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponentsInChildren<MeshFilter>(true))
-                if (f.name.StartsWith("Town_Bracken_", StringComparison.Ordinal) || f.name is
+            {
+                if (f.name == "Town_CherryBank")
+                    HewanFoliageImporter.GrassPatch.KeepBank(ctx, f);
+                else if (f.name.StartsWith("Town_Bracken_", StringComparison.Ordinal) || f.name is
                     "Town_Rest_Balcony_Leaves" or "Town_Hills_-4_0_Leaves" or "Town_Hills_-4_1_Leaves")
                     models.Add(f.name, f);
+            }
         }
 
         foreach (string line in File.ReadLines(ctx.assetPath))
@@ -99,6 +103,7 @@ sealed partial class HewanFoliageImporter
 {
     internal sealed class GrassPatch
     {
+        enum Part { Grass, Canopy, Bank }
         readonly FoliageMesh data;
 
         public GrassPatch(Vector3 pivot)
@@ -118,19 +123,28 @@ sealed partial class HewanFoliageImporter
         public void AddForest(MeshFilter source, Vector3 pivot)
         {
             var flip = Matrix4x4.Scale(new Vector3(-1, 1, -1));
-            Append(source.sharedMesh, Matrix4x4.Translate(-pivot) * flip * source.transform.localToWorldMatrix, true);
+            Append(source.sharedMesh, Matrix4x4.Translate(-pivot) * flip * source.transform.localToWorldMatrix, Part.Grass);
         }
 
         public static void KeepCanopy(AssetImportContext ctx, MeshFilter source)
         {
             var patch = new GrassPatch();
-            patch.Append(source.sharedMesh, Matrix4x4.identity, false);
+            patch.Append(source.sharedMesh, Matrix4x4.identity, Part.Canopy);
             patch.Save(ctx, "Canopy_" + source.name);
+        }
+
+        // The editable shrubs supply their own stems. Keep the source FBX intact
+        // and retain the mesh name used by HewanScenery.SurfaceKind for this bank.
+        public static void KeepBank(AssetImportContext ctx, MeshFilter source)
+        {
+            var patch = new GrassPatch();
+            patch.Append(source.sharedMesh, Matrix4x4.identity, Part.Bank);
+            patch.Save(ctx, source.name);
         }
 
         // FBX mesh optimization can reorder vertices. Preserve UV2, colour and normals
         // by following the index buffer, even with Read/Write disabled on the FBX.
-        void Append(Mesh mesh, Matrix4x4 transform, bool grass)
+        void Append(Mesh mesh, Matrix4x4 transform, Part part)
         {
             if (mesh.subMeshCount != 1) throw new InvalidDataException(mesh.name);
             using var view = MeshUtility.AcquireReadOnlyMeshData(mesh);
@@ -140,25 +154,29 @@ sealed partial class HewanFoliageImporter
             using var normals = new NativeArray<Vector3>(count, Allocator.Temp);
             using var colors = new NativeArray<Color32>(count, Allocator.Temp);
             using var uv = new NativeArray<Vector2>(count, Allocator.Temp);
-            using var shape = new NativeArray<Vector2>(count, Allocator.Temp);
+            bool bank = part == Part.Bank;
+            using var shape = new NativeArray<Vector2>(bank ? 0 : count, Allocator.Temp);
             using var indices = new NativeArray<int>(m.GetSubMesh(0).indexCount, Allocator.Temp);
             m.GetVertices(points);
             m.GetNormals(normals);
             m.GetColors(colors);
             m.GetUVs(0, uv);
-            m.GetUVs(1, shape);
+            if (!bank) m.GetUVs(1, shape);
             m.GetIndices(indices, 0);
             var normalMatrix = transform.inverse.transpose;
             var map = new int[count];
             for (int i = 0; i < count; i++)
             {
-                if ((shape[i].x < 0) != grass) { map[i] = -1; continue; }
+                // HewanBackLane.py tags rocks with -1 and turf, blades and petals
+                // with -2 in UV0.y. The old woody sweeps alone use zero.
+                bool keep = bank ? uv[i].y < -.5f : (shape[i].x < 0) == (part == Part.Grass);
+                if (!keep) { map[i] = -1; continue; }
                 map[i] = data.positions.Count;
                 data.positions.Add(transform.MultiplyPoint3x4(points[i]));
                 data.normals.Add(normalMatrix.MultiplyVector(normals[i]).normalized);
                 data.colors.Add(colors[i]);
                 data.uv.Add(uv[i]);
-                data.shape.Add(shape[i]);
+                if (!bank) data.shape.Add(shape[i]);
             }
             for (int i = 0; i < indices.Length; i += 3)
             {
@@ -179,7 +197,7 @@ sealed partial class HewanFoliageImporter
             mesh.SetNormals(data.normals);
             mesh.SetColors(data.colors);
             mesh.SetUVs(0, data.uv);
-            mesh.SetUVs(1, data.shape);
+            if (data.shape.Count > 0) mesh.SetUVs(1, data.shape);
             mesh.SetTriangles(data.indices, 0);
             var bounds = mesh.bounds;
             bounds.Expand(.10f);

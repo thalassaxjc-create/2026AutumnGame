@@ -12,6 +12,7 @@ half3 CardLamp(Light lamp, InputData inputData, half3 dye)
 
 half3 CardLighting(Leaf i, half3 normalWS, Light sun)
 {
+    half3 extraSun = VillageSplitSun(sun.color);
     bool blossom = i.shape.y > 3.5;
     half3 base = blossom ? _BloomSun.rgb : _CardBase.rgb;
     half3 first = blossom ? _BloomMid.rgb : _CardShade1.rgb;
@@ -57,7 +58,10 @@ half3 CardLighting(Leaf i, half3 normalWS, Light sun)
         color += dye * sky * bounce * _PrintEnvironmentDiffuseTint.rgb *
             (_PrintEnvironment.x * style * mask * .38h * (1.h - .7h * lit));
     }
-    color *= VillagePigment();
+    half incidence = saturate(dot(normalWS, sun.direction)) * sun.shadowAttenuation
+        * sun.distanceAttenuation * (1.h - blocked);
+    // The painted foliage already includes sun-facing strokes.
+    color = VillageDaylight(color * VillagePigment(), extraSun * .66h, incidence);
 #if defined(_ADDITIONAL_LIGHTS)
     InputData inputData = (InputData)0;
     inputData.positionWS = i.ws;
