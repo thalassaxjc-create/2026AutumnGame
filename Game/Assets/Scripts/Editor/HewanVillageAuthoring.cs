@@ -20,6 +20,124 @@ internal sealed class HewanVillageAuthoring
     const string Trades = "Assets/Resources/Rendering/RiverTrades.fbx";
     const string Display = "河湾 · Town";
     internal const string HouseModels = Prefabs + "/共用房型";
+    const string Props = Art + "/Props";
+
+    [MenuItem("宣纸帘/河湾场景/打开摆件预制体")]
+    static void ShowProps()
+    {
+        var folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(Props);
+        Selection.activeObject = folder;
+        EditorGUIUtility.PingObject(folder);
+    }
+
+    [MenuItem("宣纸帘/河湾场景/定位下一件同款摆件")]
+    static void LocateProp()
+    {
+        var selected = Selection.activeGameObject;
+        if (!selected) { ShowProps(); return; }
+        if (!EditorUtility.IsPersistent(selected))
+            selected = PrefabUtility.GetNearestPrefabInstanceRoot(selected) ?? selected;
+        var original = PrefabUtility.GetCorrespondingObjectFromOriginalSource(selected);
+        var model = original ? original : selected;
+        var path = AssetDatabase.GetAssetPath(model);
+        if (string.IsNullOrEmpty(path) || !path.StartsWith(Props + "/", StringComparison.Ordinal))
+        {
+            ShowProps();
+            return;
+        }
+        var scene = SceneManager.GetSceneByPath(SceneTransitionState.WorldScenePath);
+        if (!scene.isLoaded || PrefabStageUtility.GetCurrentPrefabStage() != null)
+        {
+            Debug.Log("请在 WorldScene 中定位摆件。");
+            return;
+        }
+        var matches = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+            .Where(t => PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject) &&
+                        PrefabUtility.GetCorrespondingObjectFromOriginalSource(t.gameObject) == model)
+            .Select(t => t.gameObject).ToList();
+        if (matches.Count == 0)
+        {
+            Debug.Log($"场景中没有放置「{model.name}」。", model);
+            return;
+        }
+        Selection.activeGameObject = matches[(matches.IndexOf(selected) + 1) % matches.Count];
+        EditorGUIUtility.PingObject(Selection.activeGameObject);
+        SceneView.lastActiveSceneView?.FrameSelected();
+    }
+
+    [MenuItem("宣纸帘/河湾场景/切换摆件组合")]
+    static void ChoosePropStyle()
+    {
+        var selected = Selection.activeGameObject;
+        var root = selected && !EditorUtility.IsPersistent(selected)
+            ? PrefabUtility.GetNearestPrefabInstanceRoot(selected) : null;
+        var menu = root ? PropMenu(root) : null;
+        if (menu == null)
+        {
+            Debug.Log("请在场景里选择陶罐、竹筐、食盆、花盆、晒盘、纸灯笼或宫灯。");
+            return;
+        }
+        menu.ShowAsContext();
+    }
+
+    internal static GenericMenu PropMenu(GameObject root)
+    {
+        var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(root);
+        if (!source || !AssetDatabase.GetAssetPath(source).StartsWith(Props + "/", StringComparison.Ordinal))
+            return null;
+        string kind = source.name;
+        if (kind is not ("陶罐" or "竹筐" or "花盆" or "食盆" or "晒盘" or "纸灯笼" or "宫灯"))
+            return null;
+
+        // Match authored children even if the instance was renamed. Ignore added objects.
+        var parts = root.transform.Cast<Transform>()
+            .Select(t => (instance: t.gameObject, original: PrefabUtility.GetCorrespondingObjectFromOriginalSource(t)))
+            .Where(p => p.original && p.original.parent == source.transform).ToArray();
+        var menu = new GenericMenu();
+        void Option(string label, params string[] enabled)
+        {
+            bool Active(Transform part) => enabled.Contains(part.name);
+            bool current = parts.All(p => p.instance.activeSelf == Active(p.original));
+            menu.AddItem(new GUIContent(label), current, () =>
+            {
+                foreach (var (item, part) in parts)
+                {
+                    if (!item || !part || item.activeSelf == Active(part)) continue;
+                    Undo.RecordObject(item, "切换摆件组合");
+                    item.SetActive(Active(part));
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(item);
+                }
+            });
+        }
+
+        if (kind is not ("纸灯笼" or "宫灯")) Option("空");
+        foreach (var part in parts)
+        {
+            var label = part.original.name;
+            if (kind == "花盆" && label == "花朵") Option("绿叶和花朵", "绿叶", "花朵");
+            else Option(label, label);
+        }
+
+        if (kind is "陶罐" or "花盆" or "食盆" or "晒盘")
+        {
+            var target = kind == "晒盘" ? parts.FirstOrDefault(p => p.original.name == "晾晒物").instance : root;
+            if (!target || !target.TryGetComponent<MeshRenderer>(out var renderer)) return menu;
+            foreach (var id in AssetDatabase.FindAssets("t:Material", new[] { Art + "/PropMaterials" }))
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(id));
+                if (!mat) continue;
+                menu.AddItem(new GUIContent("配色/" + mat.name), renderer.sharedMaterial == mat, () =>
+                {
+                    if (!renderer || !mat) return;
+                    Undo.RecordObject(renderer, "切换摆件配色");
+                    renderer.sharedMaterial = mat;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+                });
+            }
+        }
+        return menu;
+    }
 
     // An exterior keeps the lot's own colliders and decorations. Edit the nested
     // model asset to change the same elevation on all the other lots as well.

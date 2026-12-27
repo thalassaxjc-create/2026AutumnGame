@@ -52,6 +52,23 @@ public sealed class VillageAtmosphereTests
             int lamps = Count<Light>();
             using (var rig = new VillageLighting(camera))
             {
+                rig.Apply(6);
+                Assert.That(Shader.GetGlobalVector("_VillageWeather").z, Is.Zero);
+                Assert.That(Shader.GetGlobalVector("_VillageAir").y, Is.EqualTo(.62f).Within(.0001f));
+                rig.Apply(7.5f);
+                Assert.That(Shader.GetGlobalVector("_VillageWeather").z, Is.EqualTo(1));
+                Assert.That(Shader.GetGlobalVector("_VillageAir").y, Is.EqualTo(.30f).Within(.0001f));
+                rig.Apply(15);
+                var afternoon = Shader.GetGlobalVector("_VillageHorizon");
+                var afternoonSun = sun.transform.rotation;
+                rig.Apply(16.5f);
+                Assert.That(Shader.GetGlobalVector("_VillageHorizon"), Is.EqualTo(afternoon));
+                Assert.That(Shader.GetGlobalVector("_VillageWeather").z, Is.EqualTo(1));
+                Assert.That(Quaternion.Angle(afternoonSun, sun.transform.rotation), Is.GreaterThan(10));
+                rig.Apply(17);
+                Assert.That(Shader.GetGlobalVector("_VillageHorizon").x, Is.GreaterThan(afternoon.x));
+                Assert.That(Shader.GetGlobalVector("_VillageWeather").z, Is.InRange(.01f, .99f));
+                Assert.That(Shader.GetGlobalVector("_VillageAir").z, Is.EqualTo(11));
                 rig.Apply(12);
                 Assert.That(RenderSettings.skybox, Is.EqualTo(Resources.Load<Material>("Rendering/VillageSky")));
                 Assert.That(ShaderUtil.ShaderHasError(RenderSettings.skybox.shader), Is.False);

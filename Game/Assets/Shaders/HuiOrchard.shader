@@ -14,6 +14,9 @@ Shader "GuiLian/Orchard sprays"
         _ShadeAmount("Violet Amount", Range(0,1)) = .33
         _Backlight("Warm Transmission", Color) = (1,.805,.32,1)
         _BackAmount("Transmission Amount", Range(0,1)) = .46
+        [Header(Tree Canopy)]
+        _CanopyGlobalLighting("树冠全局光照影响 / Canopy Global Lighting", Range(0,1)) = .65
+        _LeafBrush("手绘笔触强度 / Brush Variation", Range(0,1.5)) = 1
         [Header(Blender Leaf Cards)]
         [NoScaleOffset] _CardMask("Leaf brush mask (R)", 2D) = "black" {}
         _CardBase("Leaf local colour", Color) = (.61961,.78039,.47843,1)
@@ -33,7 +36,6 @@ Shader "GuiLian/Orchard sprays"
         _BloomMid("Blossom Midtone", Color) = (.94,.61,.54,1)
         _BloomShade("Blossom Shadow", Color) = (.65,.40,.42,1)
         _LeafVariation("Leaf Hue and Chroma", Range(0,1)) = .38
-        _LeafBrush("Brush Variation", Range(0,1.5)) = 1
     }
     SubShader
     {
@@ -49,7 +51,7 @@ Shader "GuiLian/Orchard sprays"
             half4 _CardBase, _CardShade1, _CardShade2, _CardAOColor, _BloomAOColor;
             half _CardAOAmount, _CardTransparency, _CardCutoff, _CardSoftness;
             half4 _GrassRoot, _GrassTip, _CrownLow, _CrownHigh, _Shade, _Backlight;
-            half _Cutoff, _ShadeAmount, _BackAmount;
+            half _Cutoff, _ShadeAmount, _BackAmount, _CanopyGlobalLighting;
             half4 _LeafSun, _LeafMid, _LeafShade, _BloomSun, _BloomMid, _BloomShade;
             half _LeafBrush, _LeafVariation, _GrassContrast, _GrassNormal;
         CBUFFER_END
@@ -177,7 +179,12 @@ Shader "GuiLian/Orchard sprays"
                     return half4(SceneStyleAir(CardLighting(i, n, sun), i.ws), 1);
                 bool meadow = i.shape.x < 0;
                 bool canopy = abs(i.shape.y) > .5;
+                // Riverbank shrubs use +/-0.75. Grass carries negative heights.
+                bool tree = !meadow && abs(i.shape.y) > .875;
+                half influence = tree ? saturate(_CanopyGlobalLighting) : 1.h;
                 half height = smoothstep(.03h, .97h, i.shape.x);
+                half3 localPaint = 0;
+                half3 strokeTint = 1.h;
                 half3 dye;
                 if (meadow)
                 {
@@ -185,16 +192,14 @@ Shader "GuiLian/Orchard sprays"
                 }
                 else if (canopy)
                 {
-                    // Hand-painted crowns include sun and shadow in the palette.
-                    // UV2.y +/-0.75 is reserved for the riverbank shrubs.
-                    bool tree = abs(i.shape.y) > .875;
-                    dye = PaintCanopy(c, i.shape, i.paper, i.uv.z, n, sun, tree);
-                    if (tree) return half4(VillageAir(dye, i.ws), 1);
+                    half3 pigment;
+                    localPaint = PaintCanopy(c, i.shape, i.paper, i.uv.z, n, sun, tree, pigment, strokeTint);
+                    dye = tree ? pigment : localPaint;
                 }
                 else
                     dye = (c.rgb*half3(.88,1.,1.08)+half3(.004,.014,.013))
                         * lerp(.90h,1.14h,saturate(i.uv.z)) * lerp(_CrownLow.rgb,_CrownHigh.rgb,height);
-                if (!meadow)
+                if (!meadow && !tree)
                 {
                     // Cool the distant foliage pigment without greying out the sun and lamps.
                     half ridge = smoothstep(65.,84.,i.ws.z) * smoothstep(3.,12.,i.ws.y);
@@ -204,7 +209,13 @@ Shader "GuiLian/Orchard sprays"
                 }
                 half3 sky = half3(.41,.54,.63)*VillagePigment()*(1.-.39*_VillageAir.w);
                 half3 key = .54h*sun.color*(.24h+.76h*sun.shadowAttenuation);
-                half3 painted = SceneStyleLight(dye*(sky+key),dye,i.ws,n,i.clipPos,meadow ? 1.h : 0.h);
+                // Thin overlapping sprays need weaker cast shadows, contact AO and shadow borders.
+                half shadowResponse = tree ? .28h : 1.h;
+                half3 original = tree ? localPaint : dye * (sky + key);
+                half3 painted = SceneStyleLight(original, dye, i.ws, n, i.clipPos,
+                    meadow ? 1.h : 0.h, shadowResponse, influence);
+                // Apply one shared layer of brushwork after both lighting paths, before fog.
+                painted *= strokeTint;
                 if (!meadow && !canopy)
                 {
                     half ndl = dot(n, sun.direction);
@@ -220,7 +231,7 @@ Shader "GuiLian/Orchard sprays"
                     painted += _Backlight.rgb * sun.color * _BackAmount * warmth
                         * (.22h + .78h * height) * (.42h + .58h * sqrt(saturate(value))) * (1 - _VillageAir.w);
                 }
-                return half4(SceneStyleAir(painted,i.ws),1);
+                return half4(SceneStyleAir(painted, i.ws, influence), 1);
             }
             ENDHLSL
         }

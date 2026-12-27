@@ -6,19 +6,26 @@
 float _GameSoftIllustration;
 
 // Match URP Lit's per-fragment fog depth on large leaves, hills and steps.
-half3 SceneStyleAir(half3 color, float3 ws)
+half3 SceneStyleAir(half3 color, float3 ws, half fogWeight)
 {
     half fog = InitializeInputDataFog(float4(ws, 1), 0);
-    return MixFog(VillageAir(color, ws), fog);
+    half3 air = VillageAir(color, ws);
+    return lerp(air, MixFog(air, fog), fogWeight);
+}
+
+half3 SceneStyleAir(half3 color, float3 ws)
+{
+    return SceneStyleAir(color, ws, 1.h);
 }
 
 // Procedural meshes keep their own UVs, pigment and silhouette. Feed their
 // unlit dye through the same light response as the village's Lit materials.
 // Blend against the authored lighting instead of shading a lit color twice.
 half3 SceneStyleLight(half3 original, half3 dye, float3 ws, half3 normalWS,
-                      float4 positionCS, half meadow)
+                      float4 positionCS, half meadow, half shadowResponse, half influence)
 {
-    if (_PrintControls.x <= 0.0001) return original;
+    half strength = saturate(_PrintControls.x) * influence;
+    if (strength <= 0.0001h) return original;
     InputData data = (InputData)0;
     data.positionWS = ws;
     data.positionCS = positionCS;
@@ -36,10 +43,15 @@ half3 SceneStyleLight(half3 original, half3 dye, float3 ws, half3 normalWS,
 
     half3 styled;
     if (_GameSoftIllustration > 0.5)
-        styled = SoftFragment(data, surface, meadow, 1.h).rgb;
+        styled = SoftFragment(data, surface, meadow, shadowResponse).rgb;
     else
-        styled = PrintStylizedLighting(data, surface, meadow, 1.h);
-    return lerp(original, max(styled, 0), saturate(_PrintControls.x));
+        styled = PrintStylizedLighting(data, surface, meadow, shadowResponse);
+    return lerp(original, max(styled, 0), strength);
+}
+
+half3 SceneStyleLight(half3 original, half3 dye, float3 ws, half3 normalWS, float4 positionCS, half meadow)
+{
+    return SceneStyleLight(original, dye, ws, normalWS, positionCS, meadow, 1.h, 1.h);
 }
 
 half3 SceneStyleLight(half3 original, half3 dye, float3 ws, half3 normalWS, float4 positionCS)

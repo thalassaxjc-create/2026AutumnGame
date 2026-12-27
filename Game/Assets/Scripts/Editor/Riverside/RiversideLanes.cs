@@ -10,12 +10,13 @@ namespace GuiLian.Riverside
     {
         static readonly Vector2 SouthBend=new(-22.80f,-30.46f);
         readonly List<Vector2[]> paved = new();
+        readonly List<Rect> pavedReach = new();
 
         internal const string RoadMaterialPath = ArtPath + "/MossyRoad/MossyRoad.mat";
         Material roadMaterial;
         Texture2D roadMask;
 
-        void Paths(Transform parent)
+        void WithRoadMask(Action build)
         {
             roadMaterial = AssetDatabase.LoadAssetAtPath<Material>(RoadMaterialPath);
             if (!roadMaterial) throw new InvalidOperationException("缺少道路材质 " + RoadMaterialPath);
@@ -28,7 +29,7 @@ namespace GuiLian.Riverside
                 if (!roadMask.LoadImage(System.IO.File.ReadAllBytes(mask)))
                     throw new InvalidOperationException("无法读取道路高度 " + mask);
                 roadMask.wrapMode = TextureWrapMode.Repeat;
-                BuildStreets(parent);
+                build();
             }
             finally
             {
@@ -37,20 +38,36 @@ namespace GuiLian.Riverside
             }
         }
 
-        void BuildStreets(Transform parent)
+        void Paths(Transform parent)
         {
             paved.Clear();
+            pavedReach.Clear();
             laneGraph.Clear();
-            void Road(string name, float width, params Vector2[] nodes) => Path(parent,name,width,nodes);
-            Flight south = Steps("南街石阶"), southYard = Steps("南院短阶"), middle = Steps("中街下阶");
-            Flight marketStair = Steps("望市长阶"), bridge = Steps("木桥迎客阶");
-            Flight lowerLi = Steps("李家下岭阶"), upperLi = Steps("李家上岭阶");
-            Flight tea = Steps("茶棚长阶"), grove = Steps("茶岭下阶");
             // Remove the former west spur when updating an existing village.
             var spur = parent.Find("药草巷");
             if (spur && spur.Find("Model")?.GetComponent<MeshFilter>()?.sharedMesh?.name == "药草巷")
                 UnityEngine.Object.DestroyImmediate(spur.gameObject);
 
+            var profiles = RiversideRoadProfiles.Load();
+            WithRoadMask(() => DefineRoads((name, width, nodes) => {
+                var shape = profiles?.Find(name) ?? new RiversideRoad(name, width, nodes);
+                laneGraph.Add(shape.nodes);
+                // The original pivot is stable even when moving the first point.
+                // Block resets the parent pivot, but preserves the child model's local offset.
+                var model = parent.Find(name + "/Model");
+                var shift = model ? model.localPosition : Vector3.zero;
+                Path(parent, shape, At(nodes[0]), shift:new Vector2(shift.x, shift.z));
+            }, laneGraph.Add));
+        }
+
+        // One source of truth for both the existing village bake and the Scene tool.
+        static void DefineRoads(Action<string,float,Vector2[]> add, Action<Vector2[]> link = null)
+        {
+            void Road(string name, float width, params Vector2[] nodes) => add(name,width,nodes);
+            Flight south = Steps("南街石阶"), southYard = Steps("南院短阶"), middle = Steps("中街下阶");
+            Flight marketStair = Steps("望市长阶"), bridge = Steps("木桥迎客阶");
+            Flight lowerLi = Steps("李家下岭阶"), upperLi = Steps("李家上岭阶");
+            Flight tea = Steps("茶棚长阶"), grove = Steps("茶岭下阶");
             // Both side streets meet the same centreline below the landing.
             var lower = marketStair.Foot - marketStair.Forward * 2.22f;
             var upper = marketStair.Head + marketStair.Forward * 2.40f;
@@ -67,7 +84,7 @@ namespace GuiLian.Riverside
             Road("药铺街",approachWidth,upper,marketCorner);
             var bridgeTurn = upper + marketStair.Right * (approachWidth * .5f) - marketStair.Forward * .6f;
             Road("市桥街",3.85f,bridgeTurn,bridge.Head,bridge.Foot,BridgeA);
-            laneGraph.Add(new[]{upper,bridgeTurn});
+            link?.Invoke(new[]{upper,bridgeTurn});
             Road("南门石埠",1.93f,new(-10.40f,-37.49f),new(-14.74f,-38.88f),new(-18.9f,-40.49f),
                 new(-22.15f,-40.85f),new(-25.83f,-40.79f));
             var front=Steps("正院门阶");
@@ -76,7 +93,7 @@ namespace GuiLian.Riverside
             Road("南院小巷",3.40f,new(FrontX,-30.46f),southYard.Foot,southYard.Head,yardJunction,front.Foot);
             Road("院门巷",3.34f,new(4,-16),new(-2.5f,-16.16f),new(-4.78f,-17.35f),
                 new(-8.05f,-21.67f),new(-11.42f,-23.48f),yardJunction);
-            WorkshopPaths(parent);
+            WorkshopPaths(add);
             Road("檐下巷",2.74f,yardJunction,new(-20.4f,-23.43f),new(-25.2f,-21.90f),
                 new(-29.40f,-19.6f),new(-30.54f,BackZ));
             Road("李家山径",2.7f,junction,new(5.5f,junction.y),new(-1.5f,13.65f),
@@ -87,7 +104,7 @@ namespace GuiLian.Riverside
                 new(-20.65f,27.14f),new(-23.4f,25.4f));
             Road("府前巷",2.7f,junction,new(17.3f,junction.y),new(20.28f,15.08f),new(25.4f,13.59f));
             Road("桥东驿道",3.2f,BridgeB,new(40,41.6f),new(44.2f,43.9f),new(47.0f,44.8f));
-            GardenPaths(parent);
+            GardenPaths(add);
         }
 
         // Only the texture follows the rounded spine. Keep the original corridor,
@@ -158,8 +175,10 @@ namespace GuiLian.Riverside
         float StreetClearance(Vector2 p)
         {
             float best=cornerReach*cornerReach;
-            foreach(var cell in paved)
+            for(int i=0; i<paved.Count; i++)
             {
+                if(!pavedReach[i].Contains(p)) continue;
+                var cell=paved[i];
                 bool inside=true;
                 Vector2 a=cell[^1];
                 foreach(var b in cell)
@@ -175,39 +194,50 @@ namespace GuiLian.Riverside
             return Mathf.Sqrt(best);
         }
 
+        internal static bool StairSpan(Vector2 a, Vector2 b) => Array.Exists(Flights, f =>
+            (a==f.Head && b==f.Foot) || (a==f.Foot && b==f.Head));
+
+        internal static Vector2 RoadAcross(Vector2[] nodes, int i)
+        {
+            Vector2 Direction(int j)=>(nodes[j+1]-nodes[j]).normalized;
+            Vector2 dir=Direction(Mathf.Min(i,nodes.Length-2));
+            foreach (var f in Flights)
+                if(nodes[i]==f.Head || nodes[i]==f.Foot)
+                    return Vector2.Dot(dir,f.Forward)>0 ? f.Right : -f.Right;
+            if(i>0 && i<nodes.Length-1)
+            {
+                var tangent=(Direction(i-1)+dir).normalized;
+                dir=tangent/Mathf.Max(.78f,Vector2.Dot(tangent,dir));
+            }
+            return new Vector2(dir.y,-dir.x);
+        }
+
         // Corridor polygons double as a cutting jig. Later lanes butt into the edges
         // of earlier ones, instead of overlaying a second set of stones at a fork.
-        void Path(Transform parent, string name, float width, Vector2[] nodes)
+        // With neither a parent nor a buffer, only collect the cut polygons.
+        void Path(Transform parent, RiversideRoad shape, Vector3 origin, Mesh buffer = null,
+            Vector2 shift = default)
         {
-            laneGraph.Add(nodes);
-            Vector3 origin=At(nodes[0]);
+            var name=shape.name;
+            var nodes=shape.nodes;
+            bool outlineOnly=!parent && !buffer;
             var strip=new List<Vector2[]>();
+            // All earlier cut polygons live in village XZ. Bring them into this
+            // road's authoring coordinates without moving its prefab or stair anchors.
+            var cuts = outlineOnly || shift == Vector2.zero ? paved
+                : paved.ConvertAll(cell => Array.ConvertAll(cell, p => p - shift));
             // Terrace stone caps sit at +.0425 m. Keep about 8 cm of exposed
             // paving above them and leave the toe below the ground plane.
             const float inset=.12f,roadTop=.122f;
-            var coordinates = LaneCoordinates(nodes);
+            var coordinates = outlineOnly ? null : LaneCoordinates(nodes);
             var uvScale=roadMaterial.GetTextureScale("_BaseMap");
             var uvOffset=roadMaterial.GetTextureOffset("_BaseMap");
             Vector2 Direction(int i)=>(nodes[i+1]-nodes[i]).normalized;
-            Vector2 Across(int i)
-            {
-                Vector2 dir=Direction(Mathf.Min(i,nodes.Length-2));
-                foreach (var f in Flights)
-                    if(nodes[i]==f.Head || nodes[i]==f.Foot)
-                        return Vector2.Dot(dir,f.Forward)>0 ? f.Right : -f.Right;
-                if(i>0 && i<nodes.Length-1)
-                {
-                    var tangent=(Direction(i-1)+dir).normalized;
-                    dir=tangent/Mathf.Max(.78f,Vector2.Dot(tangent,dir));
-                }
-                return new Vector2(dir.y,-dir.x);
-            }
-
-            bool Stair(int i) => Array.Exists(Flights, f =>
-                (nodes[i]==f.Head && nodes[i+1]==f.Foot) || (nodes[i]==f.Foot && nodes[i+1]==f.Head));
+            bool Stair(int i) => StairSpan(nodes[i],nodes[i+1]);
 
             var stoneUV=new Dictionary<Vector3,Vector2>();
-            var road = Block(parent,name,name,origin,m=>{
+            void Draw(RiversideMesh m)
+            {
                 for(int i=0;i<nodes.Length-1;i++)
                 {
                     Vector2 a=nodes[i], b=nodes[i+1];
@@ -221,21 +251,25 @@ namespace GuiLian.Riverside
                             throw new InvalidOperationException($"{name} 未接上石阶 {p}");
                     }
 
-                    Vector2 start=Across(i), end=Across(i+1);
-                    Vector2 V(float t,float u)=>Vector2.Lerp(a,b,t)+Vector2.Lerp(start,end,t)*(u-.5f)*(width-2*inset);
+                    Vector2 start=RoadAcross(nodes,i), end=RoadAcross(nodes,i+1);
+                    float w0=shape.widths[i], w1=shape.widths[i+1];
+                    // Interpolate the actual edges so varying widths meet at the same miter.
+                    Vector2 V(float t,float u)=>Vector2.Lerp(a,b,t)+(w0==w1
+                        ? Vector2.Lerp(start,end,t)*(u-.5f)*(w0-2*inset)
+                        : Vector2.Lerp(start*(w0-2*inset),end*(w1-2*inset),t)*(u-.5f));
                     var footprint=new[]{V(0,0),V(0,1),V(1,1),V(1,0)};
-                    float Radius(Vector2 p)
+                    float Radius(Vector2 p, float width)
                     {
-                        if(StreetClearance(p)<.1f || Array.Exists(Flights,f=>p==f.Foot || p==f.Head)) return 0;
+                        if(StreetClearance(p+shift)<.1f || Array.Exists(Flights,f=>p==f.Foot || p==f.Head)) return 0;
                         return Mathf.Min(.60f,Mathf.Min(width*.18f,length*.24f));
                     }
-                    float r0=i==0 ? Radius(a) : 0;
-                    float r1=i==nodes.Length-2 ? Radius(b) : 0;
+                    float r0=i==0 ? Radius(a,w0) : 0;
+                    float r1=i==nodes.Length-2 ? Radius(b,w1) : 0;
                     float t0=r0/length,t1=1-r1/length;
                     var bed=new[]{V(t0,0),V(t0,1),V(t1,1),V(t1,0)};
                     strip.Add(bed);
                     Vector3 Top(Vector2 v) => Point(v,level+roadTop)-origin;
-                    var cutters = paved.FindAll(other => Overlaps(other,footprint));
+                    var cutters = outlineOnly ? null : cuts.FindAll(other => Overlaps(other,footprint));
                     void Tile(List<Vector2> polygon)
                     {
                         var pieces=new List<List<Vector2>>{polygon};
@@ -274,12 +308,13 @@ namespace GuiLian.Riverside
                             Tile(new List<Vector2>{V(from,u),V(from,u+.5f),V(to,u+.5f),V(to,u)});
                         }
                     }
-                    Surface(t0,t1);
+                    if(!outlineOnly) Surface(t0,t1);
 
                     // The central strip stops short of the silhouette. The last
                     // handspan is a chipped stone rim, cut back at actual UV joints.
                     void Verge(Vector2 from, Vector2 to, Vector2 outA, Vector2 outB, bool cap=false)
                     {
+                        if(outlineOnly) return;
                         float length = Vector2.Distance(from,to);
                         int count = Mathf.Max(1,Mathf.CeilToInt(length/.071f));
                         var profile = new float[count+1];
@@ -290,7 +325,7 @@ namespace GuiLian.Riverside
                             Vector2 outward=Vector2.Lerp(outA,outB,t);
                             // Flare only the approach to a junction. Sample the displaced
                             // rim so its breaks still register with the texture's joints.
-                            float tTurn=cap ? 0 : 1-StreetClearance(edge)/cornerReach;
+                            float tTurn=cap ? 0 : 1-StreetClearance(edge+shift)/cornerReach;
                             float flare=.90f*tTurn*tTurn*tTurn;
                             Vector2 p=edge+outward*(inset+flare);
                             Vector2 uv=Vector2.Scale(coordinates(p),uvScale)+uvOffset;
@@ -299,6 +334,7 @@ namespace GuiLian.Riverside
                             float drift=Mathf.PerlinNoise(82.7f+p.x*.55f,93.8f+p.y*.55f);
                             float wear=Mathf.PerlinNoise(36.7f+p.x*2.9f,58.3f+p.y*2.9f);
                             float extent=.143f+.22f*(stone-.56f)+.32f*(drift-.5f)+.083f*(wear-.5f);
+                            if(shape.roughness!=1f) extent=inset+(extent-inset)*shape.roughness;
                             profile[j]=Mathf.Clamp(extent,.014f,.295f)*(cap ? .45f : 1)+flare;
                         }
 
@@ -357,6 +393,7 @@ namespace GuiLian.Riverside
                         Vector2 right=Vector2.MoveTowards(f,e,radius);
                         var cap=new[]{x,(x+2*e+left)*.25f,left,right,(right+2*f+y)*.25f,y};
                         strip.Add(cap);
+                        if(outlineOnly) return;
                         Tile(new List<Vector2>(cap));
                         Vector2 side=first ? -side0 : side1;
                         var normals=new[]{side,(side+outward).normalized,outward,outward,(outward-side).normalized,-side};
@@ -366,18 +403,41 @@ namespace GuiLian.Riverside
                     if(i==0 || Stair(i-1)) Cap(true,r0);
                     if(i==nodes.Length-2 || Stair(i+1)) Cap(false,r1);
                 }
-                ShoulderStones(m,name,origin,stoneUV);
-            });
+                if(!outlineOnly) ShoulderStones(m,name,origin,stoneUV);
+            }
+
+            Transform model=null;
+            Mesh mesh=buffer;
+            if(parent)
+            {
+                model=Block(parent,name,name,origin,Draw).Find("Model");
+                mesh=model.GetComponent<MeshFilter>().sharedMesh;
+            }
+            else
+            {
+                var brush=new RiversideMesh();
+                Draw(brush);
+                if(buffer) brush.Bake(name,buffer);
+            }
+            // Skip distant cutting polygons in the per-sample verge loop.
+            foreach (var cell in strip)
+            {
+                if (shift != Vector2.zero)
+                    for (int j=0; j<cell.Length; j++) cell[j]+=shift;
+                Vector2 min=cell[0], max=min;
+                foreach (var v in cell) { min=Vector2.Min(min,v); max=Vector2.Max(max,v); }
+                pavedReach.Add(Rect.MinMaxRect(min.x-cornerReach,min.y-cornerReach,max.x+cornerReach,max.y+cornerReach));
+            }
             paved.AddRange(strip);
+            if(outlineOnly) return;
 
             // Use the same mapping on the road surface, chipped rim and height samples.
-            var model = road.Find("Model");
-            var mesh = model.GetComponent<MeshFilter>().sharedMesh;
             mesh.uv = Array.ConvertAll(mesh.vertices, p => stoneUV.TryGetValue(p,out var uv)
                 ? uv : coordinates(new Vector2(p.x+origin.x, p.z+origin.z)));
             // Keep the bevel in relief without a continuous black line at low sun.
             mesh.normals = Array.ConvertAll(mesh.normals, n => Vector3.Lerp(n,Vector3.up,.53f).normalized);
             mesh.RecalculateTangents();
+            if(!model) return;
             EditorUtility.SetDirty(mesh);
             var renderer = model.GetComponent<MeshRenderer>();
             if (renderer.sharedMaterial == roadMaterial) return;

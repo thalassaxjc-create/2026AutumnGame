@@ -24,28 +24,28 @@ namespace GuiLian.Riverside
         static Vector2 WorkLanding => WorkshopGround(MainDoor,YardLane);
         static Vector2 WestLanding => WorkshopGround(SideLane,0);
 
-        void WorkshopPaths(Transform streets)
+        static void WorkshopPaths(System.Action<string,float,Vector2[]> road)
         {
             var fork=Steps("篾匠巷石阶");
             var lower=Steps("后巷石阶");
             var gate=Steps("西后门阶");
             // Start at the front door and keep both arms of the apron on the
             // valley floor. No section crosses the retaining wall diagonally.
-            Path(streets,"篾匠巷",3.44f,new Vector2[]{
+            road("篾匠巷",3.44f,new Vector2[]{
                 new(10,0),new(3,-.1f),new(-5,-.1f),new(-12,.6f),new(-19.2f,2.34f),
                 fork.Head,fork.Foot,new(-28.9f,2.34f),new(-32.1f,1.4f),new(-33.6f,-1.7f),
                 new(-34.55f,-5.96f),WorkLanding,WorkshopGround(-2.3f,YardLane),
                 WorkshopGround(-8.64f,YardLane),WorkshopGround(SideLane,-5.41f),WestLanding});
-            Path(streets,"工坊门径",2.65f,new Vector2[]{WorkLanding,WorkshopGround(MainDoor,DoorFront)});
-            Path(streets,"回竹巷",3.14f,new Vector2[]{
+            road("工坊门径",2.65f,new Vector2[]{WorkLanding,WorkshopGround(MainDoor,DoorFront)});
+            road("回竹巷",3.14f,new Vector2[]{
                 WorkLanding,new(-37.1f,-11.8f),new(-36.88f,BackZ),new(-34.15f,-19.84f),
                 new(-32.55f,-22.85f),new(-29.65f,-26.95f),new(-26.1f,-29.6f),new(-23.65f,-30.46f),SouthBend+Vector2.right*1.3f});
-            Path(streets,"后门横巷",3.0f,new Vector2[]{
+            road("后门横巷",3.0f,new Vector2[]{
                 gate.Foot,lower.Head,lower.Foot,new(-36.88f,BackZ)});
-            Path(streets,"竹林小路",2.55f,new Vector2[]{WorkshopGround(-6.55f*ShopWidth,0),WestLanding,
+            road("竹林小路",2.55f,new Vector2[]{WorkshopGround(-6.55f*ShopWidth,0),WestLanding,
                 new(-57.52f,-3.95f),new(-58.34f,-1.72f),new(-58.15f,2.3f),
                 new(-57.6f,6.3f),new(-55.9f,8.8f)});
-            Path(streets,"林口横巷",2.64f,new Vector2[]{new(-28.9f,2.34f),new(-31.15f,5.18f),
+            road("林口横巷",2.64f,new Vector2[]{new(-28.9f,2.34f),new(-31.15f,5.18f),
                 new(-32.1f,7.9f),new(-34,13.5f),new(-43,20)});
         }
 

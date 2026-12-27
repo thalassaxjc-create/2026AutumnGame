@@ -58,10 +58,32 @@ float CanopyDab(float2 p, float footprint)
     return (id < .5 ? -1 : 1) * mask * (1 - smoothstep(.32, .86, footprint));
 }
 
-half3 PaintCanopy(half4 brush, float2 shape, float2 paper, half dye, half3 n, Light sun, bool tree)
+half3 CanopyPigment(half3 rgb, half variance, half hue, half chroma, half value)
 {
+    half luma = dot(rgb, half3(.213h,.715h,.072h));
+    half3 turn = cross(half3(.57735h,.57735h,.57735h), rgb);
+    rgb += variance * (turn * (.46h * hue) + (rgb - luma) * chroma);
+    return rgb * value;
+}
+
+half2 CanopyBands(half light)
+{
+    return half2(smoothstep(.16h, .26h, light), smoothstep(.48h, .575h, light));
+}
+
+half3 CanopyPalette(half3 shade, half3 mid, half3 lit, half2 bands)
+{
+    return lerp(lerp(shade, mid, bands.x), lit, bands.y);
+}
+
+half3 PaintCanopy(half4 brush, float2 shape, float2 paper, half dye, half3 n, Light sun,
+                  bool tree, out half3 albedo, out half3 strokeTint)
+{
+    strokeTint = 1.h;
     if (shape.y < -2.5)
     {
+        // Short woody shoots share the crown mesh, but keep a wood pigment.
+        albedo = half3(.15h,.082h,.032h);
         half facing = saturate(.45h + .55h * dot(n, sun.direction)) * sun.shadowAttenuation;
         half3 wood = lerp(half3(.052h,.029h,.016h), half3(.19h,.105h,.039h), facing);
         return wood * VillagePigment() * (1 - .67h * _VillageAir.w);
@@ -74,33 +96,39 @@ half3 PaintCanopy(half4 brush, float2 shape, float2 paper, half dye, half3 n, Li
     float2 grain = float2(paper.x + .26 * paper.y, paper.y - .47 * paper.x) * float2(8.3, 7.1);
     float dab = CanopyDab(grain + .38 * wash, max(fwidth(grain.x), fwidth(grain.y)));
     half accent = spray ? (brush.g - .5) * .36 + (brush.r - .5) * .44 + (brush.b - .5) * .1 : 0;
-    half light = dot(n, sun.direction) * .67 + .14 * n.x + (shape.x - .5) * .26 - .06;
-    if (tree) light -= (1 - sun.shadowAttenuation) * .24;
-    light += (wash * .18 + detail * (marks * .26 + .105 * dab + accent)) * _LeafBrush;
-    half lo = smoothstep(.16h, .26h, light);
-    half hi = smoothstep(.48h, .575h, light);
+    half form = dot(n, sun.direction) * .67 + .14 * n.x + (shape.x - .5) * .26 - .06;
+    half strokes = (wash * .18 + detail * (marks * .26 + .105 * dab + accent)) * _LeafBrush;
+    half2 formBands = CanopyBands(form);
     half3 shade = blossom ? _BloomShade.rgb : _LeafShade.rgb;
     half3 mid = blossom ? _BloomMid.rgb : _LeafMid.rgb;
     half3 lit = blossom ? _BloomSun.rgb : _LeafSun.rgb;
     // A restrained sky fill keeps the underside of neighbouring crowns distinct.
-    half fill = saturate(.52h * shape.x + .31h * n.y + .15h + .14h * wash);
-    shade = lerp(shade, mid, .28h * fill);
-    half3 rgb = lerp(lerp(shade, mid, lo), lit, hi);
+    half fill = .52h * shape.x + .31h * n.y + .15h;
+    half3 washedShade = lerp(shade, mid, .28h * saturate(fill + .14h * wash));
+    half3 rgb = CanopyPalette(washedShade, mid, lit, CanopyBands(form + strokes));
     // Shift hue mostly between clusters. A smaller local variation breaks
     // up flat areas without giving individual leaves unrelated colours.
     half variance = _LeafVariation * (blossom ? .55h : 1.h);
     half hue = (dye - .5h) * 1.8h + .52h * wash + .31h * accent;
     half chroma = .65h * wash + .32h * marks + .47h * accent;
-    half luma = dot(rgb, half3(.213h,.715h,.072h));
-    half3 turn = cross(half3(.57735h,.57735h,.57735h), rgb);
-    rgb += variance * (turn * (.46h * hue) + (rgb - luma) * chroma);
-    rgb *= 1 + .26 * (dye - .5) + _LeafBrush * (.15 * wash + detail * (.10 * marks + .09 * dab + .47 * accent));
+    half value = 1 + .26 * (dye - .5) + _LeafBrush * (.15 * wash + detail * (.10 * marks + .09 * dab + .47 * accent));
+    rgb = CanopyPigment(rgb, variance, hue, chroma, value);
+    // Global palette quantization and shadowing only see a clean height gradient.
+    albedo = lerp(mid, lit, .18h + .52h * smoothstep(.08h, .94h, shape.x));
     half back = saturate(-dot(n, sun.direction)) * shape.x;
-    rgb += _Backlight.rgb * _BackAmount * back * .24h * (1 - _VillageAir.w);
+    half3 transmission = _Backlight.rgb * _BackAmount * back * .24h * (1 - _VillageAir.w);
     // River shrubs still pass through SceneStyleLight as unlit dye.
-    if (!tree) return max(rgb, 0);
-    // Keep the palette in daylight and follow the village wash at dusk.
-    half3 key = lerp(half3(1,1,1), sun.color * .8h, .28h + .28h * hi);
-    return max(rgb, 0) * key * VillagePigment() * (1 - .48h * _VillageAir.w);
+    if (!tree) return max(rgb + transmission, 0);
+    // Compare the same form with and without paint. Neither sample contains
+    // cast shadows, AO or scene grading, so none can get baked into the strokes.
+    half3 plainShade = lerp(shade, mid, .28h * saturate(fill));
+    half3 plain = CanopyPalette(plainShade, mid, lit, formBands);
+    // Limit amplification when the artist picks a very dark shadow colour.
+    strokeTint = clamp(1.h + (rgb - plain) / max(plain, .018h), .25h, 2.5h);
+
+    // Cast shadows dim the whole form without moving the brush across a colour threshold.
+    half shadeFactor = lerp(.84h, 1.h, sun.shadowAttenuation);
+    half3 key = lerp(half3(1,1,1), sun.color * .8h, .28h + .28h * formBands.y);
+    return (plain * shadeFactor + transmission) * key * VillagePigment() * (1 - .48h * _VillageAir.w);
 }
 #endif

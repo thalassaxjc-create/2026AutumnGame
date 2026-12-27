@@ -56,15 +56,20 @@ public sealed class VillageLighting : IDisposable
         static Color Rgb(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
     }
 
+    const float MorningEnd = 7.5f;
+    const float SunsetStart = 16.5f;
+
     static readonly Key[] Day =
     {
         // hour  elevation / azimuth   energy   sun       sky       horizon   wash     low mist
         new( 6,    19, -76,   .86f, 0xffd28d, 0x7598b6, 0xb2c6d9, 0xf4efff, .62f),
-        new( 8,    33, -62,  1.12f, 0xffecab, 0x74aacc, 0xbddeeb, 0xfff9ef, .30f),
+        new(MorningEnd, 33, -62, 1.12f, 0xffecab, 0x74aacc, 0xbddeeb, 0xfff9ef, .30f),
         new(12,    49, -32,  1.29f, 0xfff6c8, 0x6eacda, 0xa2c3dd, 0xfcffff, .14f),
         new(15,    44,   9,  1.28f, 0xffefb4, 0x6ca8ce, 0xa9c7db, 0xfffaf1, .19f),
-        new(16,    37,  29,  1.21f, 0xffdc9e, 0x82adb5, 0xf6e2c0, 0xffefdd, .21f),
-        new(17,    27,  49,  1.03f, 0xffb877, 0x918da9, 0xffc499, 0xffdbb9, .39f),
+        // Hold the afternoon colours while the sun continues westward.
+        new(SunsetStart, 35, 38, 1.28f, 0xffefb4, 0x6ca8ce, 0xa9c7db, 0xfffaf1, .19f),
+        new(17,    30,  49,  1.21f, 0xffdc9e, 0x82adb5, 0xf6e2c0, 0xffefdd, .21f),
+        new(17.5f, 24,  60,  1.03f, 0xffb877, 0x918da9, 0xffc499, 0xffdbb9, .39f),
         new(18,    19,  71,   .85f, 0xff9f64, 0x645e88, 0xf5ad86, 0xffcfbd, .51f),
         new(19,    23,  97,   .58f, 0xb1c2e6, 0x394164, 0xb6898e, 0xb9bbdc, .48f),
         new(20,    34, 118,   .54f, 0xa5d2eb, 0x213452, 0x627f93, 0x90aedd, .35f),
@@ -170,14 +175,17 @@ public sealed class VillageLighting : IDisposable
             string anchor = t.name;
             switch (anchor)
             {
-                case "悬灯牌楼":
-                case "门前双灯":
+                // The editable exterior carries each pool of light on the lantern itself.
+                case "暮灯挂点" when scenery.SceneOwned:
+                    Lamp(t, t.parent ? t.parent.name : anchor, Vector3.zero);
+                    break;
+                case "悬灯牌楼" when !scenery.SceneOwned:
+                case "门前双灯" when !scenery.SceneOwned:
                     bool gate = anchor == "悬灯牌楼";
                     for (int side = -1; side <= 1; side += 2)
                         Lamp(t, anchor, gate ? new Vector3(side * 1.35f, 2.78f, -.73f)
                             : new Vector3(side * 1.53f, 1.66f, -.42f));
                     break;
-                case "附饰 · Teahouse" when scenery.SceneOwned:
                 case "王老板茶摊" when !scenery.SceneOwned:
                     Lamp(t, "王老板茶摊", new Vector3(-2.38f, 2.38f, -1.884f));
                     break;
@@ -287,7 +295,10 @@ public sealed class VillageLighting : IDisposable
         wash *= daylightTint;
         wash.a = 1f;
         Shader.SetGlobalVector(Pigment, wash.linear);
-        Shader.SetGlobalVector(Weather, new Vector4(multipliers.z, multipliers.w, 0, 0));
+        // Share the palette timing with the sky, mist and dappled light. Keep wind and lamps on game time.
+        float clearDay = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Day[0].hour, MorningEnd, hour))
+            * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(SunsetStart, 17.7f, hour)));
+        Shader.SetGlobalVector(Weather, new Vector4(multipliers.z, multipliers.w, clearDay, 0));
         Shader.SetGlobalVector(Air, new Vector4(outside ? 1 : 0, Mathf.Lerp(a.mist, b.mist, f), hour - 6, night));
         Shader.SetGlobalVector(Zenith, zenith.linear);
         Shader.SetGlobalVector(Horizon, horizon.linear);

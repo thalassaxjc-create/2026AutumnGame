@@ -21,7 +21,7 @@ half3 CardLighting(Leaf i, half3 normalWS, Light sun)
     half feather = blossom ? 0.h : _CardSoftness;
     half exposed = saturate(i.uv.z);
     half blocked = smoothstep(.07h, .78h + .16h * feather, 1.h - exposed) * _CardAOAmount;
-    half style = saturate(_PrintControls.x);
+    half style = saturate(_PrintControls.x) * saturate(_CanopyGlobalLighting);
     bool soft = _GameSoftIllustration > .5;
     half threshold = soft ? _SoftLighting.x : _PrintLighting.x;
     half softness = soft ? _SoftLighting.y : _PrintLighting.y;
@@ -35,7 +35,7 @@ half3 CardLighting(Leaf i, half3 normalWS, Light sun)
     half lit = smoothstep(.10h - spread, .83h + spread, direct) * energy;
     half3 dye = lerp(lerp(second, first, middle), base, lit);
     dye = lerp(dye, inner, blocked);
-    dye *= 1.h + (.62h - .24h * feather) * _LeafVariation * (i.uv.w - .5h);
+    half leafVariation = 1.h + (.62h - .24h * feather) * _LeafVariation * (i.uv.w - .5h);
 
     half3 sky = max(SampleSH(normalWS), 0);
     half ambient = dot(sky, half3(.213h,.715h,.072h));
@@ -77,6 +77,7 @@ half3 CardLighting(Leaf i, half3 normalWS, Light sun)
         color += CardLamp(lamp, inputData, dye);
     LIGHT_LOOP_END
 #endif
-    return max(color, 0);
+    // Keep the variation between painted cards out of the global colour quantization.
+    return max(color, 0) * leafVariation;
 }
 #endif

@@ -110,7 +110,11 @@ public static class WangTeaBuilder
             roof = ((GameObject)PrefabUtility.InstantiatePrefab(model, tea)).transform;
             roof.name = Stand;
         }
-        var parts = roof.GetComponentsInChildren<MeshRenderer>(true).ToDictionary(r => r.name);
+        // Nested props have their own materials and can repeat the same child names.
+        var parts = roof.GetComponentsInChildren<MeshRenderer>(true)
+            .Where(r => r.TryGetComponent<MeshFilter>(out var f) &&
+                        AssetDatabase.GetAssetPath(f.sharedMesh) == Folder + "WangTea.fbx")
+            .ToDictionary(r => r.name);
         roof.localPosition = Vector3.zero;
         roof.localRotation = Quaternion.identity;
         roof.localScale = Vector3.one;

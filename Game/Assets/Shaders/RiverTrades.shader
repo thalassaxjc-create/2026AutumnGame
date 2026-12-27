@@ -6,6 +6,8 @@ Shader "GuiLian/River Trades"
         [HideInInspector] _DstBlend("Destination", Float) = 0
         [HideInInspector] _ZWrite("Depth", Float) = 1
         [HideInInspector] _Veil("Visibility", Range(0,1)) = 1
+        _PropTint("摆件配色", Color) = (1,1,1,1)
+        _TrimTint("编织和饰边配色", Color) = (1,1,1,1)
     }
     SubShader
     {
@@ -16,6 +18,7 @@ Shader "GuiLian/River Trades"
         #include "Assets/Shaders/VillageAtmosphere.hlsl"
         #include "Assets/Shaders/HuiMaterials.hlsl"
         #include "Assets/Shaders/PaintedMeadow.hlsl"
+        half4 _PropTint, _TrimTint;
         struct Attributes
         {
             float3 position : POSITION;
@@ -58,7 +61,9 @@ Shader "GuiLian/River Trades"
             o.ws=Breeze(v);
             o.normal=TransformObjectToWorldNormal(v.normal);
             o.position=TransformWorldToHClip(o.ws);
-            o.paint=half4(SRGBToLinear(v.ink.rgb),v.hem.y);
+            // Alpha zero marks the plain glaze, one keeps the weave and trim detail.
+            half3 pigment = SRGBToLinear(v.ink.rgb) * lerp(_PropTint.rgb, _TrimTint.rgb, v.ink.a);
+            o.paint=half4(pigment,v.hem.y);
             float3 p=TransformObjectToWorld(v.position);
             o.weave=float2(p.x-.38*p.z,p.y+.19*p.z);
             return o;

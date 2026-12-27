@@ -4,11 +4,11 @@
 float4 _VillagePigment; // alpha is zero outside a live session
 float4 _VillageAir;     // exterior, low mist, game hours since dawn, night
 float4 _VillageZenith, _VillageHorizon, _VillageOrb;
-float4 _VillageWeather; // haze and cloud-shadow multipliers while the clock is active
+float4 _VillageWeather; // haze multiplier, cloud-shadow multiplier, clear daylight, unused
 
 float ClearDay()
 {
-    return smoothstep(0, 2, _VillageAir.z) * (1 - smoothstep(10, 11.7, _VillageAir.z));
+    return _VillageWeather.z;
 }
 
 half3 VillagePigment()
