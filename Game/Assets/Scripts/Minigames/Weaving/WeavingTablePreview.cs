@@ -89,6 +89,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
             music = gameObject.AddComponent<AudioSource>();
             clicks = gameObject.AddComponent<AudioSource>();
             music.playOnAwake = clicks.playOnAwake = false;
+            SceneBgmController.RouteRhythmMusic(music);
             music.priority = 32;
             clicks.priority = 16;
             taps = new[] { WoodSound(422), WoodSound(553), WoodSound(463, true), WoodSound(774), WoodSound(212) };

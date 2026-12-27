@@ -150,6 +150,7 @@ public sealed partial class LacquerMinigameController
     {
         musicSource = gameObject.AddComponent<AudioSource>();
         musicSource.playOnAwake = false;
+        SceneBgmController.RouteRhythmMusic(musicSource);
         musicSource.loop = false;
         musicSource.spatialBlend = 0f;
         musicSource.volume = 0.58f;
