@@ -1,9 +1,12 @@
 """Exercise unsafe paths and real Git index snapshots without touching the game."""
+import io
 import json
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 from unittest.mock import patch
 
@@ -94,6 +97,189 @@ class AudioPipelineTests(unittest.TestCase):
     def test_deleting_music_without_replacement_is_rejected(self):
         self.run_git("rm", self.source, self.source + ".meta")
         self.assertTrue(any("Exactly one" in e for e in pipeline.check_staged()["errors"]))
+
+    @staticmethod
+    def pcm_wave(bits=16, frames=48, extensible=False):
+        output = io.BytesIO()
+        with wave.open(output, "wb") as audio:
+            audio.setnchannels(2)
+            audio.setsampwidth(bits // 8)
+            audio.setframerate(48000)
+            audio.writeframes(b"\0" * frames * 2 * (bits // 8))
+        data = output.getvalue()
+        if extensible:
+            # Standard stereo PCM subtype in a WAVE_FORMAT_EXTENSIBLE header.
+            fmt = (struct.pack("<H", 0xFFFE) + data[22:36]
+                   + struct.pack("<HHI", 22, bits, 3)
+                   + bytes.fromhex("0100000000001000800000aa00389b71"))
+            chunks = b"fmt " + struct.pack("<I", len(fmt)) + fmt + data[36:]
+            data = b"RIFF" + struct.pack("<I", len(chunks) + 4) + b"WAVE" + chunks
+        return data
+
+    def stage_config(self):
+        self.write("tools/audio-manifest.json", json.dumps(self.config).encode())
+        self.run_git("add", "tools/audio-manifest.json")
+
+    def register_background_music(self, wav_pcm=False):
+        audio = "Game/Assets/Resources/Audio/Audio/BGM/workshop." + ("wav" if wav_pcm else "ogg")
+        mixer = "Game/Assets/Resources/Audio/Audio/Mixers/scene.mixer"
+        self.config["background_music"] = [{"id": "music.workshop", "target": audio,
+                                             "guid": "4" * 32, "dependencies": [mixer]}]
+        if wav_pcm:
+            self.config["background_music"][0].update(
+                delivery_format="wav_pcm", max_audio_bytes=1000,
+                budget_reason="User requested a lossless Unity import source; encode only at build time")
+        self.write("tools/audio-manifest.json", json.dumps(self.config).encode())
+        self.write(audio, self.pcm_wave() if wav_pcm else b"encoded")
+        self.write(audio + ".meta", f"guid: {'4' * 32}\n".encode())
+        self.write(mixer, b"mixer")
+        self.write(mixer + ".meta", f"guid: {'5' * 32}\n".encode())
+        self.run_git("add", ".")
+        return audio, mixer
+
+    def test_background_music_without_rhythm_chart_has_a_complete_commit(self):
+        self.register_background_music()
+        report = pipeline.check_staged()
+        self.assertEqual([], report["errors"])
+        self.assertEqual(7, report["added_audio_bytes"])
+
+    def test_background_music_rejects_missing_staged_mixer_meta(self):
+        _, mixer = self.register_background_music()
+        self.run_git("rm", "--cached", mixer + ".meta")
+        self.assertTrue((self.root / (mixer + ".meta")).exists())
+        self.assertTrue(any("Missing BGM configuration" in e for e in pipeline.check_staged()["errors"]))
+
+    def test_background_music_replacement_preserves_registered_guid(self):
+        audio, _ = self.register_background_music()
+        self.write(audio + ".meta", f"guid: {'6' * 32}\n".encode())
+        self.run_git("add", audio + ".meta")
+        self.assertTrue(any("Registered BGM GUID not preserved" in e for e in pipeline.check_staged()["errors"]))
+
+    def test_pcm_background_music_reports_its_explicit_budget_and_default_overage(self):
+        audio, _ = self.register_background_music(wav_pcm=True)
+        staged = pipeline.check_staged()
+        with patch.object(pipeline, "MANIFEST", self.root / "tools/audio-manifest.json"):
+            inventory = pipeline.inventory()
+        for report in [staged, inventory]:
+            with self.subTest(report=report):
+                self.assertEqual([], report["errors"])
+                self.assertEqual(100, report["max_audio_bytes"])
+                asset = next(e for e in report["assets"] if e["path"] == audio)
+                self.assertTrue(asset["over_default_budget"])
+                self.assertFalse(asset["over_budget"])
+                self.assertTrue(asset["budget_exception"])
+                self.assertEqual(1000, asset["max_audio_bytes"])
+                self.assertEqual(self.config["background_music"][0]["budget_reason"], asset["budget_reason"])
+
+    def test_pcm_budget_exception_does_not_apply_to_other_assets(self):
+        self.register_background_music(wav_pcm=True)
+        other = "Game/Assets/Resources/Audio/Audio/BGM/other.ogg"
+        self.write(other, b"x" * 101)
+        self.write(other + ".meta", f"guid: {'6' * 32}\n".encode())
+        self.run_git("add", other, other + ".meta")
+        report = pipeline.check_staged()
+        asset = next(e for e in report["assets"] if e["path"] == other)
+        self.assertTrue(asset["over_default_budget"])
+        self.assertTrue(asset["over_budget"])
+        self.assertFalse(asset["budget_exception"])
+        self.assertEqual(100, asset["max_audio_bytes"])
+        self.assertIsNone(asset["budget_reason"])
+        self.assertTrue(any(other in error and "100 byte budget" in error for error in report["errors"]))
+
+    def test_pcm_background_music_still_rejects_its_exception_limit(self):
+        audio, _ = self.register_background_music(wav_pcm=True)
+        self.write(audio, self.pcm_wave(frames=300))
+        self.run_git("add", audio)
+        report = pipeline.check_staged()
+        self.assertTrue(report["assets"][0]["over_budget"])
+        self.assertTrue(any("exceeds 1000 byte budget" in e for e in report["errors"]))
+
+    def test_background_wav_requires_explicit_pcm_delivery_registration(self):
+        self.register_background_music(wav_pcm=True)
+        del self.config["background_music"][0]["delivery_format"]
+        self.stage_config()
+        report = pipeline.check_staged()
+        self.assertTrue(any("requires explicit delivery_format" in e for e in report["errors"]))
+        self.assertFalse(report["assets"][0]["budget_exception"])
+        self.assertEqual(100, report["assets"][0]["max_audio_bytes"])
+
+    def test_pcm_background_music_requires_a_nonempty_budget_reason(self):
+        self.register_background_music(wav_pcm=True)
+        entry = self.config["background_music"][0]
+        for reason in [None, "", "   ", 123]:
+            with self.subTest(reason=reason):
+                entry["budget_reason"] = reason
+                self.stage_config()
+                report = pipeline.check_staged()
+                self.assertTrue(any("budget_reason is required" in e for e in report["errors"]))
+                self.assertFalse(report["assets"][0]["budget_exception"])
+
+    def test_pcm_background_music_rejects_invalid_exception_budgets(self):
+        self.register_background_music(wav_pcm=True)
+        entry = self.config["background_music"][0]
+        for limit in [None, True, -1, 100, 1000.0, "1000", pipeline.MAX_PCM_BGM_BYTES + 1]:
+            with self.subTest(limit=limit):
+                entry["max_audio_bytes"] = limit
+                self.stage_config()
+                report = pipeline.check_staged()
+                self.assertTrue(any("max_audio_bytes must be an integer" in e for e in report["errors"]))
+                self.assertEqual(100, report["assets"][0]["max_audio_bytes"])
+
+    def test_ogg_background_music_cannot_claim_a_pcm_budget(self):
+        self.register_background_music()
+        entry = self.config["background_music"][0]
+        entry.update(max_audio_bytes=1000, budget_reason="A reason cannot exempt OGG")
+        self.stage_config()
+        self.assertTrue(any("Only explicitly registered PCM WAV" in e for e in pipeline.check_staged()["errors"]))
+        entry["delivery_format"] = "wav_pcm"
+        self.stage_config()
+        self.assertTrue(any("PCM BGM delivery must use WAV" in e for e in pipeline.check_staged()["errors"]))
+
+    def test_pcm_background_music_rejects_unknown_delivery_formats(self):
+        self.register_background_music(wav_pcm=True)
+        self.config["background_music"][0]["delivery_format"] = "wav_float"
+        self.stage_config()
+        self.assertTrue(any("requires explicit delivery_format" in e for e in pipeline.check_staged()["errors"]))
+
+    def test_pcm_background_music_requires_registered_guid_and_staged_dependencies(self):
+        audio, mixer = self.register_background_music(wav_pcm=True)
+        self.write(audio + ".meta", f"guid: {'6' * 32}\n".encode())
+        self.run_git("add", audio + ".meta")
+        self.run_git("rm", "--cached", mixer + ".meta")
+        errors = pipeline.check_staged()["errors"]
+        self.assertTrue(any("Registered BGM GUID not preserved" in e for e in errors))
+        self.assertTrue(any("Missing BGM configuration" in e for e in errors))
+        del self.config["background_music"][0]["guid"]
+        self.stage_config()
+        self.assertTrue(any("must register a valid GUID" in e for e in pipeline.check_staged()["errors"]))
+
+    def test_pcm_background_music_validates_staged_wav_bytes(self):
+        audio, _ = self.register_background_music(wav_pcm=True)
+        pcm = self.pcm_wave()
+        floating_point = pcm[:20] + struct.pack("<H", 3) + pcm[22:]
+        for invalid in [b"not a WAV", pcm[:-1], floating_point, self.pcm_wave(frames=0)]:
+            with self.subTest(invalid=invalid[:24]):
+                self.write(audio, invalid)
+                self.run_git("add", audio)
+                # A valid working-tree copy must not hide an invalid staged blob.
+                self.write(audio, pcm)
+                self.assertTrue(any("valid uncompressed PCM WAV" in e for e in pipeline.check_staged()["errors"]))
+
+    def test_pcm24_extensible_wav_is_accepted(self):
+        audio, _ = self.register_background_music(wav_pcm=True)
+        self.write(audio, self.pcm_wave(bits=24, extensible=True))
+        self.run_git("add", audio)
+        self.assertEqual([], pipeline.check_staged()["errors"])
+
+    def test_manifest_only_budget_change_checks_unchanged_staged_wav(self):
+        self.register_background_music(wav_pcm=True)
+        self.run_git("-c", "user.name=Audio tests", "-c", "user.email=audio-tests@example.invalid",
+                     "-c", "commit.gpgsign=false", "-c", "core.hooksPath=", "commit", "-qm", "PCM fixture")
+        self.config["background_music"][0]["max_audio_bytes"] = 200
+        self.stage_config()
+        report = pipeline.check_staged()
+        self.assertEqual(0, report["changed_audio_count"])
+        self.assertTrue(any("exceeds 200 byte budget" in e for e in report["errors"]))
 
     def test_raw_recording_and_missing_meta_are_rejected(self):
         self.write("recording.wav", b"raw")

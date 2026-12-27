@@ -11,6 +11,7 @@ import json
 import math
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import wave
@@ -20,6 +21,7 @@ from pathlib import Path, PurePosixPath
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST = Path(__file__).with_name("audio-manifest.json")
 AUDIO_EXTENSIONS = {".wav", ".ogg", ".mp3", ".aif", ".aiff", ".flac", ".m4a", ".aac", ".wma"}
+MAX_PCM_BGM_BYTES = 48_000_000
 
 
 def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -64,6 +66,95 @@ def wave_info(path: Path) -> dict:
                 "seconds": audio.getnframes() / audio.getframerate()}
 
 
+def background_budgets(config: dict) -> tuple[dict, list[str]]:
+    """Grant a larger budget only to an explicitly registered PCM delivery path."""
+    budgets, errors = {}, []
+    seen = set()
+    for entry in config.get("background_music", []):
+        path = entry["target"]
+        try:
+            relative_path(path)
+            if not path.startswith("Game/Assets/") or PurePosixPath(path).as_posix() != path:
+                raise ValueError(f"Invalid BGM asset path: {path}")
+            if path in seen:
+                budgets.pop(path, None)
+                raise ValueError(f"Duplicate registered BGM target: {path}")
+            seen.add(path)
+            delivery = entry.get("delivery_format", "ogg")
+            if delivery == "wav_pcm":
+                if Path(path).suffix.lower() != ".wav":
+                    raise ValueError(f"PCM BGM delivery must use WAV: {path}")
+                limit, reason = entry.get("max_audio_bytes"), entry.get("budget_reason")
+                if type(limit) is not int or not config["max_audio_bytes"] < limit <= MAX_PCM_BGM_BYTES:
+                    raise ValueError(f"PCM BGM max_audio_bytes must be an integer above the default "
+                                     f"and at most {MAX_PCM_BGM_BYTES}: {path}")
+                if not isinstance(reason, str) or not reason.strip():
+                    raise ValueError(f"PCM BGM budget_reason is required: {path}")
+                if not isinstance(entry.get("guid"), str) or not re.fullmatch(r"[0-9a-f]{32}", entry["guid"]):
+                    raise ValueError(f"PCM BGM must register a valid GUID: {path}")
+                budgets[path] = {"max_audio_bytes": limit, "budget_reason": reason}
+            elif delivery != "ogg" or Path(path).suffix.lower() != ".ogg":
+                raise ValueError(f"BGM WAV requires explicit delivery_format 'wav_pcm'; "
+                                 f"other BGM must use OGG: {path}")
+            elif "max_audio_bytes" in entry or "budget_reason" in entry:
+                raise ValueError(f"Only explicitly registered PCM WAV BGM may override the budget: {path}")
+        except ValueError as error:
+            errors.append(str(error))
+    return budgets, errors
+
+
+def audio_budget(config: dict, budgets: dict, path: str, size: int) -> dict:
+    exception = budgets.get(path)
+    limit = exception["max_audio_bytes"] if exception else config["max_audio_bytes"]
+    return {"max_audio_bytes": limit, "over_default_budget": size > config["max_audio_bytes"],
+            "over_budget": size > limit, "budget_exception": exception is not None,
+            "budget_reason": exception["budget_reason"] if exception else None}
+
+
+def validate_pcm_wave(data: bytes, path: str) -> None:
+    try:
+        if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+            raise ValueError("missing RIFF/WAVE header")
+        if struct.unpack_from("<I", data, 4)[0] + 8 != len(data):
+            raise ValueError("incorrect RIFF length")
+        offset, fmt, pcm_bytes = 12, None, 0
+        while offset < len(data):
+            if offset + 8 > len(data):
+                raise ValueError("truncated chunk header")
+            length = struct.unpack_from("<I", data, offset + 4)[0]
+            start, end = offset + 8, offset + 8 + length
+            if end > len(data):
+                raise ValueError("truncated chunk")
+            if data[offset:offset + 4] == b"fmt ":
+                if fmt is not None or length < 16:
+                    raise ValueError("invalid format chunk")
+                fmt = data[start:end]
+            elif data[offset:offset + 4] == b"data":
+                pcm_bytes += length
+            offset = end + length % 2
+        if fmt is None:
+            raise ValueError("missing format chunk")
+        tag, channels, rate, byte_rate, alignment, bits = struct.unpack_from("<HHIIHH", fmt)
+        # Python 3.11's wave module rejects the extensible header FFmpeg uses for
+        # PCM24. Accept its integer-PCM subtype, never float or compressed audio.
+        pcm_subtype = bytes.fromhex("0100000000001000800000aa00389b71")
+        if tag == 0xFFFE:
+            if len(fmt) < 40 or struct.unpack_from("<H", fmt, 16)[0] < 22 or fmt[24:40] != pcm_subtype:
+                raise ValueError("unsupported extensible WAV subtype")
+            if not 0 < struct.unpack_from("<H", fmt, 18)[0] <= bits:
+                raise ValueError("invalid PCM valid-bit count")
+        elif tag != 1:
+            raise ValueError("WAV is not integer PCM")
+        if not channels or not rate or bits not in (8, 16, 24, 32):
+            raise ValueError("invalid PCM format")
+        if alignment != channels * (bits // 8) or byte_rate != rate * alignment:
+            raise ValueError("invalid PCM frame alignment")
+        if not pcm_bytes or pcm_bytes % alignment:
+            raise ValueError("empty or incomplete PCM frames")
+    except (struct.error, ValueError) as error:
+        raise ValueError(f"Registered PCM BGM must contain valid uncompressed PCM WAV: {path} ({error})") from error
+
+
 def validate_chart(data: dict, seconds: float, margin: float) -> None:
     def sequence(values: list, offset: float) -> None:
         if not values or not math.isfinite(offset) or offset < 0:
@@ -89,13 +180,21 @@ def validate_chart(data: dict, seconds: float, margin: float) -> None:
 
 def inventory() -> dict:
     config = read_manifest()
+    budgets, errors = background_budgets(config)
     entries = []
     for path in sorted((REPO / "Game/Assets").rglob("*")):
         if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS:
-            entries.append({"path": path.relative_to(REPO).as_posix(), "bytes": path.stat().st_size,
-                            "over_budget": path.stat().st_size > config["max_audio_bytes"]})
+            relative = path.relative_to(REPO).as_posix()
+            size = path.stat().st_size
+            entries.append({"path": relative, "bytes": size,
+                            **audio_budget(config, budgets, relative, size)})
+            if relative in budgets:
+                try:
+                    validate_pcm_wave(path.read_bytes(), relative)
+                except ValueError as error:
+                    errors.append(str(error))
     return {"max_audio_bytes": config["max_audio_bytes"], "count": len(entries),
-            "total_bytes": sum(e["bytes"] for e in entries), "assets": entries}
+            "total_bytes": sum(e["bytes"] for e in entries), "assets": entries, "errors": errors}
 
 
 def archive(source: Path, destination: Path) -> None:
@@ -211,7 +310,8 @@ def check_staged() -> dict:
     staged_config = index_blob("tools/audio-manifest.json")
     config = json.loads(staged_config) if staged_config else read_manifest()
     changes = git("diff", "--cached", "--no-renames", "--name-status", "-z").stdout.split(b"\0")
-    entries, errors = [], []
+    budgets, errors = background_budgets(config)
+    entries = []
     for i in range(0, len(changes) - 1, 2):
         status, path = changes[i].decode(), changes[i + 1].decode("utf-8")
         if Path(path).suffix.lower() not in AUDIO_EXTENSIONS or status == "D":
@@ -221,10 +321,10 @@ def check_staged() -> dict:
             errors.append(f"Cannot read staged audio: {path}")
             continue
         entry = {"status": status, "path": path, "bytes": size,
-                 "over_budget": size > config["max_audio_bytes"]}
+                 **audio_budget(config, budgets, path, size)}
         entries.append(entry)
         if entry["over_budget"]:
-            errors.append(f"Audio exceeds {config['max_audio_bytes']} byte budget: {path} ({size} bytes)")
+            errors.append(f"Audio exceeds {entry['max_audio_bytes']} byte budget: {path} ({size} bytes)")
         if not path.startswith("Game/Assets/"):
             errors.append(f"Audio outside Unity Assets belongs in the external source archive: {path}")
         elif not guid_of(index_blob(path + ".meta") or b""):
@@ -250,6 +350,35 @@ def check_staged() -> dict:
                 errors.append(f"Missing staged chart or chart .meta: {chart}")
         if entry["target"] in active and index_blob(entry["source"] + ".meta") is not None:
             errors.append(f"Obsolete WAV .meta remains after conversion: {entry['source']}")
+    # Exploration BGM has no rhythm chart and must not enter the six-track
+    # WAV-to-OGG preparation flow above. It still needs its registered asset.
+    for entry in config.get("background_music", []):
+        path = entry["target"]
+        related = {path, path + ".meta", "tools/audio-manifest.json"}
+        dependencies = entry.get("dependencies", [])
+        related.update(dependencies)
+        related.update(dependency + ".meta" for dependency in dependencies)
+        if not related.intersection(changed):
+            continue
+        size = index_size(path)
+        if size is None:
+            errors.append(f"Missing registered BGM: {path}")
+        elif path in budgets:
+            # A manifest-only change must still check the unchanged staged WAV.
+            if size > budgets[path]["max_audio_bytes"] and path not in {e["path"] for e in entries}:
+                errors.append(f"Audio exceeds {budgets[path]['max_audio_bytes']} byte budget: {path} ({size} bytes)")
+            try:
+                validate_pcm_wave(index_blob(path) or b"", path)
+            except ValueError as error:
+                errors.append(str(error))
+        actual_guid = guid_of(index_blob(path + ".meta") or b"")
+        if not actual_guid:
+            errors.append(f"Missing BGM .meta; import with Unity before committing: {path}")
+        elif entry.get("guid") and actual_guid != entry["guid"]:
+            errors.append(f"Registered BGM GUID not preserved: {path}")
+        for dependency in dependencies:
+            if index_blob(dependency) is None or not guid_of(index_blob(dependency + ".meta") or b""):
+                errors.append(f"Missing BGM configuration or configuration .meta: {dependency}")
     if entries and staged_config is None:
         errors.append("Missing audio configuration in commit snapshot")
     return {"max_audio_bytes": config["max_audio_bytes"], "changed_audio_count": len(entries),
