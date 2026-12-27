@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台阶侧石 · 河湾山村</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f0e8;color:#302f26;font:15px/1.55 "Microsoft YaHei",system-ui,sans-serif}
+main{width:min(1260px,94%);margin:3vh auto}header,nav,footer,section{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,section{justify-content:space-between}h1{font:600 clamp(26px,3.2vw,39px) "STSong","SimSun",serif;letter-spacing:.08em;margin:0}small{color:#756b54;letter-spacing:.08em}
+nav{padding:16px 0 12px;gap:6px}button,a{font:inherit;color:inherit;text-decoration:none;border:1px solid #bcb7a7;border-radius:6px;padding:7px 14px;cursor:pointer;background:transparent}
+button:hover,a:hover{background:#e3decf}button[aria-pressed=true]{background:#3e513e;border-color:#3e513e;color:#fff}
+figure{position:relative;background:#c3b79c;overflow:hidden;margin:0;border-radius:9px;isolation:isolate;aspect-ratio:16/9;--split:35%}figure img{width:100%;display:block;position:absolute;inset:0;pointer-events:none;user-select:none}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#bar{left:var(--split);position:absolute;inset-block:0;width:2px;transform:translateX(-50%);background:#fffcf0;filter:drop-shadow(0 0 4px #28221065)}
+#bar b{white-space:nowrap;letter-spacing:2px;position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);border-radius:24px;background:#fffcf0;padding:6px 9px}
+figure span{position:absolute;background:#28281fd9;color:white;top:14px;padding:5px 10px;border-radius:4px;font-size:13px}
+#left{left:14px}#right{right:14px}
+input{appearance:none;opacity:0;position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:ew-resize;outline:0}input::-webkit-slider-thumb{appearance:none;width:1px;height:100%}
+figure:has(input:focus-visible){outline:3px solid #40563a}
+[hidden]{display:none!important}section{padding:12px 0}section p{margin:0;color:#655d4f}footer{border-top:1px solid #d6cebd;padding:12px 0 28px;font-size:14px}footer a{border:0;text-decoration:underline;text-underline-offset:4px;padding:4px 8px}footer small{margin-left:auto}
+@media(max-width:760px){nav button,a,button{font-size:13px;padding:6px 9px}section p{font-size:13px}figure span{top:7px;font-size:11px;padding:3px 5px}footer small{margin:0}}
+</style></head>
+<body><main>
+<header><h1>台阶侧石</h1><small>河湾山村　 /　Unity 实景与材质样张</small></header>
+<nav id="nav" aria-label="切换机位"></nav>
+<figure id="frame">
+<img id="final" alt="新材质"><img id="old" alt="原场景">
+<div id="bar"><b>‹ ›</b></div><span id="left">原场景</span><span id="right">侧石预览</span>
+<input type="range" id="slider" min="0" max="100" step=".1" value="35" aria-label="调整原场景可见比例">
+</figure>
+<section>
+<p id="caption"></p>
+<div id="options"><button onclick="split(100)">原场景</button> <button onclick="split(50)">左右对比</button> <button onclick="split(0)">只看新版</button></div>
+</section>
+<footer><a href="StepStone.sbs">SD 源文件</a><a href="StepStone.sbsar">SBSAR</a><a id="color">底色</a><a id="normal">法线</a><a id="height">高度</a><a id="ao">AO</a><a href="使用说明.md">使用说明</a><small id="mat"></small></footer>
+</main>
+<script>
+const $=key=>document.getElementById(key);
+const shots=[['corner','中街侧面'],['treads','阶梯转角'],['south','南街石阶'],['alley','背光挡墙'],['market','望市长阶'],['wide','俯视全景'],['wall','平墙错缝'],['detail','砖缝近看']];
+let joint=false;
+function split(p){
+  $('frame').style.setProperty('--split',p+'%');$('slider').value=p;
+  $('left').hidden=joint||p<10;$('right').hidden=joint||p>90;$('bar').hidden=joint||p<=0||p>=100;
+}
+function choose(idx){
+  const [id,label]=shots[idx];joint=idx>=6;
+  [...$('nav').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===idx));
+  $('final').src='预览/'+(joint?'':'new-')+id+'.png';$('final').alt=label;
+  if(!joint)$('old').src='预览/old-'+id+'.png';
+  for(const name of ['old','slider','options'])$(name).hidden=joint;
+  $('caption').textContent=joint?'平墙样张　·　每层高约 0.64 米，砖缝和斜面来自贴图。':'拖动竖线对比同一机位。原模型保留了砖缝和切角，场景未改动。';
+  const name=joint?'StepAshlar':'StepStone';
+  $('mat').textContent=name+'.mat　 /　 2048 × 2048';
+  for(const [node,file] of [['color','BaseColor'],['normal','Normal'],['height','Height'],['ao','AO']])$(node).href='贴图/'+name+'/'+file+'.png';
+  split(0);
+}
+shots.forEach(([id,label],i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>choose(i);$('nav').appendChild(b)});
+$('slider').oninput=e=>split(+e.target.value);choose(0);split(34);
+</script></body></html>

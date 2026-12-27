@@ -24,7 +24,8 @@ Material:
   m_Shader: {fileID: 4800000, guid: d3ae3d60bdfc89a41b5397c48bfdb0a9, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _PRINT_VERTEX_COLOR
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -122,7 +123,7 @@ Material:
     - _Mode: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.02
-    - _PrintVertexColor: 0
+    - _PrintVertexColor: 1
     - _QueueOffset: 0
     - _ReceiveShadows: 1
     - _Smoothness: 0

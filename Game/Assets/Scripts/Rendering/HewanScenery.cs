@@ -13,23 +13,59 @@ internal sealed class HewanScenery : IDisposable
     readonly List<Renderer> replaced = new();
     readonly List<(Renderer target, MaterialPropertyBlock old)> surfaces = new();
     readonly GameObject set;
+    readonly HewanTreeBatches trees, grass;
     readonly Texture2D atlas;
     readonly int room;
     public bool Ready => set;
-    internal readonly CourtyardOcclusion hall;
+    public bool SceneOwned { get; }
+    readonly CourtyardOcclusion occlusion;
+    internal bool HallObstructsView => occlusion?.HallObstructsView == true;
+    internal bool Fading => occlusion?.Fading == true;
 
-    public HewanScenery(Scene scene)
+    public HewanScenery(Scene scene, bool preview = false)
     {
         room = scene.path == SceneTransitionState.WorkshopScenePath ? 2 :
             scene.path == SceneTransitionState.HomeScenePath ? 1 : 0;
         if (room == 0 && scene.path != SceneTransitionState.WorldScenePath) return;
+        atlas = Resources.Load<Texture2D>("Rendering/HuiMaterials");
+        var roots = scene.GetRootGameObjects();
+        if (room == 0 && !preview) occlusion = new CourtyardOcclusion();
+        if (room == 0)
+        {
+            foreach (var root in roots)
+            {
+                var layout = root.GetComponentInChildren<HewanVillageLayout>(true);
+                if (!layout) continue;
+                // The saved exterior is authoritative, including deleted and duplicated lots.
+                SceneOwned = true;
+                set = layout.gameObject;
+                BindSurfaces(roots, false, false, false, new MaterialPropertyBlock());
+                if (!preview && Application.IsPlaying(set) && layout.combineTreesAtRuntime)
+                {
+                    var stand = layout.transform.Find("03 植被/可编辑乔木");
+                    try { trees = new HewanTreeBatches(stand, layout.treeBatchCellSize); }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"树木合并失败，已保留原始树木渲染。{ex}", layout);
+                    }
+                }
+                if (!preview && Application.IsPlaying(set) && layout.combineGrassAtRuntime)
+                {
+                    var patches = layout.transform.Find("03 植被/可编辑散草");
+                    try { grass = new HewanTreeBatches(patches, 16f, grass: true); }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"散草合并失败，已保留原始草丛渲染。{ex}", layout);
+                    }
+                }
+                return;
+            }
+        }
+        if (preview) return;
         var model = Resources.Load<GameObject>("Rendering/HewanScenery");
         var pigment = Resources.Load<Material>("Rendering/TradePigment");
         var orchard = Resources.Load<Material>("Rendering/HuiOrchardPaint");
-        atlas = Resources.Load<Texture2D>("Rendering/HuiMaterials");
         if (!model || !pigment || !orchard || !atlas) return;
-        if (room == 0) hall = new CourtyardOcclusion();
-        var roots = scene.GetRootGameObjects();
         string district = room == 0 ? "Town_" : room == 1 ? "Home_" : "Workshop_";
         set = Object.Instantiate(model, Vector3.zero, Quaternion.identity);
         set.name = "河湾 · " + district.TrimEnd('_');
@@ -44,9 +80,14 @@ internal sealed class HewanScenery : IDisposable
         bool hasKitchen = room == 1 && Array.Exists(parts, p => p.name == "Home_Kitchen");
         var draper = Array.Find(parts, p => p.name == "Town_Brocade");
         if (draper && draper.bounds.center.x > 0) set.transform.Rotate(0,180,0);
+        var settings = new MaterialPropertyBlock();
         foreach (var piece in parts)
         {
-            if (!piece.name.StartsWith(district, StringComparison.Ordinal))
+            // The old bracken blade batches sit underneath the replacement
+            // grass cards. Keep the _Leaves batches, including the forest edge.
+            bool oldBracken = piece.name.StartsWith("Town_Bracken_", StringComparison.Ordinal)
+                && !piece.name.EndsWith("_Leaves", StringComparison.Ordinal);
+            if (oldBracken || !piece.name.StartsWith(district, StringComparison.Ordinal))
             {
                 piece.gameObject.SetActive(false);
                 Release(piece.gameObject);
@@ -55,56 +96,64 @@ internal sealed class HewanScenery : IDisposable
             if (piece.name == "Workshop_Dust" || piece.name.StartsWith("Town_Ridge_", StringComparison.Ordinal))
                 piece.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             piece.sharedMaterial = piece.name.EndsWith("_Leaves", StringComparison.Ordinal) ? orchard : pigment;
-            if (piece.name == "Town_StoveWing") hall?.Bind(piece);
+            if (piece.name == "Town_CherryBank")
+            {
+                settings.SetFloat(Surface, 13);
+                piece.SetPropertyBlock(settings);
+                settings.Clear();
+            }
+            if (piece.name == "Town_StoveWing") occlusion?.Bind(piece, piece.name, set.transform);
         }
+        BindSurfaces(roots, hasHouses, hasCutaway, hasKitchen, settings);
+    }
+
+    internal void UpdateSightline(Vector3 eye, Vector3 player, float seconds) =>
+        occlusion?.Evaluate(eye, player, seconds, trees);
+
+    void BindSurfaces(GameObject[] roots, bool hasHouses, bool hasCutaway, bool hasKitchen, MaterialPropertyBlock settings)
+    {
         // Keep all old colliders and quest anchors. Don't enable anything hidden before the swap.
-        var settings = new MaterialPropertyBlock();
         foreach (var root in roots)
         foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
         {
             if (!renderer.enabled || !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
             var id = filter.sharedMesh.name;
-            if (id is "V4_Roofs" or "V4_DoorsAndWindows" or "V4_HouseWalls" or "HomeWallWithWicket") hall?.Bind(renderer);
-            // The loose shore model overlaps both the wash yard and the river, and has no collider.
-            bool oldWharf = renderer.name == "20261202162826_f0e3e022" && id == "material";
-            if ((hasHouses && (oldWharf || id is "House_Optimized" or "House_Textured" or "RiverApron1" or "RiverApron2" or "GardenPotPair"))
+            if ((!SceneOwned && room == 0 && HewanVillageLayout.SupersededExterior(renderer, id, hasHouses))
                 // Only replace the visible face of the south wall. Preserve the solid wall,
                 // door trigger and the original scene's choice of low or high collider.
                 || (hasCutaway && (id == "墙裙石脚和木压条" ||
                     (renderer.transform.parent && renderer.transform.parent.name is "SouthFull" or "SouthLow")))
                 || (hasKitchen && (renderer.name is "CrockA" or "CrockB" or "Sink")
                     && renderer.transform.parent && renderer.transform.parent.name == "Kitchen")
-                || (room == 2 && (renderer.name is "DoorASill" or "DoorBSill") && renderer.bounds.center.sqrMagnitude < .1f)
-                || (room == 0 && (id.StartsWith("D | ", StringComparison.Ordinal) || id.StartsWith("E | ", StringComparison.Ordinal)
-                || id.StartsWith("B | six red ivory", StringComparison.Ordinal)
-                || (renderer.name == "木牌" && renderer.transform.parent &&
-                    renderer.transform.parent.name is "铁匠铺招牌" or "杂货摊招牌" or "李婶家招牌")
-                || id is "V4_Tree" or "V4_Tree_ContinuousWood"
-                || id.StartsWith("OrchardTree", StringComparison.Ordinal)
-                || id.StartsWith("StoneVerge", StringComparison.Ordinal))))
+                || (room == 2 && (renderer.name is "DoorASill" or "DoorBSill") && renderer.bounds.center.sqrMagnitude < .1f))
             {
                 replaced.Add(renderer);
                 renderer.enabled = false;
                 continue;
             }
             float kind = SurfaceKind(renderer, id);
-            if (kind == 0) continue;
-            MaterialPropertyBlock old = null;
-            if (renderer.HasPropertyBlock())
+            if (kind != 0)
             {
-                old = new MaterialPropertyBlock();
-                renderer.GetPropertyBlock(old);
+                MaterialPropertyBlock old = null;
+                if (renderer.HasPropertyBlock())
+                {
+                    old = new MaterialPropertyBlock();
+                    renderer.GetPropertyBlock(old);
+                }
+                surfaces.Add((renderer,old));
+                renderer.GetPropertyBlock(settings);
+                settings.SetFloat(Surface,kind);
+                renderer.SetPropertyBlock(settings);
             }
-            surfaces.Add((renderer,old));
-            renderer.GetPropertyBlock(settings);
-            settings.SetFloat(Surface,kind);
-            renderer.SetPropertyBlock(settings);
+            occlusion?.Bind(renderer, id, set.transform);
         }
+        occlusion?.BindRoofDetails();
     }
 
     float SurfaceKind(Renderer renderer, string id)
     {
         if (room != 0) return 0;
+        if (id == "Town_CherryBank") return 13;
         if (renderer.sharedMaterial)
         {
             switch (renderer.sharedMaterial.name)
@@ -121,7 +170,12 @@ internal sealed class HewanScenery : IDisposable
         if (id is "SouthValley" or "VillageLand" or "WesternFoothills" || id.StartsWith("Peak",StringComparison.Ordinal)) return 2;
         if (id == "Footbridge") return 4;
         if (id is "House_Optimized" or "House_Textured" or "House_Clean_Closed" or "V4_HouseWalls" or "HomeWallWithWicket") return 5;
-        return renderer.sharedMaterial && renderer.sharedMaterial.name == "CourtyardStone" ? 1 : 0;
+        if (!renderer.sharedMaterial || renderer.sharedMaterial.name != "CourtyardStone") return 0;
+        // The narrow paving and treads share a material with the larger
+        // terrace slabs. Keep their warmer limestone independent of the yards.
+        var parent = renderer.transform.parent;
+        var group = parent && parent.parent ? parent.parent.name : null;
+        return group is "街巷 · 石板路" or "石阶" ? 12 : 1;
     }
 
     public void Bind()
@@ -138,12 +192,14 @@ internal sealed class HewanScenery : IDisposable
 
     public void Dispose()
     {
-        hall?.Dispose();
+        grass?.Dispose();
+        trees?.Dispose();
+        occlusion?.Dispose();
         foreach (var pair in surfaces) if (pair.target) pair.target.SetPropertyBlock(pair.old);
         foreach (var r in replaced) if (r) r.enabled = true;
         surfaces.Clear();
         replaced.Clear();
-        if (!set) return;
+        if (SceneOwned || !set) return;
         set.SetActive(false);
         Release(set);
     }

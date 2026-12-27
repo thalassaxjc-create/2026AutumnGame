@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>青苔石板路 · Unity 场景对比</title>
+<style>
+*{box-sizing:border-box}body{background:#ede9de;color:#393e31;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;margin:0}main{width:min(1312px,100%);margin:auto;padding:clamp(12px,2.6vw,36px) 16px}header,nav,footer,.group{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header,nav,footer{justify-content:space-between}h1{font:600 clamp(23px,3.3vw,37px)/1.4 "Songti SC",SimSun,serif;letter-spacing:.06em;margin:0}small,footer{color:#616555;font-size:13px}button{font:inherit;font-size:14px;color:inherit;background:transparent;border:1px solid #c9c9ba;border-radius:18px;cursor:pointer;padding:6px 15px}button:hover{background:#e0e2d4}button[aria-pressed=true]{background:#4b624c;color:#fff;border-color:#4b624c}nav{margin:18px 0 14px}figure{position:relative;background:#d6d3bf;aspect-ratio:16/9;margin:0;overflow:hidden;border-radius:10px;--cut:40%}img,input{width:100%;height:100%;position:absolute;inset:0}img{object-fit:cover}#past{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}#line{position:absolute;left:var(--cut);top:0;bottom:0;width:2px;transform:translateX(-1px);background:white;box-shadow:0 0 5px #29302266}#line:before{position:absolute;top:50%;transform:translate(-47%,-50%);content:'‹  ›';display:block;white-space:pre;width:38px;height:38px;text-align:center;font-size:22px;line-height:35px;font-weight:bold;border-radius:50%;background:#fffcf1;box-shadow:0 1px 9px #17271244}figure:focus-within{outline:2px solid #4b624c;outline-offset:3px}figure span{position:absolute;left:14px;top:14px;background:#1e3023cc;color:#fff;border-radius:5px;padding:5px 12px;font-size:13px}figure span+span{left:auto;right:14px}input{margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}footer{margin-top:12px}a{color:#405941;text-underline-offset:4px}a+a{margin-left:12px}
+</style>
+<main>
+<header><h1>青苔石板路</h1><small>Unity 场景对比　/　暖米色石面 · 缓弯路沿 · 零星散砖</small></header>
+<nav><div class="group" id="views" aria-label="选择机位"></div>
+<div class="group" id="modes"><button data-cut="100">原版</button><button data-cut="40">对比</button><button data-cut="0">新版</button></div></nav>
+<figure><img id="now" alt="调整后的街道"><img id="past" alt="原来的街道"><div id="line"></div><span id="oldLabel">原版</span><span id="newLabel">新版</span><input id="bar" aria-label="原版画面比例" type="range" value="40" min="0" max="100" step=".1"></figure>
+<footer><div>在图上左右拖动分界线，或选中后用方向键微调。</div><div><a id="oldFile">打开原图</a><a id="newFile">打开新版大图</a></div></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const bar=el('bar'),modes=Array.from(el('modes').children)
+function cut(value){
+ bar.value=value
+ document.querySelector('figure').style.setProperty('--cut',value+'%')
+ el('line').hidden=value==100||value==0
+ el('oldLabel').hidden=value<18
+ el('newLabel').hidden=value>82
+ modes.forEach((b,i)=>b.setAttribute('aria-pressed',i===(value==100?0:value==0?2:1)))
+}
+bar.addEventListener('input',()=>cut(+bar.value))
+modes.forEach(b=>b.onclick=()=>cut(+b.dataset.cut))
+const tabs=['街口','院门巷','回竹巷','市集','南门弯道'].map(name=>{
+ const b=document.createElement('button')
+ b.textContent=name
+ b.onclick=()=>{
+   tabs.forEach(t=>t.setAttribute('aria-pressed',t===b))
+   el('past').src=el('oldFile').href='路面融合/原-'+name+'.png'
+   el('now').src=el('newFile').href='路面融合/新-'+name+'.png'
+ }
+ el('views').appendChild(b)
+ return b
+})
+tabs[0].click()
+cut(40)
+</script>
+</html>

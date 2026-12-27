@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>苔痕石砖 · 零星翘砖</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#344339;background:#f1eee5;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}main{width:min(1180px,97%);margin:auto;padding:24px 14px}header,nav,section,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}h1{margin:0;font:600 clamp(26px,3vw,38px)/1.35 SimSun,serif;letter-spacing:.04em}h2{margin:0;font-size:18px;font-weight:600}small,footer{font-size:14px;color:#677061}nav{margin:18px 0 12px}button{border:1px solid #c2c6b8;background:transparent;color:inherit;border-radius:24px;font:inherit;padding:5px 16px;cursor:pointer}button:hover{background-color:#e2e4d9}button[aria-pressed=true]{background:#345943;border-color:#345943;color:#fff}button:focus-visible{outline:3px solid #c78543;outline-offset:2px}article{display:grid;gap:20px;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr)}figure{position:relative;margin:0;aspect-ratio:1;border-radius:8px;background-color:#ddd8c8;background-position:center;background-size:100%;overflow:hidden}#full{width:100%;align-self:start}#full button{position:absolute;transform:translate(-50%,-50%);width:10%;aspect-ratio:1;border-radius:14%;padding:0;border:2px solid #fff9e6;box-shadow:0 0 0 1px #374738bb;background:transparent}#full button[aria-pressed=true]{border:3px solid #ffcb6e;box-shadow:0 0 0 1px #7d501b}#full b{position:absolute;left:-3px;top:-3px;border-radius:20px;background:#345943;color:white;font:600 14px/24px system-ui;width:24px;transform:translate(-50%,-50%)}#full button[aria-pressed=true] b{color:#573a20;background:#ffcb6e}#crop{background-size:670%;margin-bottom:14px}#crop span{position:absolute;left:12px;top:12px;background:#22362dde;padding:4px 12px;border-radius:6px;color:#fff}p{margin:12px 0 0}a{color:#345741;text-underline-offset:3px}footer{margin-top:20px;border-top:1px solid #ccd0c4;padding-top:14px}#channels,#picks{justify-content:start}#picks{margin-top:12px}#picks button{padding:4px 14px}aside{align-self:start}@media(max-width:760px){article{grid-template-columns:1fr}main{padding:16px 8px}nav button{padding:5px 12px}#full b{font-size:12px;width:20px;line-height:20px}#crop{width:min(100%,460px)}}
+</style>
+<main>
+<header><h1>苔痕石砖 · 零星翘砖</h1><small>2048 × 2048　/　每周期 297 块　/　选砖种子 410</small></header>
+<nav><section id="channels"><button>高度</button><button>法线</button><button>底色</button></section><section id="modes"><button>原版高度</button><button>新版高度</button></section></nav>
+<article>
+<figure id="full" aria-label="整幅材质中四块砖的位置"></figure>
+<aside><figure id="crop" aria-label="选中砖块的局部放大"><span id="badge"></span></figure>
+<h2 id="title"></h2><section id="picks"></section>
+<p id="help"></p></aside>
+</article>
+<footer><span>点选图中的编号放大。暖米色底色与苔藓保留原样。</span><section><a href="零星翘砖/石板主街.png">Unity 主街近景</a>　<a href="MossyRoad.sbs">SD 源文件</a></section></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const unity='../../../Assets/Art/Riverside/MossyRoad/MossyRoad_'
+const paths=['零星翘砖/新版高度.png',unity+'Normal.png',unity+'BaseColor.png','零星翘砖/原版高度.png']
+const points=[[.1944,.2651,'下沿微抬'],[.159,.5497,'左沿微降'],[.5143,.8085,'右沿微抬'],[.5252,.4038,'下沿微降']]
+let chosen=0,mode=0
+const active=(b,v)=>b.setAttribute('aria-pressed',String(v))
+function show(){
+const [u,v,label]=points[chosen]
+const bg='url("'+paths[mode]+'")'
+$('full').style.backgroundImage=bg
+$('crop').style.backgroundImage=bg
+$('crop').style.backgroundPosition=((670*u-50)/570*100)+'% '+((670*v-50)/570*100)+'%'
+$('badge').textContent=['新版高度','OpenGL 法线','底色','原版高度'][mode]
+$('title').textContent='0'+(chosen+1)+'　'+label
+$('help').textContent=['切换原版和新版高度，观察一侧的灰度渐变。颜色越浅，位置越高。','观察斜面朝向和边缘的转折。法线使用 Unity 导入前的 OpenGL 贴图。','底色与原版相同。砖面高低和削面由高度、法线与局部遮蔽表现。','这是修改前的高度。切回新版，观察同一块砖的单侧变化。'][mode]
+for(const group of ['picks','full'])Array.from($(group).children).forEach((b,i)=>active(b,chosen===i))
+Array.from($('channels').children).forEach((b,i)=>active(b,(mode===3?0:mode)===i))
+Array.from($('modes').children).forEach((b,i)=>active(b,mode===(i===0?3:0)))
+}
+points.forEach(([x,y,label],i)=>{
+for(const group of ['full','picks']){
+ const b=document.createElement('button')
+ b.setAttribute('aria-label','第'+(i+1)+'块，'+label)
+ b.innerHTML='<b>'+(i+1)+'</b>'
+ if(group==='full'){b.style.left=x*100+'%';b.style.top=y*100+'%'}
+ b.onclick=()=>{chosen=i;show()}
+ $(group).appendChild(b)
+}
+})
+Array.from($('channels').children).forEach((b,i)=>b.onclick=()=>{mode=i;show()})
+Array.from($('modes').children).forEach((b,i)=>b.onclick=()=>{mode=i?0:3;show()})
+show()
+</script></html>

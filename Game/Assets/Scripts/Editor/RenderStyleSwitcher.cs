@@ -75,8 +75,8 @@ public static class RenderStyleSwitcher
             foreach (var entry in library.entries)
             {
                 if (entry.target == null) continue;
-            // Dedicated character shaders retain the bind-pose brush UVs in either village look.
-            if (entry.target.shader != null && entry.target.shader.name == "GuiLian/Ink Figures") continue;
+                // Older snapshots of now-specialized meshes must not replace their custom passes.
+                if (entry.target.GetTag("SceneStyle", false) == "Global") continue;
                 // Preserve edits to each active preset independently. External shader replacements are not captured.
                 if (entry.target.shader != null && entry.target.shader.name == activeShader)
                 {

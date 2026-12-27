@@ -26,7 +26,7 @@ public static class PrintStyleValidation
         {
             var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
             if (!scene.isLoaded) continue;
-            int models = 0, slots = 0, missing = 0;
+            int models = 0, slots = 0, integrated = 0, missing = 0;
             var materials = new System.Collections.Generic.HashSet<Material>();
             foreach (var root in scene.GetRootGameObjects())
             foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
@@ -36,8 +36,11 @@ public static class PrintStyleValidation
                 foreach (var mat in renderer.sharedMaterials)
                 {
                     slots++;
-                    if (mat && mat.shader && mat.shader.name == expected && !ShaderUtil.ShaderHasError(mat.shader))
+                    bool sharedLighting = mat && mat.shader && mat.GetTag("SceneStyle", false) == "Global";
+                    if (mat && mat.shader && (mat.shader.name == expected || sharedLighting)
+                        && mat.shader.isSupported && !ShaderUtil.ShaderHasError(mat.shader))
                     {
+                        if (sharedLighting) integrated++;
                         materials.Add(mat);
                         continue;
                     }
@@ -45,7 +48,7 @@ public static class PrintStyleValidation
                     report.WriteLine($"{renderer.name} | {mat?.name} | {mat?.shader?.name} | {(mat ? AssetDatabase.GetAssetPath(mat) : "null")}");
                 }
             }
-            report.WriteLine($"{scene.name} models={models} slots={slots} materials={materials.Count} unmatched={missing} dirty={scene.isDirty}");
+            report.WriteLine($"{scene.name} models={models} slots={slots} materials={materials.Count} integratedSlots={integrated} unmatched={missing} dirty={scene.isDirty}");
         }
     }
 

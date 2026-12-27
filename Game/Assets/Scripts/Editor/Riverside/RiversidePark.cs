@@ -13,16 +13,16 @@ namespace GuiLian.Riverside
         // side stays clear of the existing bamboo clumps and the kitchen garden.
         static readonly Vector2 PondFork=new(-45.60f,-39.30f);
         static readonly Vector2 TeaLanding=new(-52.9f,-19.04f);
-        void GardenPaths(Transform streets)
+        static void GardenPaths(System.Action<string,float,Vector2[]> road)
         {
-            Path(streets,"荷塘巷",2.84f,new Vector2[]{
+            road("荷塘巷",2.84f,new Vector2[]{
                 new(-25.48f,-40.79f),new(-30.5f,-42.02f),new(-36.35f,-43.8f),new(-41.5f,-42.65f),
                 PondFork,new(-44.14f,-34.86f),new(-44.3f,-29.12f),new(-45.88f,-22.45f),
                 new(-46.74f,-17.73f),WorkshopGround(-2.3f,YardLane)});
-            Path(streets,"水榭环径",2.36f,new Vector2[]{
+            road("水榭环径",2.36f,new Vector2[]{
                 PondFork,new(-51.2f,-41.1f),new(-56.3f,-39.2f),new(-60.5f,-34),
                 new(-61.1f,-27.26f),new(-58.84f,-21.86f),TeaLanding,new(-46.74f,-17.73f)});
-            Path(streets,"溪南人家",2.32f,new Vector2[]{new(-36.35f,-43.8f),new(-34.32f,-49.18f),
+            road("溪南人家",2.32f,new Vector2[]{new(-36.35f,-43.8f),new(-34.32f,-49.18f),
                 new(-29.43f,-50.64f),new(-22.15f,-50.05f),new(-18.44f,-46.08f),new(-18.90f,-40.49f)});
         }
 

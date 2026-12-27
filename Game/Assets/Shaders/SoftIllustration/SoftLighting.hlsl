@@ -1,6 +1,7 @@
 #ifndef GAME_SOFT_LIGHTING_INCLUDED
 #define GAME_SOFT_LIGHTING_INCLUDED
 #include "../VillageAtmosphere.hlsl"
+#include "../MeadowLighting.hlsl"
 
 float4 _SoftPalette; // saturation, paper lift, texture detail, blue-to-teal shift
 float4 _SoftLighting; // threshold, transition, shadow value, ambient floor
@@ -34,12 +35,16 @@ half3 SoftExtraLight(Light light, InputData inputData, half3 albedo)
         * light.shadowAttenuation * light.distanceAttenuation * _SoftDetail.y;
 }
 
-half4 SoftFragment(InputData inputData, SurfaceData surface)
+half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse)
 {
     half3 baseColor = SoftDisplayColor(surface.albedo);
     half4 shadowMask = CalculateShadowMask(inputData);
     AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
+    SurfaceContact(ao, meadow, shadowResponse);
     Light sun = GetMainLight(inputData, shadowMask, ao);
+    half3 extraSun = VillageSplitSun(sun.color);
+    half sunShadow = sun.shadowAttenuation;
+    sun.shadowAttenuation = lerp(1.h, MeadowSun(inputData.positionWS, sun.shadowAttenuation, meadow), shadowResponse);
     half ndl = saturate(dot(inputData.normalWS, sun.direction));
     half visibility = SoftBand(ndl) * sun.shadowAttenuation * saturate(sun.distanceAttenuation);
 #ifdef _LIGHT_LAYERS
@@ -54,7 +59,7 @@ half4 SoftFragment(InputData inputData, SurfaceData surface)
     color *= max(_SoftLighting.w, saturate(ambient + energy));
     color *= lerp(0.78h, 1.0h, ao.indirectAmbientOcclusion);
     color = lerp(color, color * sun.color / max(energy, 0.001h), visibility * energy * 0.15h);
-    color *= VillagePigment();
+    color = VillageDaylight(color * VillagePigment(), extraSun, ndl * min(sunShadow, visibility));
     half3 albedo = SRGBToLinear(baseColor);
 #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();

@@ -43,6 +43,7 @@ public sealed class SoftIllustrationSettings : ScriptableObject
 
     public void ApplyGlobals()
     {
+        Shader.SetGlobalFloat(PrintStyleSettings.SoftLook, 1);
         Shader.SetGlobalVector(Palette, new Vector4(saturation, paperLift, textureDetail, tealShift));
         Shader.SetGlobalVector(Lighting, new Vector4(lightThreshold, Mathf.Max(0.01f, lightSoftness), shadowBrightness, ambientFloor));
         // The palette operates in display-like space, before converting back to linear lighting.

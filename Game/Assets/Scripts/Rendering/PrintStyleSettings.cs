@@ -61,8 +61,8 @@ public sealed class PrintStyleSettings : ScriptableObject
 
     [Header("近地环境光范围与草地反色")]
     [InspectorName("限制到近地范围 / Limit Height")]
-    [Tooltip("开启后，新增环境补光和反射随离地高度消退；关闭恢复原全局环境效果，同时关闭近地染色。")]
-    public bool limitEnvironmentHeight = true;
+    [Tooltip("关闭时环境补光和反射覆盖所有高度。开启后两者随离地高度减弱。地面反色始终只影响近地表面。")]
+    public bool limitEnvironmentHeight;
     [InspectorName("参考地面高度 Y / Ground Height")]
     [Tooltip("世界坐标中的地面 Y。手动指定，不自动采样地形；坡地或高台需按实际地面调整。")]
     public float environmentGroundHeight = 0f;
@@ -74,6 +74,7 @@ public sealed class PrintStyleSettings : ScriptableObject
     [Tooltip("美术指定的地面反色，例如草地绿色、泥地暖棕；不是实时读取附近地表贴图。朝上的表面不染色。")]
     public Color environmentGroundTint = new Color(0.62f, 0.8f, 0.4f);
     [InspectorName("近地染色强度 / Ground Tint Strength"), Range(0, 1)]
+    [Tooltip("调到 0 可单独关闭地面反色。染色距离由补光和反射影响高度控制。")]
     public float environmentGroundTintStrength = 0.65f;
 
     [Header("暗部套色与表面颗粒")]
@@ -102,6 +103,7 @@ public sealed class PrintStyleSettings : ScriptableObject
     [Range(0.05f, 0.8f)] public float outlineBrightness = 0.35f;
     public Color outlineBrown = new Color(0.24f, 0.12f, 0.065f, 1f);
 
+    internal static readonly int SoftLook = Shader.PropertyToID("_GameSoftIllustration");
     static readonly int Controls = Shader.PropertyToID("_PrintControls");
     static readonly int Lighting = Shader.PropertyToID("_PrintLighting");
     static readonly int Surface = Shader.PropertyToID("_PrintSurface");
@@ -126,6 +128,7 @@ public sealed class PrintStyleSettings : ScriptableObject
 
     public void ApplyGlobals()
     {
+        Shader.SetGlobalFloat(SoftLook, 0);
         Shader.SetGlobalVector(Controls, new Vector4(Mathf.Clamp01(strength), Mathf.Clamp(saturation, 0, 2),
             Mathf.Clamp(colorSteps, 2, 12), Mathf.Clamp01(colorQuantization)));
         Shader.SetGlobalVector(Lighting, new Vector4(Mathf.Clamp(lightThreshold, 0.05f, 0.9f),
@@ -161,6 +164,7 @@ public sealed class PrintStyleSettings : ScriptableObject
 
     public static void ClearGlobals()
     {
+        Shader.SetGlobalFloat(SoftLook, 0);
         Shader.SetGlobalVector(Controls, Vector4.zero);
         Shader.SetGlobalVector(Depth, Vector4.zero);
         Shader.SetGlobalVector(FormColor, Color.white);

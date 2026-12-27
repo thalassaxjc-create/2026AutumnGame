@@ -13,7 +13,7 @@ Shader "GuiLian/Ink Figures"
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" "RenderType"="Opaque" }
+        Tags { "SceneStyle"="Global" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" "RenderType"="Opaque" }
         Pass
         {
             Name "Gouache"
@@ -23,11 +23,9 @@ Shader "GuiLian/Ink Figures"
             #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile_fog
+            #include_with_pragmas "Assets/Shaders/SceneStyleVariants.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Assets/Shaders/VillageAtmosphere.hlsl"
+            #include "Assets/Shaders/SceneStyle.hlsl"
             #include "Assets/Shaders/HuiBrush.hlsl"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -42,7 +40,6 @@ Shader "GuiLian/Ink Figures"
                 float4 uv : TEXCOORD0;
                 half3 normal : TEXCOORD1;
                 float3 ws : TEXCOORD2;
-                half fog : TEXCOORD3;
             };
             Varyings Vert(float3 position : POSITION, float3 normal : NORMAL, float2 uv : TEXCOORD0, float2 paper : TEXCOORD1)
             {
@@ -50,7 +47,6 @@ Shader "GuiLian/Ink Figures"
                 o.ws = TransformObjectToWorld(position);
                 o.pos = TransformWorldToHClip(o.ws);
                 o.normal = TransformObjectToWorldNormal(normal);
-                o.fog = ComputeFogFactor(o.pos.z);
                 o.uv = float4(uv,lerp(uv*4.,paper,_PaperUV));
                 return o;
             }
@@ -74,9 +70,9 @@ Shader "GuiLian/Ink Figures"
                 half3 tint=lerp(half3(.86,.91,1.04),half3(1.09,1.01,.90),shade);
                 half3 wash=sky*tint+key*sun.color*half3(.46,.405,.375);
                 half lamp=saturate(.33h+.67h*dot(n,half3(-.83,.28,-.48)));
-                wash+=half3(1,.49,.194)*lamp*_Lamplight*(.095+.96*smoothstep(11.25,12.75,_VillageAir.z));
+                half3 warmLamp=half3(1,.49,.194)*lamp*_Lamplight*(.095+.96*smoothstep(11.25,12.75,_VillageAir.z));
                 half3 pigment=dye*(1.0h+tooth*.185h);
-                half3 c=pigment*wash;
+                half3 c=SceneStyleLight(pigment*wash,pigment,i.ws,n,i.pos) + pigment*warmLamp;
                 c+=sqrt(dye)*half3(.087,.053,.027)*_Apricot*(1.-night*.55);
                 // The contour is inside the silhouette. No inflated second shell on eyelids or whiskers.
                 half edge=(1.-smoothstep(.04h,.31h,facing+tooth*.073h))*_RuledInk;
@@ -84,7 +80,7 @@ Shader "GuiLian/Ink Figures"
                 c=lerp(c,ink,edge);
                 half glint=smoothstep(.44,.83,incidence)*smoothstep(.22,.39,facing)*(1.-smoothstep(.43,.64,facing));
                 c+=sqrt(dye)*sun.color*half3(.118,.102,.061)*glint;
-                return half4(MixFog(VillageAir(c,i.ws),i.fog),1);
+                return half4(SceneStyleAir(c,i.ws),1);
             }
             ENDHLSL
         }

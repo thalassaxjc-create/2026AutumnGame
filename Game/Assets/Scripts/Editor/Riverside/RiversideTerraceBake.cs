@@ -96,20 +96,65 @@ namespace GuiLian.Riverside
             var stairs = terrain.Find("石阶") ?? Group(terrain,"石阶");
             var oldFlight = stairs.Find("药草巷石阶");
             if (oldFlight) Object.DestroyImmediate(oldFlight.gameObject);
+            var stone = AssetDatabase.LoadAssetAtPath<Material>(ArtPath + "/MossyBlockWall/MossyBlockWall.mat");
+            var treads = AssetDatabase.LoadAssetAtPath<Material>(ArtPath + "/LimestoneSteps/LimestoneSteps.mat");
+            if (!stone || !treads) throw new IOException("缺少挡墙或踏步材质");
+            BuildPavedTerraces(root, lanesOnly, stone);
+            foreach (var f in Flights)
+                if(!lanesOnly || f.Name is "南院短阶" or "后巷石阶" or "正院门阶" or "西后门阶" or "望市长阶")
+                {
+                    var stair = Block(stairs,f.Name,f.Name,Point(f.Foot,f.Low),m=>StoneFlight(m,f),f.Yaw);
+                    var renderer = stair.Find("Model").GetComponent<MeshRenderer>();
+                    var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+                    if (RiversideWallUV.Apply(mesh, stairSides: true)) EditorUtility.SetDirty(mesh);
+                    SetStoneMaterials(renderer, new[] { stone, treads });
+                }
+        }
+
+        static void SetStoneMaterials(MeshRenderer renderer, Material[] slots)
+        {
+            if (renderer.sharedMaterials.SequenceEqual(slots)) return;
+            renderer.sharedMaterials = slots;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+        }
+
+        void BuildPavedTerraces(Transform root, bool lanesOnly, Material stone)
+        {
+            const string path = ArtPath + "/IvoryFlagstone/IvoryFlagstone.mat";
+            var paving = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!paving) throw new IOException("缺少石坪材质");
+
+            void Pave(Terrace tier, string key, int? wallSeed = null)
+            {
+                var lot = Block(root, tier.Name, key, Vector3.zero, m => {
+                    if (wallSeed.HasValue) Masonry(m, tier, wallSeed.Value);
+                    // Follow the original bed outline, just below the road and wall caps.
+                    // The normal map supplies the joints, so omit the old individual stones.
+                    m.BeginPaving();
+                    Vector3 V(Vector2 p) => Point(p, tier.Level + .0425f);
+                    Strips(new[] { tier.Rim }, (a,b,c,d) => {
+                        if (!tier.Contains((a+b+c+d)*.25f)) return;
+                        if ((b-a).sqrMagnitude > .0000001f) m.Top(V(a),V(b),V(c),0xffffff);
+                        if ((c-d).sqrMagnitude > .0000001f) m.Top(V(a),V(c),V(d),0xffffff);
+                    });
+                });
+                var renderer = lot.Find("Model").GetComponent<MeshRenderer>();
+                if (wallSeed.HasValue)
+                {
+                    var wall = renderer.GetComponent<MeshFilter>().sharedMesh;
+                    if (RiversideWallUV.Apply(wall)) EditorUtility.SetDirty(wall);
+                }
+                SetStoneMaterials(renderer, wallSeed.HasValue ? new[] { stone, paving } : new[] { paving });
+            }
+
             int index = 0;
             foreach (var tier in Levels)
             {
                 int seed = 78 + index++*17;
                 // The courtyard's visible floor and walls are part of Model_home.
                 if(tier.Level==HomeDeck || (lanesOnly && tier.Level!=SouthLevel && tier.Level!=MarketLevel)) continue;
-                Block(root,tier.Name,tier.Name,Vector3.zero,m => {
-                    Flagstones(m,tier,seed);
-                    Masonry(m,tier,seed+5);
-                });
+                Pave(tier, tier.Name, seed+5);
             }
-            foreach (var f in Flights)
-                if(!lanesOnly || f.Name is "南院短阶" or "后巷石阶" or "正院门阶" or "西后门阶" or "望市长阶")
-                    Block(stairs,f.Name,f.Name,Point(f.Foot,f.Low),m=>StoneFlight(m,f),f.Yaw);
 
             var workshopYard = new Terrace("工坊 · 晒篾场",.006f)
                 .To(-55.8f,-10.4f).To(-50.4f,-13.4f).To(-44.3f,-14.10f)
@@ -122,8 +167,8 @@ namespace GuiLian.Riverside
                 .To(5,-38.9f).To(11.5f,-34.8f).To(15.61f,-30f).To(17.24f,-25.56f)
                 .To(-8,-24.1f).To(-24.2f,-24.26f).To(-28.32f,-21.62f)
                 .To(-31.18f,-18.54f).To(-34.1f,-19.06f).To(-36.15f,-26.54f).To(-34.5f,-31.3f);
-            Block(root,workshopYard.Name,"WorkshopApron",Vector3.zero,m=>Flagstones(m,workshopYard,274));
-            Block(root,promenade.Name,"LowerQuay",Vector3.zero,m=>Flagstones(m,promenade,345));
+            Pave(workshopYard, "WorkshopApron");
+            Pave(promenade, "LowerQuay");
         }
 
         void FinishTerraces()

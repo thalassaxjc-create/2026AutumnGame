@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: "\u9752\u53F6\u957F\u5782\u85E4"
+  m_Shader: {fileID: 4800000, guid: cdf98a6715c64b2091c0b7f94b4e165b, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CardMask:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BackAmount: 0.115
+    - _CanopyGlobalLighting: 0.42
+    - _CardAOAmount: 0.78
+    - _CardCutoff: 0.35
+    - _CardSoftness: 0.75
+    - _CardTransparency: 0.055
+    - _Cutoff: 0.39
+    - _GrassContrast: 0.93
+    - _GrassNormal: 0.14
+    - _LeafBrush: 0.54
+    - _LeafVariation: 0.33
+    - _ShadeAmount: 0.026
+    m_Colors:
+    - _Backlight: {r: 1, g: 0.89411765, b: 0.5921569, a: 1}
+    - _BloomAOColor: {r: 0.41569, g: 0.2745, b: 0.37255, a: 1}
+    - _BloomMid: {r: 0.9137255, g: 0.627451, b: 0.5529412, a: 1}
+    - _BloomShade: {r: 0.7372549, g: 0.5254902, b: 0.4745098, a: 1}
+    - _BloomSun: {r: 0.9647059, g: 0.7411765, b: 0.627451, a: 1}
+    - _CardAOColor: {r: 0.15686, g: 0.28627, b: 0.23922, a: 1}
+    - _CardBase: {r: 0.61961, g: 0.78039, b: 0.47843, a: 1}
+    - _CardShade1: {r: 0.35294, g: 0.57647, b: 0.4, a: 1}
+    - _CardShade2: {r: 0.20392, g: 0.36863, b: 0.29804, a: 1}
+    - _CrownHigh: {r: 0.9529412, g: 1, b: 0.9882353, a: 1}
+    - _CrownLow: {r: 1, g: 0.95686275, b: 0.70980394, a: 1}
+    - _GrassRoot: {r: 0.2627451, g: 0.39215687, b: 0.20784314, a: 1}
+    - _GrassTip: {r: 0.61960787, g: 0.7254902, b: 0.35686275, a: 1}
+    - _LeafMid: {r: 0.2627451, g: 0.4862745, b: 0.2627451, a: 1}
+    - _LeafShade: {r: 0.16078432, g: 0.30588236, b: 0.2, a: 1}
+    - _LeafSun: {r: 0.4745098, g: 0.654902, b: 0.34509805, a: 1}
+    - _Shade: {r: 0.89411765, g: 0.84313726, b: 0.45882353, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

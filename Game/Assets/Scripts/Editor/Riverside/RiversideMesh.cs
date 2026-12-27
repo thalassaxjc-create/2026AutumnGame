@@ -107,14 +107,52 @@ namespace GuiLian.Riverside
             }
         }
 
+        // GateBank has a separate bank below the wall. Its paving follows both.
+        int wallStart = -1, surfaceStart = -1;
+        internal void BeginRetainingWall() => wallStart = triangles.Count;
+        internal void BeginPaving() => surfaceStart = triangles.Count;
+
+        List<Vector2> surfaceUV;
+        internal void MappedQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 min, Vector2 max)
+        {
+            surfaceUV ??= new List<Vector2>();
+            while (surfaceUV.Count < points.Count) surfaceUV.Add(Vector2.zero);
+            Quad(a,b,c,d,0xffffff);
+            surfaceUV.Add(min);
+            surfaceUV.Add(new Vector2(min.x,max.y));
+            surfaceUV.Add(max);
+            surfaceUV.Add(new Vector2(max.x,min.y));
+        }
+
         public Mesh Bake(string name,Mesh existing=null)
         {
             // Write through Mesh's native API so existing prefab instances also get new GPU buffers.
             var m=existing!=null?existing:new Mesh{name=name};
             if(existing!=null) m.Clear(false);
             m.indexFormat=points.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16;
-            m.SetVertices(points); m.SetColors(paint); m.SetTriangles(triangles,0);
+            m.SetVertices(points); m.SetColors(paint);
+            if (surfaceStart > 0)
+            {
+                int pavingSlot = wallStart > 0 ? 2 : 1;
+                m.subMeshCount = pavingSlot + 1;
+                m.SetTriangles(triangles, 0, wallStart > 0 ? wallStart : surfaceStart, 0);
+                if (wallStart > 0)
+                    m.SetTriangles(triangles, wallStart, surfaceStart - wallStart, 1);
+                m.SetTriangles(triangles, surfaceStart, triangles.Count - surfaceStart, pavingSlot);
+            }
+            else
+            {
+                m.subMeshCount = 1;
+                m.SetTriangles(triangles, 0);
+            }
             m.RecalculateNormals(); m.RecalculateBounds();
+            if (surfaceStart >= 0)
+            {
+                // Stairs supply unfolded UVs. Terrace tops still use village XZ in metres.
+                m.SetUVs(0, surfaceUV ?? points.ConvertAll(p => new Vector2(p.x, p.z)));
+                m.RecalculateTangents();
+                if (wallStart > 0) RiversideWallUV.Apply(m, wallSubmesh: 1);
+            }
             return m;
         }
     }

@@ -150,8 +150,16 @@ namespace GuiLian.Riverside
             }
             var apron = new Terrace("驿道坪",MiddleLevel+.006f);
             apron.Rim.AddRange(p);
-            Flagstones(m,apron,95);
+            m.BeginRetainingWall();
             Masonry(m,apron,56);
+
+            // Use the same continuous metre-mapped surface as the village plazas.
+            // Keep the bed and wall slots intact and put the paving below the road.
+            m.BeginPaving();
+            Vector3 Deck(Vector2 v) => Point(v, MiddleLevel + .0425f);
+            var center = Deck(new Vector2(40.4f,40.6f));
+            for (int i = 0; i < p.Length; i++)
+                m.Top(Deck(p[i]), Deck(p[(i+1) % p.Length]), center, 0xffffff);
         }
 
         // The dry blocks darken below the waterline. Offset joints keep the edge

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>米白碎拼石 · 实装对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f1e9;color:#323a32;font:15px/1.55 "Microsoft YaHei","PingFang SC",sans-serif}main{width:min(1280px,94vw,148vh);margin:clamp(14px,3vh,38px) auto}header,nav,footer,.toggle,section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer,section{justify-content:space-between}small{font-size:12px;letter-spacing:.19em;color:#767c68}h1{font-family:"STSong","SimSun",serif;font-size:clamp(23px,4vw,36px);line-height:1.4;margin:3px 0 0;font-weight:600;letter-spacing:.08em}p{margin:0}button,a{cursor:pointer;color:inherit;background:transparent;border:1px solid #cccabb;font:inherit;font-size:14px;border-radius:6px;padding:.44em .93em;text-decoration:none;transition:.16s}button:hover,a:hover{background:#e5e6d9}button[aria-pressed=true]{color:white;border-color:#455940;background:#455940}figure{--x:50%;margin:18px 0 12px;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:10px;box-shadow:0 3px 12px #33352318;background:#d7d6c9;isolation:isolate;user-select:none}img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}#old{clip-path:inset(0 calc(100% - var(--x)) 0 0)}.line{position:absolute;top:0;bottom:0;left:var(--x);transform:translateX(-50%);width:2px;background:#fff;box-shadow:0 0 3px #18291f78;pointer-events:none}.line b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border-radius:50%;display:grid;place-items:center;width:40px;height:40px;box-shadow:0 2px 12px #30382c44;color:#394737;font-size:22px}input{cursor:ew-resize;touch-action:pan-y;margin:0;position:absolute;inset:0;width:100%;height:100%;appearance:none;opacity:0}figure:focus-within{outline:3px solid #85916a;outline-offset:3px}figcaption{position:absolute;inset:14px 14px auto;display:flex;justify-content:space-between;pointer-events:none}figcaption span{padding:4px 12px;color:white;background:#253323d9;font-size:13px;border-radius:4px}section p,footer{font-size:13px;color:#68715e}footer{border-top:1px solid #d7d6c9;margin-top:16px;padding-top:12px}footer a{font-size:13px}footer nav{gap:5px}.toggle{gap:4px}.toggle button{font-size:13px}button:focus-visible,a:focus-visible{outline:2px solid #627653;outline-offset:3px}
+@media(max-width:780px){main{width:94vw}header,footer,section{gap:12px}nav{gap:5px}button{padding:.38em .63em;font-size:13px}figcaption{inset:8px 8px auto}figcaption span{font-size:12px}.line b{width:30px;height:30px;font-size:18px}figure{margin-top:12px}}
+</style></head>
+<body><main>
+<header><div><small>河湾山村　/　石坪实装对比</small><h1>米白碎拼石</h1></div>
+<nav id="tabs" aria-label="机位">
+<button data-view="steps">阶前</button><button data-view="close">石缝近景</button><button data-view="curve">南门弯道</button><button data-view="cross" aria-pressed="true">街口</button><button data-view="main">主街</button>
+</nav></header>
+<figure id="stage">
+<img id="new" src="Unity预览/new-cross.png" alt="米白碎拼石实装效果">
+<img id="old" src="Unity预览/old-cross.png" alt="原场景">
+<figcaption><span id="l">原场景</span><span id="r">实装版</span></figcaption>
+<div class="line" id="handle"><b>↔</b></div>
+<input aria-label="左图在画面中所占比例" type="range" min="0" max="100" step="0.1" value="50" id="slide">
+</figure>
+<section><nav class="toggle" aria-label="选择左侧对照图"><span>左侧对照　</span><button data-ref="prev" aria-pressed="false">深缝版</button><button data-ref="light" aria-pressed="false">浅缝版</button><button data-ref="old" aria-pressed="true">原场景</button></nav><p>拖动分隔线或按左右方向键</p>
+<div class="toggle"><button data-x="100">仅左图</button><button data-x="50" aria-pressed="true">对比</button><button data-x="0">仅实装版</button><a href="Unity预览/new-cross.png" id="full" target="_blank">打开实装原图 ↗</a></div></section>
+<footer><span>WorldScene 已应用 8 处石坪　·　2K 双向平铺　·　每组 140 块　·　约 12.42 米见方</span><nav><a href="石板侧光.png">石材侧光</a><a href="平铺检查.png">2 × 2 平铺</a><a href="Textures_2K/IvoryFlagstone_BaseColor.png">基础色</a><a href="Textures_2K/IvoryFlagstone_Normal_OpenGL.png">法线</a></nav></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id),slide=el('slide')
+function show(x){
+ x=Number(x)
+ el('stage').style.setProperty('--x',x+'%')
+ el('l').style.visibility=x<14?'hidden':'visible'
+ el('r').style.visibility=x>84?'hidden':'visible'
+ el('handle').hidden=x===0||x===100
+ document.querySelectorAll('[data-x]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.x===String(x===0||x===100?x:50)))
+}
+slide.addEventListener('input',()=>show(slide.value))
+slide.addEventListener('keydown',ev=>{
+ if(!['ArrowRight','ArrowLeft'].includes(ev.key))return
+ ev.preventDefault()
+ slide.value=Number(slide.value)+(ev.key==='ArrowRight'?2:-2)
+ show(slide.value)
+})
+document.querySelectorAll('[data-x]').forEach(btn=>btn.onclick=()=>{slide.value=btn.dataset.x;show(slide.value)})
+const tabs=document.querySelectorAll('[data-view]')
+const refs=document.querySelectorAll('[data-ref]')
+let source='old',shot='cross'
+function updateView(){
+ tabs.forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.view===shot)))
+ refs.forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.ref===source)))
+ el('old').src='Unity预览/'+source+'-'+shot+'.png'
+ el('new').src='Unity预览/new-'+shot+'.png'
+ el('old').alt=el('l').textContent=({prev:'深缝版',light:'浅缝版',old:'原场景'})[source]
+ el('full').href=el('new').src
+ show(slide.value)
+}
+tabs.forEach(btn=>btn.onclick=()=>{shot=btn.dataset.view;updateView()})
+refs.forEach(btn=>btn.onclick=()=>{
+ source=btn.dataset.ref
+ if(Number(slide.value)===0)slide.value=50
+ updateView()
+})
+updateView()
+</script></body></html>

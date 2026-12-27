@@ -32,17 +32,17 @@ half HuiLime(float2 p)
     half3 s=HuiSwatch(p*float2(.366,.437),float2(0,0));
     return clamp(dot(s,half3(.32,.68,.37)),.42,1.28);
 }
-half3 HuiRoad(half3 c,float3 p,half3 n,half stain,half dry)
+// Keep the baked colour differences between slabs. A much wider wash
+// links the stones, leaving the joint and step bevels to the geometry.
+half3 HuiRoad(half3 c, float3 p, half3 n, half warmth)
 {
-    float2 q=HuiPlane(p,n);
-    half3 swatch=HuiSwatch(q*.299+.122*stain,float2(0,1));
-    half luminance=dot(c,half3(.25,.64,.11));
-    half3 slate=lerp(c,luminance*half3(.988,1.,1.048),.763);
-    half3 dusk=lerp(half3(.85,.918,1.03),half3(1.12,1.02,.892),stain);
-    half3 tone=lerp(half3(.78,.765,.763),half3(.914,.85,.821),saturate(n.y));
-    half3 grey=slate*dusk*tone*clamp(.48+1.813*dot(swatch,half3(.29,.56,.15)),.62,1.43);
-    half moss=smoothstep(.59,.94,stain+.292*dry+.131*(1.-saturate(n.y)));
-    return grey*lerp(half3(1,1,1),half3(.47,.697,.37),moss*.706);
+    half top = smoothstep(.36h, .94h, n.y);
+    half luminance = dot(c, half3(.25h,.64h,.11h));
+    half wash = HuiWash(p.xz * .24) - .5h;
+    half3 stone = lerp(half3(1.025h,.966h,.869h), half3(1.13h,1.004h,.788h), warmth);
+    half3 face = lerp(half3(.86h,.825h,.783h), stone, top);
+    half3 colour = luminance * face * (1.045h + .08h * wash);
+    return lerp(colour, c, .135h);
 }
 // The shade drifts with the light and wind. Coarse branches group the fine dapple.
 half3 HuiShade(half3 color,float3 ws,half3 n)
@@ -58,6 +58,30 @@ half3 HuiShade(half3 color,float3 ws,half3 n)
     half fleck=smoothstep(.416,.598,.69*d+.31*holes);
     return color*lerp(half3(1.043,1.013,.972),half3(.504,.614,.764),
                  branch*(.49+.51*fleck)*sun*smoothstep(-.33,.49,n.y));
+}
+// Only the sloping edges between caps catch moss, never the caps or vertical risers.
+half3 HuiPavingFinish(half3 stone, float2 p, half up)
+{
+    half cap = smoothstep(.94h, .995h, up);
+    half joint = smoothstep(.08h, .32h, up) * (1.h - smoothstep(.83h, .975h, up));
+    half patch = HuiWash(p * .84 + float2(3.7, 1.4));
+
+    stone *= 1.h + half3(.063h, .024h, -.021h) * saturate(cap + joint);
+    half moss = joint * smoothstep(.55h, .79h, patch);
+    half value = dot(stone, half3(.25h, .64h, .11h));
+    return lerp(stone, value * half3(1.20h, 1.24h, .50h), .82h * moss);
+}
+
+// Streets and steps are a little warmer than the adjoining polygonal paving.
+// Soften the dark cuts on the sloping rims, keeping the vertical risers distinct.
+half3 HuiPaving(half3 color, float3 ws, half3 n, half street)
+{
+    half3 stone = HuiRoad(color, ws, n, lerp(.22h, .74h, street));
+    half rim = lerp(.32h * street, .57h, smoothstep(.08h, .36h, n.y))
+             * (1.h - smoothstep(.87h, .99h, n.y));
+    half3 fill = half3(.59h, .535h, .449h);
+    stone = lerp(stone, fill, rim * ClearDay());
+    return HuiPavingFinish(stone, ws.xz, n.y);
 }
 half HuiBars(float p,float w)
 {
