@@ -75,6 +75,7 @@ public sealed partial class WorkshopOrder
         GamePersistence.SaveSafety.StateChanging();
         TeaNoticeAccepted = true;
         Revision++;
+        SceneBgmController.NotifyVillageStoryBeat("side.tea.accept", this);
         return true;
     }
 
@@ -140,6 +141,7 @@ public sealed partial class WorkshopOrder
             return false;
         HasOfficialTip = true;
         ChangeFunds(-OfficialTipPrice);
+        SceneBgmController.NotifyVillageStoryBeat("side.official.tip", this);
         return true;
     }
 
@@ -147,7 +149,9 @@ public sealed partial class WorkshopOrder
     {
         if (!CanInspectOfficialPaper)
             return null;
-        return OfficialInspection ??= new PaperInspectionRound();
+        var inspection = OfficialInspection ??= new PaperInspectionRound();
+        SceneBgmController.NotifyVillageStoryBeat("side.official.inspection", this);
+        return inspection;
     }
 
     public bool TryClassifyOfficialPaper(PaperInspectionRound.Condition choice)
@@ -243,6 +247,7 @@ public sealed partial class WorkshopOrder
     {
         if (!CanStealSpottedBamboo) return false;
         theftAttemptResolved = false;
+        SceneBgmController.NotifyVillageStoryBeat("side.grove.begin", this);
         return true;
     }
 
