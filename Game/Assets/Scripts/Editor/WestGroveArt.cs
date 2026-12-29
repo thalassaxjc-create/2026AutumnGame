@@ -243,10 +243,11 @@ internal static class WestGroveArt
                 float u=i/3f,v=(i+1)/3f;
                 Stick(Along(u),Along(v),side,.031f-.007f*i,flex+u*.34f,flex+v*.34f);
                 if(i==2 && span<.82f) continue;
-                var axis=Radial(angle+(i%2==0?1:-1)*Roll(.63f,1.18f));
+                var axis=Radial(angle+(i%2==0?1:-1)*Roll(.54f,1.04f));
                 var fork=Along(v)+axis*Roll(.24f,.51f)+Up*Roll(-.08f,.26f);
-                Stick(Along(v),fork,Vector3.Cross(axis,Up),.016f,flex+v*.34f,flex+v*.34f+.11f);
-                Brush(fork,Mathf.Atan2(axis.z,axis.x),flex+v*.34f+.11f,Roll(.71f,1.02f),level);
+                // Leave the first third bare so the cane and its joints show through.
+                if(i>0) Stick(Along(v),fork,Vector3.Cross(axis,Up),.016f,flex+v*.34f,flex+v*.34f+.11f);
+                Brush(fork,Mathf.Atan2(axis.z,axis.x),flex+v*.34f+.11f,Roll(.71f,1.02f),level,i>0);
             }
             Brush(Along(1),angle,flex+.34f,1.05f,level);
         }
@@ -264,34 +265,40 @@ internal static class WestGroveArt
             }
         }
 
-        void Brush(Vector3 p,float angle,float flex,float length,float level)
+        void Brush(Vector3 p,float angle,float flex,float length,float level,bool emit=true)
         {
-            // Leaves unfold in uneven fans. The lower tier droops, new top growth curls up.
-            float value=Roll(.16f,.57f)+.34f*(level-.55f);
+            // Give each spray one dominant direction, fold and value.
+            float value=Roll(.19f,.52f)+.32f*(level-.55f);
+            float lean=Mathf.Sin(angle+3f*p.y);
+            float spread=1.78f+.24f*Mathf.Cos(angle*2f+p.y);
+            Vector3 fanNormal=(Up+.32f*Radial(angle+lean*.62f)).normalized;
             int count=random.Next(5,8);
             for (int j=0;j<count;j++)
             {
                 float u=j/(float)(count-1);
-                float theta=angle+(u-.5f)*2.67f+Roll(-.27f,.27f);
+                float center=Mathf.Max(0,1f-Mathf.Abs(u*2f-1f-.29f*lean));
+                float theta=angle+(u-.5f)*spread+Roll(-.11f,.11f);
                 Vector3 axis=Radial(theta);
                 Vector3 side=Radial(theta+1.571f);
-                float l=length*Roll(.46f,.846f);
-                float curl=Roll(-.9f,-.16f)+.75f*(level-.56f);
-                var bend=side*Roll(-.18f,.18f);
-                var width=(side+Up*Roll(-.76f,.76f))*(l*Roll(.063f,.118f));
+                float l=length*(Roll(.47f,.70f)+center*.20f);
+                float curl=Roll(-.73f,-.44f)+.68f*(level-.56f)+center*.12f+lean*.16f;
+                var bend=side*(Roll(-.085f,.085f)+lean*.055f);
+                var width=(side+Up*Roll(-.44f,.44f))*(l*Roll(.086f,.123f));
                 Vector3 point=p+axis*l+Up*(l*curl)+bend;
-                Vector3 mid=p+axis*(.41f*l)+Up*(l*(.24f*curl+Roll(.042f,.185f)))+bend*.08f;
-                Vector3 n=Vector3.Cross(width,axis).normalized;
-                float light=Mathf.Clamp(value+Roll(-.135f,.18f),.07f,.83f);
+                Vector3 mid=p+axis*(.41f*l)+Up*(l*(.24f*curl+Roll(.075f,.15f)))+bend*.08f;
+                float light=Mathf.Clamp(value+Roll(-.055f,.055f)+.102f*center*center,.07f,.83f);
+                // Consume the same seeded samples even for pruned forks. Later joints stay fixed.
+                if(!emit) continue;
+                Vector3 n=Vector3.Lerp(fanNormal,Vector3.Cross(width,axis).normalized,.33f).normalized;
                 int k=twigs.Count;
-                twigs.Point(p,n,light*.45f,flex);
-                twigs.Point(mid-width,n-side*.39f,light,flex+.13f);
-                twigs.Point(mid+Up*(l*.029f),n,light+.174f,flex+.13f);
-                twigs.Point(mid+width,n+side*.39f,light*.88f,flex+.13f);
+                twigs.Point(p,n,light*.67f,flex);
+                twigs.Point(mid-width,n-side*.24f,light,flex+.13f);
+                twigs.Point(mid+Up*(l*.029f),n,light+.115f,flex+.13f);
+                twigs.Point(mid+width,n+side*.24f,light*.93f,flex+.13f);
                 Vector3 shoulder=Vector3.Lerp(mid,point,.46f)+Up*(l*.047f)+bend*.066f;
-                twigs.Point(shoulder-width*.59f,n-side*.24f+axis*.3f,light+.113f,flex+.22f);
-                twigs.Point(shoulder+width*.59f,n+side*.24f+axis*.3f,light+.063f,flex+.22f);
-                twigs.Point(point,n+axis*.61f,light+.27f,flex+.31f);
+                twigs.Point(shoulder-width*.59f,n-side*.16f+axis*.18f,light+.098f,flex+.22f);
+                twigs.Point(shoulder+width*.59f,n+side*.16f+axis*.18f,light+.065f,flex+.22f);
+                twigs.Point(point,n+axis*.36f,light+.12f+.14f*center,flex+.31f);
                 twigs.Tri(k,k+1,k+2); twigs.Tri(k,k+2,k+3);
                 twigs.Tri(k+2,k+1,k+4); twigs.Tri(k+2,k+4,k+5);
                 twigs.Tri(k+2,k+5,k+3); twigs.Tri(k+5,k+4,k+6);

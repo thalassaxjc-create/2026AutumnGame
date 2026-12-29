@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: PrintStyleSettings
   m_EditorClassIdentifier: Assembly-CSharp::PrintStyleSettings
   strength: 0.993
-  saturation: 1.01
+  saturation: 0.97
   colorSteps: 5
   colorQuantization: 0.27
-  lightThreshold: 0.17
-  lightSoftness: 0.083
+  lightThreshold: 0.235
+  lightSoftness: 0.05
   ambientFloor: 0.52
   additionalLightStrength: 0.689
   lightTint: {r: 1, g: 0.9607843, b: 0.827451, a: 1}
@@ -25,7 +25,7 @@ MonoBehaviour:
   accentTint: {r: 1, g: 0.22506726, b: 0.72644085, a: 1}
   formShading: 0.222
   formShadingColor: {r: 0.7490196, g: 0.85882354, b: 0.9529412, a: 1}
-  castShadowDepth: 0.724
+  castShadowDepth: 0.775
   castShadowColor: {r: 0.42776388, g: 0.2806757, b: 0.68733144, a: 1}
   hemisphereDetail: 0.493
   hemisphereColor: {r: 0.76862746, g: 0.83137256, b: 0.9254902, a: 1}
@@ -48,8 +48,8 @@ MonoBehaviour:
   grainScale: 1
   normalDetail: 0.43
   shadowEdgeStrength: 0.495
-  shadowEdgeWidth: 5.9
-  shadowEdgeSoftness: 1
+  shadowEdgeWidth: 4.5
+  shadowEdgeSoftness: 0.8
   shadowEdgeColor: {r: 0.8745098, g: 0.59607846, b: 0.6862745, a: 1}
   outlineStrength: 0
   outlineWidth: 1.59

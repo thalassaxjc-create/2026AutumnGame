@@ -1,6 +1,37 @@
 #ifndef HEWAN_MEADOW_LIGHTING_INCLUDED
 #define HEWAN_MEADOW_LIGHTING_INCLUDED
 
+#if defined(GAME_PRINT_FORWARD_INCLUDED) || defined(GAME_SOFT_FORWARD_INCLUDED)
+#include "HuiMaterials.hlsl"
+#endif
+
+// Keep the pigment and shadow palette. Upright canes meet the sun at a
+// lower angle than the leaf sprays, so give each a narrow highlight band.
+half BambooHighlight(half3 color, half ndl, half sunShadow, half visibility)
+{
+#if defined(GAME_PRINT_FORWARD_INCLUDED) || defined(GAME_SOFT_FORWARD_INCLUDED)
+    if (_HuiKind >= 6. && _HuiKind <= 9.)
+    {
+        bool leaf = _HuiKind == 7. || _HuiKind == 9.;
+        half edge = leaf ? .72h : .48h;
+        half sunlit = smoothstep(edge, edge + .085h, ndl) * min(sunShadow, visibility);
+        half daylight = sunlit * (1.h - _VillageAir.w);
+        half gain = 1.h + .21h * daylight;
+        if (leaf)
+        {
+            // Feed the sunlight halo and HDR bloom with exposed leaf tips only.
+            half peak = max(color.r, max(color.g, color.b));
+            half boost = 2.8h * daylight * daylight * smoothstep(.215h, .49h, peak);
+            // Compress only the extra light on very bright tips, keeping the RGB ratio and HDR headroom.
+            half excess = max(0.h, peak * (gain + boost) - .78h);
+            gain += boost / (1.h + 1.15h * excess);
+        }
+        return gain;
+    }
+#endif
+    return 1.h;
+}
+
 // The depth buffer sees every overlapping cutout as a solid wall. Keep a
 // small amount of grounding, without dark seams between neighbouring blades.
 void SurfaceContact(inout AmbientOcclusionFactor ao, half meadow, half shadowResponse)

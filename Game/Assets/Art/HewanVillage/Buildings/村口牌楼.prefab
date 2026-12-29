@@ -40,7 +40,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1615253818966913663}
-  m_Mesh: {fileID: 539849374805098233, guid: 16785776dd6544e793cc73adc3b46f43, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 15b499afecf2a6d4e875a1a649146e98, type: 2}
 --- !u!23 &1644159776525184858
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -66,7 +66,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e0c6d26e3c634a2db4bfdfd3c284fcbf, type: 2}
+  - {fileID: 2100000, guid: 7d0a6079e94580f48844c4870862bb52, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -462,7 +462,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6263971831211468934}
-  m_Mesh: {fileID: -7927487646919365373, guid: 848f49496b9142379b50d2e41732617c, type: 3}
+  m_Mesh: {fileID: 6009364840528251392, guid: 15b499afecf2a6d4e875a1a649146e98, type: 2}
 --- !u!23 &6991790904288703837
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -488,7 +488,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e0c6d26e3c634a2db4bfdfd3c284fcbf, type: 2}
+  - {fileID: 2100000, guid: 7d0a6079e94580f48844c4870862bb52, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -662,7 +662,11 @@ PrefabInstance:
     - target: {fileID: 3870676332475540876, guid: d9b708a5e0f4655428b0055047da9596, type: 3}
       propertyPath: m_Mesh
       value: 
-      objectReference: {fileID: 4300000, guid: a42652dc703879d48967ee5c94bbf02f, type: 2}
+      objectReference: {fileID: 2574230473749161672, guid: 15b499afecf2a6d4e875a1a649146e98, type: 2}
+    - target: {fileID: 4171450316472239799, guid: d9b708a5e0f4655428b0055047da9596, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 24f6555f37aaf2e4782cfb2211bfd5fd, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

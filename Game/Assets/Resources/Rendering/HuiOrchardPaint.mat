@@ -45,7 +45,9 @@ Material:
     - _LeafBrush: 1.05
     - _LeafEdgeBrush: 1
     - _LeafFreshness: 1
+    - _LeafSaturation: 0.9
     - _LeafVariation: 0.51
+    - _LeafWarmth: 0.23
     - _ShadeAmount: 0.31
     m_Colors:
     - _Backlight: {r: 1, g: 0.89411765, b: 0.5921569, a: 1}

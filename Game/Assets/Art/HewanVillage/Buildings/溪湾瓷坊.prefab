@@ -164,7 +164,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4566615928523204039}
-  m_Mesh: {fileID: -6067895934266978602, guid: e33fc3d732ff424ebfc73a2f3259511e, type: 3}
+  m_Mesh: {fileID: 855155673883806600, guid: 3bf812ed1ca31d045b5fd31be27cac76, type: 2}
 --- !u!23 &4167790935277506539
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -190,7 +190,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e0c6d26e3c634a2db4bfdfd3c284fcbf, type: 2}
+  - {fileID: 2100000, guid: 3a91749ffcd8f8e4f9cf5d98b5d96161, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -250,6 +250,14 @@ PrefabInstance:
       propertyPath: m_LocalPosition.y
       value: 4.852
       objectReference: {fileID: 0}
+    - target: {fileID: 1474207024231140449, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 3151072733923420628, guid: 3bf812ed1ca31d045b5fd31be27cac76, type: 2}
+    - target: {fileID: 1501061023016873895, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 3a91749ffcd8f8e4f9cf5d98b5d96161, type: 2}
     - target: {fileID: 2859198636099415914, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.0736821
@@ -278,6 +286,14 @@ PrefabInstance:
       propertyPath: m_LocalPosition.z
       value: -2.2395
       objectReference: {fileID: 0}
+    - target: {fileID: 3307967750639350020, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 3a91749ffcd8f8e4f9cf5d98b5d96161, type: 2}
+    - target: {fileID: 3425615381807148545, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: -751881663387062360, guid: 3bf812ed1ca31d045b5fd31be27cac76, type: 2}
     - target: {fileID: 4072912857492506549, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -318,6 +334,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4424235988223795830, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 5601510115231594941, guid: 3bf812ed1ca31d045b5fd31be27cac76, type: 2}
     - target: {fileID: 4877668287203170650, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.0786617
@@ -330,6 +350,26 @@ PrefabInstance:
       propertyPath: m_LocalScale.z
       value: 0.91745186
       objectReference: {fileID: 0}
+    - target: {fileID: 5334819489916111091, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 3a91749ffcd8f8e4f9cf5d98b5d96161, type: 2}
+    - target: {fileID: 5469728211833649367, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 3a91749ffcd8f8e4f9cf5d98b5d96161, type: 2}
+    - target: {fileID: 5877826693610900690, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 1511227328882055437, guid: 3bf812ed1ca31d045b5fd31be27cac76, type: 2}
+    - target: {fileID: 6693430424126311390, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 3bf812ed1ca31d045b5fd31be27cac76, type: 2}
+    - target: {fileID: 7050516223518035661, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 3a91749ffcd8f8e4f9cf5d98b5d96161, type: 2}
     - target: {fileID: 7131657212655441635, guid: 1479b55989724ac4d8d7a97432906725, type: 3}
       propertyPath: m_Name
       value: "06 \u82B1\u7A97\u5C0F\u697C"

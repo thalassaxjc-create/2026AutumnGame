@@ -4,18 +4,22 @@
 #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 #include "PrintLighting.hlsl"
 #include "Assets/Shaders/HuiStreet.hlsl"
+#include "Assets/NPRBake/NPRMaterial.hlsl"
 
 Varyings PrintPassVertex(Attributes input
-#if defined(_PRINT_VERTEX_COLOR)
-    , half4 vertexColor : COLOR, out half3 paint : COLOR
+#if defined(_TRADE_MODEL_AO)
+    , out float2 modelUV : TEXCOORD4
+#endif
+#if defined(_PRINT_VERTEX_COLOR) || defined(_NPR_VERTEX_AO)
+    , half4 vertexColor : COLOR, out half4 paint : COLOR
 #endif
 )
 {
-#if defined(_PRINT_VERTEX_COLOR)
-    paint = vertexColor.rgb;
-#ifndef UNITY_COLORSPACE_GAMMA
-    paint = SRGBToLinear(paint);
+#if defined(_PRINT_VERTEX_COLOR) || defined(_NPR_VERTEX_AO)
+    paint = NPRReadPaint(vertexColor);
 #endif
+#if defined(_TRADE_MODEL_AO)
+    modelUV = input.staticLightmapUV;
 #endif
     if (_HuiKind >= 6. && _HuiKind <= 9.)
         input.positionOS.xyz += GroveWind(input.positionOS.xyz, input.texcoord.y);
@@ -23,8 +27,11 @@ Varyings PrintPassVertex(Attributes input
 }
 
 void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
-#if defined(_PRINT_VERTEX_COLOR)
-    , half3 paint : COLOR
+#if defined(_TRADE_MODEL_AO)
+    , float2 modelUV : TEXCOORD4
+#endif
+#if defined(_PRINT_VERTEX_COLOR) || defined(_NPR_VERTEX_AO)
+    , half4 paint : COLOR
 #endif
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
@@ -45,7 +52,7 @@ void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
     SurfaceData surfaceData;
     InitializeStandardLitSurfaceData(input.uv, surfaceData);
 #if defined(_PRINT_VERTEX_COLOR)
-    ApplyModelPaint(surfaceData, paint, input.positionWS, input.normalWS.y);
+    ApplyModelPaint(surfaceData, paint.rgb, input.positionWS, input.normalWS.y);
 #endif
     surfaceData.normalTS = normalize(lerp(half3(0, 0, 1), surfaceData.normalTS,
         lerp(1.0, _PrintNormalDetail, _PrintControls.x)));
@@ -59,10 +66,18 @@ void PrintPassFragment(Varyings input, out half4 outColor : SV_Target0
     ApplyDecalToSurfaceData(input.positionCS, surfaceData, inputData);
 #endif
     InitializeBakedGIData(input, inputData);
+#if defined(_NPR_VERTEX_AO)
+    surfaceData.occlusion = min(surfaceData.occlusion, paint.a);
+#endif
+    half4 groundTint = NPRApplyGround(inputData, surfaceData, _PrintShadowTint.rgb);
     surfaceData.albedo = HuiStreetAlbedo(surfaceData.albedo, inputData.positionWS, inputData.normalWS, input.uv);
     half4 color = PrintFragment(inputData, surfaceData, MeadowSurface(inputData.positionWS, inputData.normalWS),
-        HuiLeafShadowResponse());
-    color.rgb = HuiStreetLight(color.rgb, inputData.positionWS, inputData.normalWS);
+        HuiLeafShadowResponse(), groundTint);
+#if defined(_TRADE_MODEL_AO)
+    half visibility = min(ModelVisibility(modelUV), VillageFieldVisibility(inputData.positionWS, inputData.normalWS, 1.h));
+    color.rgb -= max(color.rgb - surfaceData.emission, 0.h) * (1.h - visibility);
+#endif
+    color.rgb = HuiStreetLight(color.rgb, inputData.positionWS, inputData.normalWS, input.uv);
     color.rgb = MixFog(VillageAir(color.rgb, inputData.positionWS), inputData.fogCoord);
     color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent(_Surface));
     outColor = color;

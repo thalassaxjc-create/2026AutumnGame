@@ -35,6 +35,28 @@ internal static class OcclusionPaint
     }
 }
 
+// The controller pivot is around the waist. Require a blocked chest and at least
+// one adjacent point. Hair, feet and the space directly overhead do not count.
+internal static class PlayerSightline
+{
+    internal const float Chest = .12f;
+    internal const float Head = .56f;
+    internal const float Waist = -.24f;
+    internal const float Clearance = .20f;
+
+    internal static bool Hits(Bounds box, Vector3 eye, Vector3 point)
+    {
+        var d = point - eye;
+        return box.IntersectRay(new Ray(eye, d), out float distance) && distance < d.magnitude - Clearance;
+    }
+
+    internal static bool CoversBody(Bounds box, Vector3 eye, Vector3 player, Vector3 up)
+    {
+        return Hits(box, eye, player + up * Chest) &&
+            (Hits(box, eye, player + up * Head) || Hits(box, eye, player + up * Waist));
+    }
+}
+
 /// <summary>One binding per exterior. Each house and each editable tree fades independently.</summary>
 internal sealed class CourtyardOcclusion : IDisposable
 {
@@ -77,9 +99,8 @@ internal sealed class CourtyardOcclusion : IDisposable
                 float depth = Vector3.Dot(player - shell.center, view);
                 if (depth <= (hall ? shell.extents.z : 0)) return false;
             }
-            float margin = tree ? (obscuring ? .36f : .20f) : (obscuring ? .18f : .06f);
             foreach (var shape in shapes)
-                if (shape.Covers(eye, player, margin)) return true;
+                if (shape.Covers(eye, player, obscuring)) return true;
             return false;
         }
     }
@@ -113,32 +134,34 @@ internal sealed class CourtyardOcclusion : IDisposable
             {
                 // Branch tips make the full mesh much wider than the lower trunk.
                 center = t.position + Vector3.up * renderer.bounds.extents.y;
-                extents = new Vector3(.38f, renderer.bounds.extents.y, .38f);
+                extents = new Vector3(.26f, renderer.bounds.extents.y, .26f);
                 inverse = Quaternion.identity;
             }
         }
 
-        internal bool Covers(Vector3 eye, Vector3 player, float margin)
+        internal bool Covers(Vector3 eye, Vector3 player, bool obscuring)
         {
             var p = inverse * (player - center);
             var e = inverse * (eye - center);
-            var half = extents + Vector3.one * margin;
             Vector3 up = inverse * Vector3.up;
             if (crown)
             {
-                // Test the rounded crown, including the vertical line above the player.
-                // This avoids fading neighbouring trees at the empty corners of a box.
+                // The outermost leaf cards are sparse. Stay slightly inside the
+                // crown even on release to avoid oscillation at its edge.
+                var half = Vector3.Max(extents * (obscuring ? .90f : .80f), Vector3.one * .001f);
                 var scale = new Vector3(1f / half.x, 1f / half.y, 1f / half.z);
-                p = Vector3.Scale(p, scale);
+                p = Vector3.Scale(Vector3.MoveTowards(p, e, PlayerSightline.Clearance), scale);
                 e = Vector3.Scale(e, scale);
                 up = Vector3.Scale(up, scale);
-                return CrossesCrown(p, p + up * 30) || CrossesCrown(p, e) ||
-                    CrossesCrown(p + up * .96f, e) || CrossesCrown(p - up * .78f, e);
+                return CrossesCrown(p + up * PlayerSightline.Chest, e) &&
+                    (CrossesCrown(p + up * PlayerSightline.Head, e) ||
+                     CrossesCrown(p + up * PlayerSightline.Waist, e));
             }
 
-            var box = new Bounds(Vector3.zero, 2 * half);
-            // Same three focus points and endpoint clearance as BambooOcclusionFade.
-            return Hits(box, e, p) || Hits(box, e, p + up * .96f) || Hits(box, e, p - up * .78f);
+            // Recess the edges of eaves and broad mesh bounds. Keep narrow posts intact.
+            var inset = Vector3.Min(extents * .16f, Vector3.one * (obscuring ? .04f : .14f));
+            var box = new Bounds(Vector3.zero, 2 * (extents - inset));
+            return PlayerSightline.CoversBody(box, e, p, up);
         }
 
         static bool CrossesCrown(Vector3 a, Vector3 b)
@@ -146,12 +169,6 @@ internal sealed class CourtyardOcclusion : IDisposable
             var d = b - a;
             float t = Mathf.Clamp01(-Vector3.Dot(a, d) / Mathf.Max(d.sqrMagnitude, .00001f));
             return (a + t * d).sqrMagnitude <= 1;
-        }
-
-        static bool Hits(Bounds box, Vector3 eye, Vector3 point)
-        {
-            var d = point - eye;
-            return box.IntersectRay(new Ray(eye, d), out float distance) && distance < d.magnitude - .15f;
         }
     }
 
@@ -189,7 +206,10 @@ internal sealed class CourtyardOcclusion : IDisposable
         }
         else if (mesh == "PavilionFrame") frame = t.parent;
         else if ((mesh is "飞檐与青瓦" or "榫木亭架与柱础" or "辘轳与摇柄" or "麻绳" or "提梁吊桶") && t.name != "备用木桶")
+        {
             frame = t.parent.parent;
+            probe = mesh == "飞檐与青瓦";
+        }
         else if (mesh is "HomeInnerGate" or "CourtyardWicket" or "Camellia" ||
                  mesh.StartsWith("IndigoLine_", StringComparison.Ordinal)) frame = t;
         else
@@ -215,6 +235,11 @@ internal sealed class CourtyardOcclusion : IDisposable
         }
         if (!frame) return;
         Add(r, frame, probe, hall, trunk, crown, mesh == "Camellia");
+        // The well's two columns share one mesh with a large gap in the middle.
+        if (mesh == "榫木亭架与柱础" && groups.TryGetValue(frame, out var well))
+            foreach (var post in r.GetComponents<BoxCollider>())
+                if (post.enabled && !post.isTrigger)
+                    well.shapes.Add(new Silhouette(t, post.center, post.size * .5f));
         // Doors, steps and lamps fade with the structure, but cannot move the depth
         // threshold toward the camera. Open sheds and gates have no solid facade.
         if (probe && (hall || mesh.EndsWith("_Wall", StringComparison.Ordinal) ||
@@ -288,8 +313,8 @@ internal sealed class CourtyardOcclusion : IDisposable
         {
             var g = pair.Value;
             var bounds = g.bounds;
-            bounds.Expand(2.5f);
-            bool hit = (bounds.IntersectRay(ray) || (g.tree && bounds.Contains(new Vector3(player.x, bounds.center.y, player.z)))) &&
+            bounds.Expand(Vector3.up * (2 * PlayerSightline.Head));
+            bool hit = bounds.IntersectRay(ray) &&
                 pair.Key && pair.Key.gameObject.activeInHierarchy && g.Covers(eye, player, view);
             g.obscuring = hit;
             HallObstructsView |= hit && g.hall;

@@ -13,6 +13,13 @@ Shader "Game/Riverside/Mossy Road"
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
         [HideInInspector] _LightMap("Courtyard shelter", 2D) = "white" {}
         [HideInInspector] _Plot("Courtyard world XZ origin and inverse size", Vector) = (0,0,0,0)
+        [NoScaleOffset] _NPRWorldMask("Ground mask", 2D) = "white" {}
+        _NPRMapRect("Min XZ and size XZ", Vector) = (0,0,0,0)
+        _NPRSkyStrength("Sky Occlusion", Range(0,1)) = 0.6
+        _NPRContactStrength("Ground Contact", Range(0,1)) = 0.5
+        _NPRTintStrength("Ground AO Tint Strength", Range(0,1)) = 0
+        _NPRTintRange("Ground AO Tint Range", Range(0.05,1)) = 0.36
+        _NPRContactTint("Contact Tint", Color) = (0.65,0.62,0.78,1)
 
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
 
@@ -141,7 +148,7 @@ Shader "Game/Riverside/Mossy Road"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
-            #pragma multi_compile_fragment _ _LIGHT_COOKIES
+            #include "Assets/Shaders/VillageLightCookies.hlsl"
             #pragma multi_compile _ _LIGHT_LAYERS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
@@ -228,7 +235,7 @@ Shader "Game/Riverside/Mossy Road"
 
             void RoadFragment(Varyings input, out half4 outColor : SV_Target0
             #if defined(_PRINT_VERTEX_COLOR)
-                , half3 paint : COLOR
+                , half4 paint : COLOR
             #endif
             #ifdef _WRITE_RENDERING_LAYERS
                 , out uint outRenderingLayers : SV_Target1
@@ -255,7 +262,7 @@ Shader "Game/Riverside/Mossy Road"
                 SurfaceData surface;
                 InitializeStandardLitSurfaceData(input.uv, surface);
             #if defined(_PRINT_VERTEX_COLOR)
-                ApplyModelPaint(surface, paint, input.positionWS, input.normalWS.y);
+                ApplyModelPaint(surface, paint.rgb, input.positionWS, input.normalWS.y);
             #endif
             #ifdef LOD_FADE_CROSSFADE
                 LODFadeCrossFade(input.positionCS);
@@ -274,11 +281,12 @@ Shader "Game/Riverside/Mossy Road"
                 half style = saturate(_PrintControls.x);
                 data.normalWS = normalize(lerp(stone, face, 0.82h * style));
                 InitializeBakedGIData(input, data);
+                half4 groundTint = NPRApplyGround(data, surface, _PrintShadowTint.rgb);
                 // Keep the same warm/cool pigment and canopy shading as the village.
                 // Stone paving receives full shadows, without the grass filter.
                 half3 pigmentNormal = normalize(lerp(face, stone, 0.33h));
                 surface.albedo = HuiStreetAlbedo(surface.albedo, data.positionWS, pigmentNormal, input.uv);
-                half4 color = PrintFragment(data, surface, 0.0h, 1.0h);
+                half4 color = PrintFragment(data, surface, 0.0h, 1.0h, groundTint);
 
                 // Compare the bevel with the surrounding slab under the same sun.
                 // Keep the pigment neutral and soften the response inside cast shadows.

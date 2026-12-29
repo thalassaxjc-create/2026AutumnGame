@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5eb9b49bed2c92746a3e276552d52763, type: 3}
   m_Name: SoftIllustrationSettings
   m_EditorClassIdentifier: Assembly-CSharp::SoftIllustrationSettings
-  saturation: 0.8
+  saturation: 0.77
   paperLift: 0.1
   textureDetail: 0.9
   normalDetail: 0.15

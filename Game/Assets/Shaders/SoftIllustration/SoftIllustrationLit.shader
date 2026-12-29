@@ -14,6 +14,20 @@ Shader "Game/Soft Illustration Lit"
         [HideInInspector] _LightMap("Courtyard shelter", 2D) = "white" {}
         [HideInInspector] _Plot("Courtyard world XZ origin and inverse size", Vector) = (0,0,0,0)
 
+        [Toggle(_NPR_VERTEX_AO)] _NPRVertexAO("Vertex AO", Float) = 0
+        [Toggle(_TRADE_MODEL_AO)] _TradeUseAO("模型 AO（独立 UV2）", Float) = 0
+        [NoScaleOffset] _TradeModelAO("模型 AO 贴图", 2D) = "white" {}
+        _TradeAOStrength("模型 AO 强度", Range(0,1)) = 0.55
+        [Enum(R,0,G,1,B,2,A,3)] _NPRVertexChannel("AO Channel", Float) = 3
+        _NPRVertexStrength("Vertex AO Strength", Range(0,1)) = 0.5
+        [NoScaleOffset] _NPRWorldMask("Ground mask", 2D) = "white" {}
+        _NPRMapRect("Min XZ and size XZ", Vector) = (0,0,0,0)
+        _NPRSkyStrength("Sky Occlusion", Range(0,1)) = 0.6
+        _NPRContactStrength("Ground Contact", Range(0,1)) = 0.5
+        _NPRTintStrength("Ground AO Tint Strength", Range(0,1)) = 0
+        _NPRTintRange("Ground AO Tint Range", Range(0.05,1)) = 0.36
+        _NPRContactTint("Contact Tint", Color) = (0.65,0.62,0.78,1)
+
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
 
         _Smoothness("Smoothness", Range(0.0, 1.0)) = 0.5
@@ -111,6 +125,8 @@ Shader "Game/Soft Illustration Lit"
             #pragma vertex PrintPassVertex
             #pragma fragment PrintPassFragment
             #pragma shader_feature_local _PRINT_VERTEX_COLOR
+            #pragma shader_feature_local _NPR_VERTEX_AO
+            #pragma shader_feature_local _TRADE_MODEL_AO
 
             // -------------------------------------
             // Material Keywords
@@ -142,7 +158,7 @@ Shader "Game/Soft Illustration Lit"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
-            #pragma multi_compile_fragment _ _LIGHT_COOKIES
+            #include "Assets/Shaders/VillageLightCookies.hlsl"
             #pragma multi_compile _ _LIGHT_LAYERS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"

@@ -1,6 +1,7 @@
 #ifndef GAME_PRINT_LIGHTING_INCLUDED
 #define GAME_PRINT_LIGHTING_INCLUDED
 #include "../VillageAtmosphere.hlsl"
+#include "../VillageOcclusion.hlsl"
 #include "../MeadowLighting.hlsl"
 
 // Global palette, deliberately outside UnityPerMaterial. All passes retain URP Lit's buffer layout.
@@ -18,16 +19,6 @@ float4 _PrintGroundTint; // linear RGB, tint strength
 float4 _PrintShadowEdge; // intensity, approximate screen-pixel width, softness, reserved
 float4 _PrintShadowEdgeTint;
 
-#if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
-half PrintShadowCross(float3 positionWS, float3 dx, float3 dy, float radius)
-{
-    return (MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS - dx * radius))
-        + MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS + dx * radius))
-        + MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS - dy * radius))
-        + MainLightRealtimeShadow(TransformWorldToShadowCoord(positionWS + dy * radius))) * 0.25h;
-}
-#endif
-
 half PrintShadowBorder(InputData inputData, half ndl, half band)
 {
     float3 dx = ddx(inputData.positionWS);
@@ -43,18 +34,28 @@ half PrintShadowBorder(InputData inputData, half ndl, half band)
     half castBorder = 0;
     half centerShadow = 1;
 #if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
-    // Blur only the shadow coverage, not the scene color or texture detail.
-    // Two weighted rings avoid the previous hard min/max boundary test.
+    // Back-facing pixels outside the terminator cannot contribute an ink edge.
+    UNITY_BRANCH if (band <= 0 && terminator <= 0) return 0;
     centerShadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(inputData.positionWS));
-    half nearRing = PrintShadowCross(inputData.positionWS, dx, dy, radius * 0.5);
-    half farRing = PrintShadowCross(inputData.positionWS, dx, dy, radius * 1.5);
     float shadowStrength = GetMainLightShadowParams().x;
-    float blurredShadow = centerShadow * 0.25 + nearRing * 0.5 + farRing * 0.25;
+    float edgeWeight = step(0.001, shadowStrength) * (1 - GetMainLightShadowFade(inputData.positionWS)) * band;
+    UNITY_BRANCH if (edgeWeight <= 0) return terminator * centerShadow;
+
+    // Keep both four-point rings, but compile the cascade selection and URP's
+    // soft-shadow filters once instead of inlining eight independent copies.
+    float blurredShadow = centerShadow * 0.25;
+    UNITY_LOOP for (int tap = 0; tap < 8; ++tap)
+    {
+        float3 axis = (tap & 2) == 0 ? dx : dy;
+        float offset = ((tap & 1) == 0 ? -radius : radius) * (tap < 4 ? 0.5 : 1.5);
+        float4 coord = TransformWorldToShadowCoord(inputData.positionWS + axis * offset);
+        blurredShadow += MainLightRealtimeShadow(coord) * (tap < 4 ? 0.125 : 0.0625);
+    }
     float coverage = saturate((blurredShadow - (1 - shadowStrength)) / max(shadowStrength, 0.0001));
     float bell = saturate(4 * coverage * (1 - coverage));
     // Favor the shadow side, then let the pigment fade gently toward the light.
     castBorder = pow(bell, lerp(3.0, 1.0, softness)) * lerp(1.0, 0.65, coverage)
-        * step(0.001, shadowStrength) * (1 - GetMainLightShadowFade(inputData.positionWS)) * band;
+        * edgeWeight;
 #endif
     return max(castBorder, terminator * centerShadow);
 }
@@ -92,7 +93,7 @@ half3 PrintExtraLight(Light light, InputData inputData, half3 albedo)
     return albedo * light.color * band * light.distanceAttenuation * light.shadowAttenuation * _PrintLighting.w;
 }
 
-half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meadow, half shadowResponse)
+half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meadow, half shadowResponse, half4 groundTint, half3 artGain)
 {
     half3 albedo = PrintAlbedo(surface.albedo, meadow);
     half4 shadowMask = CalculateShadowMask(inputData);
@@ -139,6 +140,9 @@ half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meado
     half contact = lerp(lerp(0.6h, 1.0h, occlusion), max(0.16h, occlusion),
         saturate(_PrintDepth.w) * lerp(1.0h, 0.5h, visibility));
     half3 color = lerp(dark, bright, visibility);
+    // Shift daylight toward the shadow palette before time-of-day grading and local lights.
+    // Real cast shadows already carry that palette, so taper the correction there.
+    color = lerp(color, Luminance(color) * groundTint.rgb, groundTint.a * lerp(0.35h, 1.h, visibility));
     // A real eave shadow is deeper than an unoccluded back-facing surface, including inside the dark band.
     color *= 1 - castCoverage * saturate(_PrintDepth.y) * mainEnergy;
     color *= max(_PrintLighting.z, saturate(ambient + mainEnergy));
@@ -149,6 +153,8 @@ half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meado
     // Only the sun and sky follow the time palette. Preserve warm light from lanterns.
     half3 pigmentTint = VillagePigment();
     color = VillageDaylight(color * pigmentTint, extraSun, ndl * min(sunShadow, visibility));
+    color *= BambooHighlight(color, ndl, sunShadow, visibility);
+    color *= artGain;
 #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();
 #if USE_CLUSTER_LIGHT_LOOP
@@ -188,7 +194,10 @@ half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meado
     // Independent tint controls, masked by the corresponding lighting effect. White is exactly neutral.
     // Apply after edge pigment so contact shadows keep their chosen hue at the colored shadow boundary.
     color *= lerp(half3(1, 1, 1), _PrintFormColor.rgb, saturate(_PrintDepth.x) * (1 - facing));
-    color *= lerp(half3(1, 1, 1), _PrintCastColor.rgb, castCoverage * saturate(_PrintDepth.y) * mainEnergy);
+    // Cast ink is applied after the daylight palette. Ease its violet tint at sunset too.
+    half castLuma = Luminance(_PrintCastColor.rgb);
+    half3 castTint = lerp(_PrintCastColor.rgb, castLuma.xxx, .35h * _VillageLightPhases.z);
+    color *= lerp(half3(1, 1, 1), castTint, castCoverage * saturate(_PrintDepth.y) * mainEnergy);
     color *= lerp(half3(1, 1, 1), _PrintHemisphereColor.rgb,
         saturate(_PrintDepth.z) * (1 - skyFacing) * (1 - visibility));
     color *= lerp(half3(1, 1, 1), _PrintContactColor.rgb, saturate(_PrintDepth.w) * (1 - occlusion));
@@ -241,17 +250,27 @@ half3 PrintStylizedLighting(InputData inputData, SurfaceData surface, half meado
     return color;
 }
 
-half4 PrintFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse)
+half4 PrintFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse, half4 groundTint)
 {
     half4 result = half4(0, 0, 0, surface.alpha);
+    half3 artGain = VillageArtGain(inputData.positionWS);
+    artGain *= VillageVisibility(inputData.positionWS, inputData.normalWS, saturate(surface.occlusion) * lerp(.60h, 1.h, shadowResponse));
     if (_PrintControls.x < 0.9999)
+    {
         result = UniversalFragmentPBR(inputData, surface);
+        result.rgb += (result.rgb - surface.emission) * (artGain - 1.h);
+    }
     if (_PrintControls.x > 0.0001)
     {
-        half3 color = PrintStylizedLighting(inputData, surface, meadow, shadowResponse);
+        half3 color = PrintStylizedLighting(inputData, surface, meadow, shadowResponse, groundTint, artGain);
         if (_PrintControls.x < 0.9999) color = lerp(result.rgb, color, _PrintControls.x);
         result = half4(max(color, 0), surface.alpha);
     }
     return result;
+}
+
+half4 PrintFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse)
+{
+    return PrintFragment(inputData, surface, meadow, shadowResponse, 0);
 }
 #endif

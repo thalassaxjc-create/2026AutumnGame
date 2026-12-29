@@ -83,6 +83,7 @@ public sealed class VillageLighting : IDisposable
     static readonly int Air = Shader.PropertyToID("_VillageAir");
     static readonly int Weather = Shader.PropertyToID("_VillageWeather");
     static readonly int SunContrast = Shader.PropertyToID("_VillageSunContrast");
+    static readonly int LightPhases = Shader.PropertyToID("_VillageLightPhases");
     static readonly int LeafLight = Shader.PropertyToID("_VillageLeafLight");
     static readonly int Zenith = Shader.PropertyToID("_VillageZenith");
     static readonly int Horizon = Shader.PropertyToID("_VillageHorizon");
@@ -134,14 +135,16 @@ public sealed class VillageLighting : IDisposable
     readonly float energy, shadow;
     readonly bool temperature, outside;
     readonly Quaternion rotation;
-    readonly List<Light> lamps = new();
+    readonly List<(Light light, float peakIntensity, bool moonlight)> lamps = new();
     readonly RiverTrades trades;
+    readonly BambooFireflies fireflies;
     readonly HewanScenery scenery;
     readonly VillageAtmosphereSettings settings = Resources.Load<VillageAtmosphereSettings>(VillageAtmosphereSettings.ResourceName);
     Vector4 lastMultipliers;
     Vector2 lastSunContrast;
     Vector4 lastLeafLight;
     Vector3 lastHalo;
+    float lastMoonlight;
     (float threshold, float intensity, float scatter, float clamp) lastBloom;
     Color lastSunTint, lastDaylightTint, lastBloomTint;
     bool lastGrading;
@@ -229,7 +232,14 @@ public sealed class VillageLighting : IDisposable
             string anchor = t.name;
             switch (anchor)
             {
+                case "BambooForest" when fireflies == null:
+                    fireflies = new BambooFireflies(t);
+                    Moonlight(t);
+                    break;
                 // The editable exterior carries each pool of light on the lantern itself.
+                case "路灯挂点" when scenery.SceneOwned:
+                    Lamp(t, t.parent ? t.parent.name : anchor, Vector3.zero, peakIntensity: 6f);
+                    break;
                 case "暮灯挂点" when scenery.SceneOwned:
                     Lamp(t, t.parent ? t.parent.name : anchor, Vector3.zero);
                     break;
@@ -259,7 +269,7 @@ public sealed class VillageLighting : IDisposable
         }
     }
 
-    void Lamp(Transform parent, string anchor, Vector3 position)
+    void Lamp(Transform parent, string anchor, Vector3 position, float peakIntensity = 4.6f)
     {
         if (!parent) return;
         var go = new GameObject("暮灯 · " + anchor) { hideFlags = HideFlags.DontSave };
@@ -271,7 +281,40 @@ public sealed class VillageLighting : IDisposable
         lamp.color = new Color(1f, .61f, .27f);
         lamp.range = 5.8f;
         lamp.shadows = LightShadows.None;
-        lamps.Add(lamp);
+        lamps.Add((lamp, peakIntensity, false));
+    }
+
+    void Moonlight(Transform forest)
+    {
+        // The cookie follows the grove boundary. Without it the cone would light the village.
+        if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset { supportsLightCookies: true }) return;
+        var canopy = Resources.Load<Texture2D>("Rendering/BambooMoonlightCookie");
+        if (!canopy) return;
+
+        // One distant source keeps the canopy and ground close in brightness. The projection
+        // is authored for this forest-local target, direction and 34 degree field of view.
+        var go = new GameObject("竹林月光 · 林间月色") { hideFlags = HideFlags.DontSave };
+        var target = forest.TransformPoint(-78f, 0, 35f);
+        var offset = forest.TransformDirection(new Vector3(-44f, 70f, 51f));
+        go.transform.SetPositionAndRotation(target + offset, Quaternion.LookRotation(-offset));
+        var light = go.AddComponent<Light>();
+        light.enabled = false;
+        light.type = LightType.Spot;
+        light.color = new Color32(188, 201, 255, 255);
+        light.range = 158f;
+        light.spotAngle = 34f;
+        light.innerSpotAngle = 28f;
+        light.cookie = canopy;
+        light.shadows = LightShadows.Soft;
+        light.shadowStrength = .78f;
+        light.shadowNearPlane = 10f;
+        // Only three openings in the cookie transmit light. Cull against the
+        // grove and its canopy, instead of the full 158 m cone over the village.
+        var centre = light.transform.InverseTransformPoint(forest.TransformPoint(-79f, 6f, 34f));
+        light.boundingSphereOverride = new Vector4(centre.x, centre.y, centre.z, 30f);
+        light.useBoundingSphereOverride = true;
+        // Normalize the open gaps at ground level. The cookie attenuates the shaded leaves.
+        lamps.Add((light, offset.sqrMagnitude, true));
     }
 
     void EnqueueForeground(ScriptableRenderContext context, Camera view)
@@ -286,6 +329,9 @@ public sealed class VillageLighting : IDisposable
             scenery.UpdateSightline(follow.transform.position, follow.Target.position, seconds);
     }
 
+    static float Fade(float start, float end, float hour) =>
+        Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, end, hour));
+
     public void Apply(float hour)
     {
         hour = Mathf.Clamp(hour, 6, 24);
@@ -296,6 +342,7 @@ public sealed class VillageLighting : IDisposable
             ? new Vector2(settings.outdoorSunBoost, settings.outdoorShadeDepth) : Vector2.zero;
         Vector3 halo = outside && settings
             ? new Vector3(settings.outdoorHalo, settings.outdoorHaloRadius, settings.outdoorRose) : Vector3.zero;
+        float moonlight = outside && settings ? settings.bambooMoonlight : 0f;
         Vector4 leafLight = outside && settings
             ? new Vector4(settings.leafTransmission, settings.leafCoolShade, settings.leafBounce, 0) : Vector4.zero;
         Color sunTint = settings ? settings.sunTint : Color.white;
@@ -304,7 +351,7 @@ public sealed class VillageLighting : IDisposable
         Color bloomTint = settings ? settings.bloomTint : Color.white;
         bool grade = settings && (outside ? settings.daylightGrading : settings.indoorDaylightGrading);
         if (owner == this && hour == lastHour && multipliers.Equals(lastMultipliers) && contrast.Equals(lastSunContrast)
-            && leafLight.Equals(lastLeafLight)
+            && leafLight.Equals(lastLeafLight) && moonlight == lastMoonlight
             && halo.Equals(lastHalo) && sunTint.Equals(lastSunTint) && daylightTint.Equals(lastDaylightTint)
             && bloomParameters.Equals(lastBloom) && bloomTint.Equals(lastBloomTint) && grade == lastGrading) return;
         lastBloom = bloomParameters;
@@ -314,10 +361,18 @@ public sealed class VillageLighting : IDisposable
         lastSunContrast = contrast;
         lastLeafLight = leafLight;
         lastHalo = halo;
+        lastMoonlight = moonlight;
         lastDaylightTint = daylightTint;
         lastSunTint = sunTint;
         lastHour = hour;
-        if (owner != this && owner?.sunVolume) owner.sunVolume.weight = 0;
+        if (owner != this)
+        {
+            if (owner?.sunVolume) owner.sunVolume.weight = 0;
+            owner?.fireflies?.SetVisible(false);
+            if (owner != null)
+                foreach (var entry in owner.lamps)
+                    if (entry.moonlight && entry.light) entry.light.enabled = false;
+        }
         owner = this;
         scenery.Bind();
         int i = 1;
@@ -331,10 +386,19 @@ public sealed class VillageLighting : IDisposable
             * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(SunsetStart, 17.7f, hour)));
         float boost = clearDay * contrast.x;
         float shade = clearDay * contrast.y;
+        // Low sun still colours the village when the clear-day boost has faded out.
+        float dawn = outside ? 1 - Fade(6.25f, MorningEnd, hour) : 0;
+        float morning = outside ? 1 - Fade(9, 11.5f, hour) : 0;
+        float gold = Fade(7, 9, hour) * morning;
+        float sunset = outside ? Fade(SunsetStart, 17.75f, hour) * (1 - Fade(18, 19, hour)) : 0;
+        float lowSun = dawn + sunset;
+        float rose = halo.z * (1 - .82f * gold);
         Color zenith = Color.Lerp(a.sky, b.sky, f);
         Color horizon = Color.Lerp(a.horizon, b.horizon, f);
         Color wash = Color.Lerp(a.wash, b.wash, f);
         Color direct = Color.Lerp(a.light, b.light, f);
+        direct.g *= 1 - .10f * dawn - .055f * sunset;
+        direct.b *= 1 - .09f * gold - .12f * sunset;
         float power = Mathf.Lerp(a.energy, b.energy, f);
         Quaternion angle = Quaternion.Euler(Mathf.Lerp(a.pitch, b.pitch, t), Mathf.Lerp(a.yaw, b.yaw, t), 0);
         if (sun != null)
@@ -352,15 +416,21 @@ public sealed class VillageLighting : IDisposable
         // Trilight is authored in all three scenes. Keep a warm bounce in the interiors.
         if (outside)
         {
+            // Keep the sky and mist palette intact. Only reflected light gets the cool tint.
+            ambient.r *= 1 - .16f * dawn - .14f * sunset;
+            ambient.g *= 1 - .07f * dawn - .21f * sunset;
+            ambient.b *= 1 + .06f * dawn + .08f * sunset;
             RenderSettings.ambientSkyColor = Color.Lerp(zenith, horizon, .46f) * ambient;
             RenderSettings.ambientEquatorColor = Color.Lerp(horizon, zenith, .21f) * .95f * ambient;
             RenderSettings.ambientGroundColor = ground * wash * Mathf.Lerp(1, .56f, night) * ambient;
             RenderSettings.fogColor = horizon;
-            foreach (var light in lamps)
+            fireflies?.SetVisible(night > .06f);
+            foreach (var (light, peakIntensity, isMoonlight) in lamps)
             {
                 if (light == null) continue;
-                light.enabled = lamp > .001f;
-                light.intensity = 4.6f * lamp;
+                float strength = isMoonlight ? night * moonlight : lamp;
+                light.enabled = strength > .001f;
+                light.intensity = peakIntensity * strength;
             }
         }
         else
@@ -381,10 +451,11 @@ public sealed class VillageLighting : IDisposable
         // Share the palette timing with the sky, mist and dappled light. Keep wind and lamps on game time.
         Shader.SetGlobalVector(Weather, new Vector4(multipliers.z, multipliers.w, clearDay, 0));
         // Let the stylized shaders split the added energy from the original palette light.
-        Shader.SetGlobalVector(SunContrast, new Vector4(boost / (1 + boost), shade, boost * halo.z, 0));
+        Shader.SetGlobalVector(SunContrast, new Vector4(boost / (1 + boost), shade, boost * rose, 0));
+        Shader.SetGlobalVector(LightPhases, new Vector4(dawn, gold, sunset, lowSun));
         Shader.SetGlobalVector(LeafLight, leafLight * clearDay);
-        sunHalo?.SetLight(halo.x * clearDay * Mathf.Clamp01(lastBloom.intensity), halo.y, halo.z);
-        ApplyDaylightPost(clearDay);
+        sunHalo?.SetLight(halo.x * clearDay * Mathf.Clamp01(lastBloom.intensity) * (1 - .38f * lowSun), halo.y, rose);
+        ApplyDaylightPost(clearDay, lowSun, morning);
         Shader.SetGlobalVector(Air, new Vector4(outside ? 1 : 0, Mathf.Lerp(a.mist, b.mist, f), hour - 6, night));
         Shader.SetGlobalVector(Zenith, zenith.linear);
         Shader.SetGlobalVector(Horizon, horizon.linear);
@@ -392,7 +463,7 @@ public sealed class VillageLighting : IDisposable
         Shader.SetGlobalVector(Orb, new Vector4(toLight.x, toLight.y, toLight.z, night));
     }
 
-    void ApplyDaylightPost(float daylight)
+    void ApplyDaylightPost(float daylight, float lowSun, float morning)
     {
         if (!sunVolume || !viewData || !settings) return;
         bool active = daylight > 0 && (lastBloom.intensity > 0 || lastGrading);
@@ -403,14 +474,17 @@ public sealed class VillageLighting : IDisposable
         float fade = outside ? 1f : daylight;
         bloom.threshold.Override(lastBloom.threshold);
         bloom.intensity.Override(lastBloom.intensity * fade);
-        bloom.scatter.Override(lastBloom.scatter);
+        bloom.scatter.Override(lastBloom.scatter * (1 - .32f * lowSun));
         bloom.clamp.Override(lastBloom.clamp);
         bloom.tint.Override(lastBloomTint);
         grading.active = balance.active = lastGrading;
         if (!lastGrading) return;
-        grading.contrast.Override(6f * fade);
+        grading.contrast.Override(5f * fade);
         grading.saturation.Override(5f * fade);
         balance.temperature.Override(4f * fade);
+        // The volume weight already fades this correction in as dawn clears.
+        balance.tint.overrideState = morning > 0;
+        balance.tint.value = 5f * morning;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -422,6 +496,7 @@ public sealed class VillageLighting : IDisposable
         Shader.SetGlobalVector(Air, Vector4.zero);
         Shader.SetGlobalVector(Weather, Vector4.zero);
         Shader.SetGlobalVector(SunContrast, Vector4.zero);
+        Shader.SetGlobalVector(LightPhases, Vector4.zero);
         Shader.SetGlobalVector(LeafLight, Vector4.zero);
         Shader.SetGlobalVector(Zenith, Vector4.zero);
         Shader.SetGlobalVector(Horizon, Vector4.zero);
@@ -434,6 +509,7 @@ public sealed class VillageLighting : IDisposable
         disposed = true;
         RenderPipelineManager.beginCameraRendering -= EnqueueForeground;
         sunHalo?.Dispose();
+        fireflies?.Dispose();
         if (viewData)
         {
             viewData.antialiasing = previousAA;
@@ -451,7 +527,7 @@ public sealed class VillageLighting : IDisposable
         }
         trades?.Dispose();
         scenery?.Dispose();
-        foreach (var light in lamps)
+        foreach (var (light, _, _) in lamps)
         {
             if (light == null) continue;
             light.enabled = false;

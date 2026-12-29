@@ -25,6 +25,9 @@ half3 SceneStyleLight(half3 original, half3 dye, float3 ws, half3 normalWS,
                       float4 positionCS, half meadow, half shadowResponse, half influence)
 {
     half strength = saturate(_PrintControls.x) * influence;
+    half3 artGain = VillageArtGain(ws);
+    artGain *= VillageVisibility(ws, normalWS, 1.h);
+    original *= artGain;
     if (strength <= 0.0001h) return original;
     InputData data = (InputData)0;
     data.positionWS = ws;
@@ -43,9 +46,9 @@ half3 SceneStyleLight(half3 original, half3 dye, float3 ws, half3 normalWS,
 
     half3 styled;
     if (_GameSoftIllustration > 0.5)
-        styled = SoftFragment(data, surface, meadow, shadowResponse).rgb;
+        styled = SoftFragment(data, surface, meadow, shadowResponse, 0, artGain).rgb;
     else
-        styled = PrintStylizedLighting(data, surface, meadow, shadowResponse);
+        styled = PrintStylizedLighting(data, surface, meadow, shadowResponse, 0, artGain);
     return lerp(original, max(styled, 0), strength);
 }
 

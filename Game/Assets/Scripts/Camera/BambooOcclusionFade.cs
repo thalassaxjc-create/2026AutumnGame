@@ -24,7 +24,7 @@ public sealed class BambooOcclusionFade : MonoBehaviour
     readonly List<Entry> entries = new();
     readonly Dictionary<Material,Material> variants = new();
     MaterialPropertyBlock block;
-    readonly Vector3[] focusPoints = new Vector3[7];
+    readonly Vector3[] harvestPoints = new Vector3[4];
     Camera lens;
     PlayerController player;
     BambooHarvest harvest;
@@ -69,17 +69,15 @@ public sealed class BambooOcclusionFade : MonoBehaviour
         if(harvest!=null && harvest.CurrentTarget!=null)tracked=harvest.CurrentTarget;
         if(tracked!=null && tracked.CurrentStage==ChopableBamboo.Stage.Collected)tracked=null;
         Vector3 p=player.transform.position;
-        focusPoints[0]=p-Vector3.up*.78f;
-        focusPoints[1]=p;
-        focusPoints[2]=p+Vector3.up*.96f;
-        int count=3;
+        Vector3 eye = lens.transform.position;
+        int count=0;
         if(tracked!=null && (tracked.IsInteractable || tracked.CurrentStage==ChopableBamboo.Stage.Falling))
         {
             Vector3 t=tracked.InteractPoint;
-            focusPoints[count++]=t+Vector3.up*.5f;
-            focusPoints[count++]=t+Vector3.up*1.8f;
-            focusPoints[count++]=t+Vector3.up*3f;
-            focusPoints[count++]=t+Vector3.up*4f;
+            harvestPoints[count++]=t+Vector3.up*.5f;
+            harvestPoints[count++]=t+Vector3.up*1.8f;
+            harvestPoints[count++]=t+Vector3.up*3f;
+            harvestPoints[count++]=t+Vector3.up*4f;
         }
         FadedRendererCount=0;
         foreach(var entry in entries)
@@ -92,15 +90,11 @@ public sealed class BambooOcclusionFade : MonoBehaviour
             if(!selectedTrunk)
             {
                 Bounds bounds=renderer.bounds;
-                bounds.Expand(.65f);
-                for(int i=0;i<count;i++)
-                {
-                    Vector3 offset=focusPoints[i]-lens.transform.position;
-                    float length=offset.magnitude;
-                    if(length<.1f)continue;
-                    if(bounds.IntersectRay(new Ray(lens.transform.position,offset/length),out float distance) && distance<length-.15f)
-                    {occludes=true;break;}
-                }
+                if (entry.canopy) bounds.extents *= .84f;
+                occludes = PlayerSightline.CoversBody(bounds, eye, p, Vector3.up);
+                // Keep the cut and falling stalk legible during harvesting only.
+                for (int i = 0; !occludes && i < count; i++)
+                    occludes = PlayerSightline.Hits(bounds, eye, harvestPoints[i]);
             }
             float speed = occludes ? fadeSpeed : fadeSpeed * CourtyardOcclusion.FadeOutSeconds / CourtyardOcclusion.FadeInSeconds;
             entry.fade = Mathf.MoveTowards(entry.fade, occludes ? 1 : 0, Mathf.Max(0, deltaTime) * speed);

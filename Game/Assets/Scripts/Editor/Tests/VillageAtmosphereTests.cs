@@ -9,6 +9,147 @@ using UnityEngine.SceneManagement;
 
 public sealed class VillageAtmosphereTests
 {
+    [TestCase("Game/Print Style Lit")]
+    [TestCase("Game/Soft Illustration Lit")]
+    [TestCase("Game/Riverside/Step Stone")]
+    [TestCase("Game/Riverside/Mossy Road")]
+    [TestCase("GuiLian/River Trades")]
+    [TestCase("GuiLian/Orchard sprays")]
+    [TestCase("GuiLian/Ink Figures")]
+    [TestCase("Riverside/Tea surfaces")]
+    public void MoonlightDoesNotSwitchSurfaceVariants(string name)
+    {
+        var shader = Shader.Find(name);
+        Assert.IsNotNull(shader, name);
+        Assert.IsFalse(ShaderUtil.ShaderHasError(shader), name);
+        Assert.IsFalse(shader.keywordSpace.FindKeyword("_LIGHT_COOKIES").isValid,
+            name + " should use the same surface program before and after dusk.");
+    }
+
+    [Test]
+    public void BambooMoonlightIsLocalAtNight()
+    {
+        var setup = EditorSceneManager.GetSceneManagerSetup();
+        bool openWorld = SceneManager.GetActiveScene().path != SceneTransitionState.WorldScenePath;
+        VillageAtmosphereSettings settings = null;
+        float original = 0;
+        try
+        {
+            if (openWorld) EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+            // Opening the scene can unload an asset held only by a test local.
+            settings = Resources.Load<VillageAtmosphereSettings>(VillageAtmosphereSettings.ResourceName);
+            Assert.IsNotNull(settings);
+            original = settings.bambooMoonlight;
+            var forest = GameObject.Find("BambooForest").transform;
+            int count = Count<Light>();
+            settings.bambooMoonlight = 1;
+            using (var rig = new VillageLighting(Camera.main))
+            {
+                var beams = System.Array.FindAll(Resources.FindObjectsOfTypeAll<Light>(),
+                    l => l.name.StartsWith("竹林月光 · ", System.StringComparison.Ordinal));
+                Assert.That(beams, Has.Length.EqualTo(1));
+                var moon = beams[0];
+                var canopy = Resources.Load<Texture2D>("Rendering/BambooMoonlightCookie");
+                Assert.IsNotNull(canopy);
+                var rotation = moon.transform.rotation;
+                rig.Apply(18);
+                Assert.IsFalse(moon.enabled);
+                Assert.That(moon.type, Is.EqualTo(LightType.Spot));
+                Assert.That(moon.cookie, Is.EqualTo(canopy));
+                Assert.That(moon.shadows, Is.EqualTo(LightShadows.Soft));
+                Assert.IsTrue(moon.useBoundingSphereOverride);
+                var sphere = moon.boundingSphereOverride;
+                var centre = moon.transform.TransformPoint((Vector3)sphere);
+                foreach (var opening in new[] { new Vector3(-92, 0, 24), new Vector3(-69, 0, 28), new Vector3(-62, 0, 42) })
+                    Assert.Less(Vector3.Distance(forest.TransformPoint(opening), centre), sphere.w);
+                Assert.Greater(Vector3.Distance(forest.TransformPoint(-32, 0, 52), centre), sphere.w);
+                var ray = new Ray(moon.transform.position, moon.transform.forward);
+                Assert.IsTrue(new Plane(Vector3.up, forest.position).Raycast(ray, out float distance));
+                Assert.That(distance, Is.InRange(70f, moon.range));
+                Assert.IsTrue(BambooForestLandscape.Contains(forest.InverseTransformPoint(ray.GetPoint(distance))));
+                rig.Apply(19);
+                float dusk = moon.intensity;
+                Assert.That(dusk, Is.GreaterThan(0));
+                rig.Apply(22);
+                Assert.That(moon.intensity, Is.EqualTo(2 * dusk).Within(.001f));
+                var sun = RenderSettings.sun;
+                var sky = RenderSettings.ambientSkyColor;
+                float energy = sun.intensity;
+                settings.bambooMoonlight = 0;
+                rig.Apply(22);
+                Assert.IsFalse(moon.enabled);
+                Assert.That(sun.intensity, Is.EqualTo(energy));
+                Assert.That(RenderSettings.ambientSkyColor, Is.EqualTo(sky));
+                settings.bambooMoonlight = 1;
+                rig.Apply(22);
+                Assert.IsTrue(moon.enabled);
+                rig.Apply(24);
+                Assert.IsTrue(moon.enabled);
+                Assert.That(moon.transform.rotation, Is.EqualTo(rotation));
+                rig.Apply(6);
+                Assert.IsFalse(moon.enabled);
+            }
+            Assert.That(Count<Light>(), Is.EqualTo(count));
+        }
+        finally
+        {
+            if (settings) settings.bambooMoonlight = original;
+            if (openWorld) RestoreScenes(setup);
+        }
+    }
+
+    [Test]
+    public void FirefliesFollowNightAndReleaseTheirBatch()
+    {
+        var setup = EditorSceneManager.GetSceneManagerSetup();
+        bool openWorld = SceneManager.GetActiveScene().path != SceneTransitionState.WorldScenePath;
+        try
+        {
+            if (openWorld) EditorSceneManager.OpenScene(SceneTransitionState.WorldScenePath);
+            var shader = Resources.Load<Shader>("Rendering/BambooFireflies");
+            Assert.IsNotNull(shader);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(shader));
+            var forest = GameObject.Find("BambooForest").transform;
+            int children = forest.childCount;
+            for (int cycle = 0; cycle < 2; cycle++)
+            {
+                MeshRenderer batch;
+                Mesh mesh;
+                Material material;
+                using (var rig = new VillageLighting(Camera.main))
+                {
+                    // The transient batch uses HideAndDontSave and can live outside the saved scene.
+                    var batches = System.Array.FindAll(Resources.FindObjectsOfTypeAll<MeshRenderer>(),
+                        r => r.gameObject.hideFlags == HideFlags.HideAndDontSave && r.sharedMaterial && r.sharedMaterial.shader == shader);
+                    Assert.That(batches, Has.Length.EqualTo(1));
+                    batch = batches[0];
+                    mesh = batch.GetComponent<MeshFilter>().sharedMesh;
+                    material = batch.sharedMaterial;
+                    Assert.That(mesh.vertexCount, Is.GreaterThan(4));
+                    Assert.That(batch.GetComponent<Light>(), Is.Null);
+                    Assert.That(forest.childCount, Is.EqualTo(children));
+                    rig.Apply(18);
+                    Assert.IsFalse(batch.enabled);
+                    rig.Apply(19);
+                    Assert.IsTrue(batch.enabled);
+                    int meshes = Count<Mesh>(), materials = Count<Material>(), lights = Count<Light>();
+                    for (int i = 0; i < 500; ++i) rig.Apply(i % 2 == 0 ? 12 : 22);
+                    Assert.IsTrue(batch.enabled);
+                    Assert.That(Count<Mesh>(), Is.EqualTo(meshes));
+                    Assert.That(Count<Material>(), Is.EqualTo(materials));
+                    Assert.That(Count<Light>(), Is.EqualTo(lights));
+                    rig.Apply(6);
+                    Assert.IsFalse(batch.enabled);
+                }
+                Assert.IsTrue(!batch && !mesh && !material);
+            }
+        }
+        finally
+        {
+            if (openWorld) RestoreScenes(setup);
+        }
+    }
+
     [Test]
     public void FractionalSunTimeRespectsSpeedPauseModalTimeCostsAndDayBoundary()
     {
@@ -71,16 +212,22 @@ public sealed class VillageAtmosphereTests
             using (var rig = new VillageLighting(camera))
             {
                 rig.Apply(6);
+                Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(new Vector4(1, 0, 0, 1)));
                 Assert.That(Shader.GetGlobalVector("_VillageWeather").z, Is.Zero);
                 Assert.That(Shader.GetGlobalVector("_VillageSunContrast"), Is.EqualTo(Vector4.zero));
                 Assert.That(Shader.GetGlobalVector("_VillageAir").y, Is.EqualTo(.62f).Within(.0001f));
                 rig.Apply(7.5f);
                 Assert.That(Shader.GetGlobalVector("_VillageWeather").z, Is.EqualTo(1));
                 Assert.That(Shader.GetGlobalVector("_VillageAir").y, Is.EqualTo(.30f).Within(.0001f));
+                rig.Apply(9);
+                Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(new Vector4(0, 1, 0, 0)));
+                Assert.That(Shader.GetGlobalVector("_VillageSunContrast").z, Is.EqualTo(.18f * sunBoost * rose).Within(.001f));
                 rig.Apply(15);
+                Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(Vector4.zero));
                 var afternoon = Shader.GetGlobalVector("_VillageHorizon");
                 var afternoonSun = sun.transform.rotation;
                 rig.Apply(16.5f);
+                Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(Vector4.zero));
                 Assert.That(Shader.GetGlobalVector("_VillageHorizon"), Is.EqualTo(afternoon));
                 Assert.That(Shader.GetGlobalVector("_VillageWeather").z, Is.EqualTo(1));
                 Assert.That(Quaternion.Angle(afternoonSun, sun.transform.rotation), Is.GreaterThan(10));
@@ -88,7 +235,13 @@ public sealed class VillageAtmosphereTests
                 Assert.That(Shader.GetGlobalVector("_VillageHorizon").x, Is.GreaterThan(afternoon.x));
                 Assert.That(Shader.GetGlobalVector("_VillageWeather").z, Is.InRange(.01f, .99f));
                 Assert.That(Shader.GetGlobalVector("_VillageAir").z, Is.EqualTo(11));
+                Assert.That(Shader.GetGlobalVector("_VillageLightPhases").z, Is.InRange(.01f, .99f));
+                rig.Apply(18);
+                Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(new Vector4(0, 0, 1, 1)));
+                rig.Apply(19);
+                Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(Vector4.zero));
                 rig.Apply(12);
+                Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(Vector4.zero));
                 var volume = camera.GetComponentInChildren<Volume>();
                 Assert.That(volume.sharedProfile.TryGet<Bloom>(out var bloom), Is.True);
                 Assert.That(bloom.IsActive(), Is.EqualTo(glow > 0));
@@ -148,9 +301,17 @@ public sealed class VillageAtmosphereTests
                     settings.daylightGrading = true;
                     rig.Apply(12);
                     Assert.That(grade.active && balance.active, Is.True);
-                    Assert.That(grade.contrast.value, Is.EqualTo(6));
+                    Assert.That(grade.contrast.value, Is.EqualTo(5));
                     Assert.That(grade.saturation.value, Is.EqualTo(5));
                     Assert.That(balance.temperature.value, Is.EqualTo(4));
+                    rig.Apply(9);
+                    Assert.That(balance.tint.overrideState, Is.True);
+                    Assert.That(balance.tint.value, Is.EqualTo(5));
+                    rig.Apply(10.25f);
+                    Assert.That(balance.tint.value, Is.EqualTo(2.5f).Within(.001f));
+                    rig.Apply(11.5f);
+                    Assert.That(balance.tint.overrideState, Is.False);
+                    Assert.That(balance.tint.value, Is.Zero);
                 }
                 finally
                 {
@@ -169,7 +330,8 @@ public sealed class VillageAtmosphereTests
                 var noon = sun.transform.rotation;
                 float peak = sun.intensity;
                 int materials = Count<Material>(), lights = Count<Light>(), textures = Count<Texture>();
-                Assert.That(lights, Is.EqualTo(lamps + 9));
+                // The whole grove shares one moonlight in addition to the 18 village lamps.
+                Assert.That(lights, Is.EqualTo(lamps + 18 + 1));
                 for (int i = 0; i < 10000; ++i)
                     rig.Apply(6 + i * .0018f);
                 rig.Apply(22);
@@ -203,9 +365,12 @@ public sealed class VillageAtmosphereTests
             Assert.That(Shader.GetGlobalVector("_VillageAir"), Is.EqualTo(Vector4.zero));
             Assert.That(Shader.GetGlobalVector("_VillageWeather"), Is.EqualTo(Vector4.zero));
             Assert.That(Shader.GetGlobalVector("_VillageSunContrast"), Is.EqualTo(Vector4.zero));
+            Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(Vector4.zero));
             Assert.That(Shader.GetGlobalVector("_VillageLeafLight"), Is.EqualTo(Vector4.zero));
             EditorSceneManager.OpenScene(SceneTransitionState.WorkshopScenePath);
             using var indoor = new VillageLighting(Camera.main);
+            indoor.Apply(18);
+            Assert.That(Shader.GetGlobalVector("_VillageLightPhases"), Is.EqualTo(Vector4.zero));
             indoor.Apply(12);
             Assert.That(Shader.GetGlobalVector("_VillageLeafLight"), Is.EqualTo(Vector4.zero));
             Assert.That(HaloMaterials(), Is.EqualTo(haloMaterials));
@@ -229,9 +394,7 @@ public sealed class VillageAtmosphereTests
         }
         finally
         {
-            if (System.Array.Exists(setup, s => s.isLoaded && s.isActive && !string.IsNullOrEmpty(s.path)))
-                EditorSceneManager.RestoreSceneManagerSetup(setup);
-            else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RestoreScenes(setup);
         }
     }
 
@@ -318,10 +481,16 @@ public sealed class VillageAtmosphereTests
         }
         finally
         {
-            if (System.Array.Exists(setup, s => s.isLoaded && s.isActive && !string.IsNullOrEmpty(s.path)))
-                EditorSceneManager.RestoreSceneManagerSetup(setup);
-            else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RestoreScenes(setup);
         }
+    }
+
+    static void RestoreScenes(SceneSetup[] setup)
+    {
+        // The test runner can leave an untitled scene after an ExitPlayMode.
+        if (System.Array.Exists(setup, s => s.isLoaded && s.isActive && !string.IsNullOrEmpty(s.path)))
+            EditorSceneManager.RestoreSceneManagerSetup(setup);
+        else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
     }
 
     static int Count<T>() where T : Object => Resources.FindObjectsOfTypeAll<T>().Length;

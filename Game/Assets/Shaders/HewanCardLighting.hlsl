@@ -62,6 +62,8 @@ half3 CardLighting(Leaf i, half3 normalWS, Light sun)
         * sun.distanceAttenuation * (1.h - blocked);
     // The painted foliage already includes sun-facing strokes.
     color = VillageDaylight(color * VillagePigment(), extraSun * .66h, incidence);
+    color *= VillageArtGain(i.ws);
+    color *= VillageVisibility(i.ws, normalWS, 1.h);
 #if defined(_ADDITIONAL_LIGHTS)
     InputData inputData = (InputData)0;
     inputData.positionWS = i.ws;

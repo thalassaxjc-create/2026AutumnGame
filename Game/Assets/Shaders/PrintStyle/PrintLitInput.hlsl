@@ -36,8 +36,29 @@ half _DetailNormalMapScale;
 half _Surface;
 half _BaseMapStrength;
 half _BambooLeafShadowStrength;
+float4 _NPRMapRect;
+#define VILLAGE_AO_LIT_INPUT
+half _NPRVertexAO;
+half _NPRVertexChannel;
+half _NPRVertexStrength;
+half _TradeUseAO;
+half _TradeAOStrength;
+half _NPRSkyStrength;
+half _NPRContactStrength;
+half _NPRTintStrength;
+half _NPRTintRange;
+half4 _NPRContactTint;
 UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
+
+#if defined(_TRADE_MODEL_AO)
+TEXTURE2D(_TradeModelAO);
+half ModelVisibility(float2 uv)
+{
+    half visibility = SAMPLE_TEXTURE2D(_TradeModelAO, sampler_LinearClamp, uv).r;
+    return lerp(1.h, visibility, _TradeAOStrength);
+}
+#endif
 
 #if defined(_PRINT_VERTEX_COLOR)
 #include "../../Art/Riverside/CourtyardPaint.hlsl"

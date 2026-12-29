@@ -19,14 +19,15 @@ MonoBehaviour:
   outdoorSunBoost: 0.95
   outdoorShadeDepth: 0.26
   outdoorRose: 0.86
-  outdoorHalo: 0.42
-  outdoorHaloRadius: 1.2
+  outdoorHalo: 0.4
+  outdoorHaloRadius: 1.08
+  bambooMoonlight: 1.15
   leafTransmission: 1
-  leafCoolShade: 1
+  leafCoolShade: 0.9
   leafBounce: 1
   bloomThreshold: 1
-  sunGlow: 1.05
-  bloomScatter: 0.66
+  sunGlow: 0.9
+  bloomScatter: 0.62
   daylightGrading: 1
   indoorBloomThreshold: 0.8
   indoorGlow: 0.22

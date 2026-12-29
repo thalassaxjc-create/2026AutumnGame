@@ -1,6 +1,7 @@
 #ifndef HUI_MASONRY_INCLUDED
 #define HUI_MASONRY_INCLUDED
 #include "Assets/Shaders/HuiMaterials.hlsl"
+#include "Assets/Shaders/HuiWindows.hlsl"
 #include "Assets/Shaders/PaintedMeadow.hlsl"
 
 // Pigments are linear. A continuous field crosses the joints of a wall. Brush
@@ -88,6 +89,10 @@ half3 HuiStreetAlbedo(half3 dye, float3 ws, half3 n, float2 uv)
         half3 newLeaf=spotted?half3(.292,.144,.283):half3(.102,.268,.093);
         half3 edge=spotted?half3(.509,.322,.451):half3(.416,.551,.185);
         half light=saturate(uv.x*.827+.18*v+.12*brush+.135*saturate(n.y)-.128);
+        // Soften the fine brushwork and bright tips as the leaf fans recede.
+        half farLeaf=smoothstep(15.,34.,distance(_WorldSpaceCameraPos,ws));
+        half wash=uv.x*.827+.20*v+.135*saturate(n.y)-.078;
+        light=lerp(lerp(light,wash,.64h),.45h,.48h*farLeaf);
         half3 green=lerp(shadeLeaf,newLeaf,smoothstep(.05,.73,light));
         green=lerp(green,edge,smoothstep(.643,1.,light));
         return green*.87+color*.175;
@@ -180,7 +185,7 @@ half3 HuiStreetAlbedo(half3 dye, float3 ws, half3 n, float2 uv)
 
 // Only local lighting effects belong after global lighting. Dapple modulates
 // the incoming light without repainting its hue.
-half3 HuiStreetLight(half3 color, float3 ws, half3 n)
+half3 HuiStreetLight(half3 color, float3 ws, half3 n, float2 atlasUV)
 {
     if (_HuiRoom < .5) return color;
     if (_HuiRoom > 1.5) return HuiInterior(color, ws, n);
@@ -190,6 +195,13 @@ half3 HuiStreetLight(half3 color, float3 ws, half3 n)
     if (amount <= 0) return color;
     // Simulated dapple should stay fainter than the real cast shadows.
     half response = HuiLeafShadowResponse();
-    return lerp(color, HuiShade(color, ws, n), amount * response * response);
+    color = lerp(color, HuiShade(color, ws, n), amount * response * response);
+    bool paper = _HuiWindowPaper > 1.5 && all(atlasUV > .25) && all(atlasUV < .5);
+    return HuiWindowLight(color, ws, n, paper);
+}
+
+half3 HuiStreetLight(half3 color, float3 ws, half3 n)
+{
+    return HuiStreetLight(color, ws, n, float2(0, 0));
 }
 #endif

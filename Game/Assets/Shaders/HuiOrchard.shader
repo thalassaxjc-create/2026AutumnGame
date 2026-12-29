@@ -50,6 +50,7 @@ Shader "GuiLian/Orchard sprays"
         Tags { "SceneStyle"="Global" "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
         Cull Off
         HLSLINCLUDE
+        #include "Assets/Shaders/VillageLightCookies.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Assets/Shaders/VillageAtmosphere.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -180,6 +181,7 @@ Shader "GuiLian/Orchard sprays"
             #pragma vertex Cut
             #pragma fragment LeafColor
             #include_with_pragmas "Assets/Shaders/SceneStyleVariants.hlsl"
+            #define VILLAGE_AO_FOLIAGE
             #include "Assets/Shaders/SceneStyle.hlsl"
             #include "Assets/Shaders/HewanCardLighting.hlsl"
             half4 LeafColor(Leaf i):SV_Target

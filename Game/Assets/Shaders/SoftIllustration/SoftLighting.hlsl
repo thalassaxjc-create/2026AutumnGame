@@ -1,6 +1,7 @@
 #ifndef GAME_SOFT_LIGHTING_INCLUDED
 #define GAME_SOFT_LIGHTING_INCLUDED
 #include "../VillageAtmosphere.hlsl"
+#include "../VillageOcclusion.hlsl"
 #include "../MeadowLighting.hlsl"
 
 float4 _SoftPalette; // saturation, paper lift, texture detail, blue-to-teal shift
@@ -35,7 +36,7 @@ half3 SoftExtraLight(Light light, InputData inputData, half3 albedo)
         * light.shadowAttenuation * light.distanceAttenuation * _SoftDetail.y;
 }
 
-half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse)
+half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse, half4 groundTint, half3 artGain)
 {
     half3 baseColor = SoftDisplayColor(surface.albedo);
     half4 shadowMask = CalculateShadowMask(inputData);
@@ -56,10 +57,13 @@ half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half s
     half3 shade = baseColor * lerp(half3(1, 1, 1), _SoftShadowTint.rgb, 0.55h) * _SoftLighting.z;
     // Two broad matte values with a soft boundary, no grain, magenta patches or specular highlight.
     half3 color = SRGBToLinear(lerp(shade, bright, visibility * energy));
+    color = lerp(color, Luminance(color) * groundTint.rgb, groundTint.a * lerp(0.35h, 1.h, visibility * energy));
     color *= max(_SoftLighting.w, saturate(ambient + energy));
     color *= lerp(0.78h, 1.0h, ao.indirectAmbientOcclusion);
     color = lerp(color, color * sun.color / max(energy, 0.001h), visibility * energy * 0.15h);
     color = VillageDaylight(color * VillagePigment(), extraSun, ndl * min(sunShadow, visibility));
+    color *= BambooHighlight(color, ndl, sunShadow, visibility * energy);
+    color *= artGain;
     half3 albedo = SRGBToLinear(baseColor);
 #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();
@@ -84,5 +88,12 @@ half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half s
     color *= surface.alpha;
 #endif
     return half4(max(color, 0), surface.alpha);
+}
+
+half4 SoftFragment(InputData inputData, SurfaceData surface, half meadow, half shadowResponse, half4 groundTint)
+{
+    half3 artGain = VillageArtGain(inputData.positionWS);
+    artGain *= VillageVisibility(inputData.positionWS, inputData.normalWS, saturate(surface.occlusion) * lerp(.60h, 1.h, shadowResponse));
+    return SoftFragment(inputData, surface, meadow, shadowResponse, groundTint, artGain);
 }
 #endif

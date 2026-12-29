@@ -8,17 +8,23 @@ Shader "GuiLian/River Trades"
         [HideInInspector] _Veil("Visibility", Range(0,1)) = 1
         _PropTint("摆件配色", Color) = (1,1,1,1)
         _TrimTint("编织和饰边配色", Color) = (1,1,1,1)
+        [HDR] _PaperGlowColor("灯纸自发光颜色", Color) = (1,0.42,0.09,1)
         _PaperGlow("灯纸自发光", Range(0,1)) = 0
+        [Toggle(_TRADE_MODEL_AO)] _TradeUseAO("模型 AO（独立 UV2）", Float) = 0
+        [NoScaleOffset] _TradeModelAO("模型 AO 贴图", 2D) = "white" {}
+        _TradeAOStrength("模型 AO 强度", Range(0,1)) = 0.65
     }
     SubShader
     {
         Tags { "SceneStyle"="Global" "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
         Cull Off
         HLSLINCLUDE
+        #include "Assets/Shaders/VillageLightCookies.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Assets/Shaders/VillageAtmosphere.hlsl"
         #include "Assets/Shaders/FarTreeTone.hlsl"
         #include "Assets/Shaders/HuiMaterials.hlsl"
+        #include "Assets/Shaders/HuiWindows.hlsl"
         #include "Assets/Shaders/PaintedMeadow.hlsl"
         half4 _PropTint, _TrimTint;
         struct Attributes
@@ -27,6 +33,9 @@ Shader "GuiLian/River Trades"
             half3 normal : NORMAL;
             half4 ink : COLOR;
             float2 hem : TEXCOORD0;
+        #if defined(_TRADE_MODEL_AO)
+            float2 modelUV : TEXCOORD1;
+        #endif
             float2 forest : TEXCOORD2;
         };
         struct Interpolators
@@ -34,6 +43,9 @@ Shader "GuiLian/River Trades"
             float4 position : SV_POSITION;
             float3 ws : TEXCOORD0;
             half3 normal : TEXCOORD1;
+        #if defined(_TRADE_MODEL_AO)
+            float2 modelUV : TEXCOORD2;
+        #endif
             float3 weave : TEXCOORD3;
             half4 paint : COLOR;
         };
@@ -63,6 +75,9 @@ Shader "GuiLian/River Trades"
             Interpolators o;
             o.ws=Breeze(v);
             o.normal=TransformObjectToWorldNormal(v.normal);
+        #if defined(_TRADE_MODEL_AO)
+            o.modelUV=v.modelUV;
+        #endif
             o.position=TransformWorldToHClip(o.ws);
             // Alpha zero marks the plain glaze, one keeps the weave and trim detail.
             half3 pigment = SRGBToLinear(v.ink.rgb) * lerp(_PropTint.rgb, _TrimTint.rgb, v.ink.a);
@@ -88,7 +103,13 @@ Shader "GuiLian/River Trades"
             #pragma vertex Vert
             #pragma fragment Frag
             half _Veil, _PaperGlow;
+            half4 _PaperGlowColor;
             #pragma target 3.0
+            #pragma shader_feature_local _TRADE_MODEL_AO
+        #if defined(_TRADE_MODEL_AO)
+            TEXTURE2D(_TradeModelAO);
+            half _TradeAOStrength;
+        #endif
             #include_with_pragmas "Assets/Shaders/SceneStyleVariants.hlsl"
             #include "Assets/Shaders/SceneStyle.hlsl"
             half4 Frag(Interpolators i, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
@@ -124,6 +145,12 @@ Shader "GuiLian/River Trades"
                 half3 baseLight = blade ? (.88 * light + .12 * VillagePigment()) * lerp(.67,1.,occlusion)
                                         : light * lerp(1.,occlusion,.754);
                 half3 c=SceneStyleLight(paint*baseLight,paint,i.ws,n,i.position,bank ? 1.h : 0.h);
+            #if defined(_TRADE_MODEL_AO)
+                // Soften the contribution where SSAO already catches a crevice. Leave lamp emission alone.
+                half localVisibility = SAMPLE_TEXTURE2D(_TradeModelAO,sampler_LinearClamp,i.modelUV).r;
+                half modelVisibility = 1.h - (1.h - localVisibility) * _TradeAOStrength * lerp(.55h,1.h,occlusion);
+                c *= min(modelVisibility, VillageFieldVisibility(i.ws, n, 1.h));
+            #endif
                 if (blade)
                     return half4(SceneStyleAir(bank ? c : HuiShade(c,i.ws,n),i.ws),1);
                 half facing=abs(dot(n,GetWorldSpaceNormalizeViewDir(i.ws)));
@@ -132,6 +159,7 @@ Shader "GuiLian/River Trades"
                 if (stone)
                 {
                     c = HuiShade(c,i.ws,n);
+                    c = HuiWindowLight(c, i.ws, n, false);
                     return half4(SceneStyleAir(c,i.ws),_Veil);
                 }
                 c = HuiTrade(c,i.paint.rgb,i.ws,n);
@@ -147,7 +175,9 @@ Shader "GuiLian/River Trades"
                 c+=smoothstep(10.72,12.53,_VillageAir.z)*warmth*(paint*half3(.833,.32,.067)+half3(.103,.039,.009));
                 c += lantern*(half3(1.06,.162,.024)+n.y*half3(.16,.067,.004));
                 // The paper has positive UV0.y, while the frame, cord and tassel have zero.
-                c += _PaperGlow * saturate(i.paint.a) * (.3h + .7h * facing) * half3(1.h,.42h,.09h);
+                c += _PaperGlow * saturate(i.paint.a) * (.3h + .7h * facing) * _PaperGlowColor.rgb;
+                bool windowPaper = _HuiWindowPaper == 1. && i.paint.a > .22h && i.paint.a < .75h;
+                c = HuiWindowLight(c, i.ws, n, windowPaper);
                 return half4(SceneStyleAir(GradeFarTree(c,i.weave.z),i.ws),_Veil);
             }
             ENDHLSL

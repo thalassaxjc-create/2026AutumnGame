@@ -147,8 +147,11 @@ public sealed class VillageCollisionTests
 
         int CountPaints() => Resources.FindObjectsOfTypeAll<Material>().Count(m => m.name.EndsWith(" (occlusion)"));
         var count = CountPaints();
-        foreach (float z in new[] { -.85f, 2.8f })
+        foreach (float z in new[] { 2.8f, 3.25f })
         {
+            yield return Visit(tree.position + new Vector3(0, 1.1f, -.85f));
+            Assert.AreSame(leaves, crown.sharedMaterial, "树冠在头顶但没有遮住身体时，应保持不透明");
+            Assert.AreSame(bark, trunk.sharedMaterial);
             yield return Visit(tree.position + new Vector3(0, 1.1f, z));
             Assert.IsTrue(crown.enabled && trunk.enabled);
             Assert.AreNotSame(leaves, crown.sharedMaterial);
@@ -156,7 +159,7 @@ public sealed class VillageCollisionTests
             crown.GetPropertyBlock(block);
             Assert.That(block.GetFloat("_Veil"), Is.InRange(.38f, .5f));
             Assert.IsTrue(tree.GetComponentsInChildren<Collider>().Any(c => c.enabled));
-            if (z > 0) Assert.AreSame(leaves, other.sharedMaterial);
+            Assert.AreSame(leaves, other.sharedMaterial);
             yield return Visit(new Vector3(-34.95f, 3.27f, 32.12f));
             Assert.AreNotSame(tile, roof.sharedMaterial);
             Assert.AreSame(leaves, crown.sharedMaterial);
@@ -167,8 +170,11 @@ public sealed class VillageCollisionTests
         }
         yield return Visit(tree.position + new Vector3(0, 1.1f, 2.8f));
         yield return SceneManager.LoadSceneAsync(SceneTransitionState.HomeSceneName);
+        // Destroy is deferred until the end of the frame that unloads the old camera.
         yield return null;
-        Assert.Zero(CountPaints());
+        yield return null;
+        var remaining = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.name.EndsWith(" (occlusion)")).ToArray();
+        Assert.IsEmpty(remaining, string.Join(", ", remaining.Select(m => m.name)));
         yield return new ExitPlayMode();
     }
 }

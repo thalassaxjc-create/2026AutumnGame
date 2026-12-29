@@ -112,6 +112,7 @@ internal sealed class HewanScenery : IDisposable
 
     void BindSurfaces(GameObject[] roots, bool hasHouses, bool hasCutaway, bool hasKitchen, MaterialPropertyBlock settings)
     {
+        var windows = SceneOwned && room == 0 ? new HewanWindowLight(set.transform) : null;
         // Keep all old colliders and quest anchors. Don't enable anything hidden before the swap.
         foreach (var root in roots)
         foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
@@ -132,7 +133,8 @@ internal sealed class HewanScenery : IDisposable
                 continue;
             }
             float kind = SurfaceKind(renderer, id);
-            if (kind != 0)
+            int panes = windows?.Select(renderer, kind) ?? 0;
+            if (kind != 0 || panes > 0)
             {
                 MaterialPropertyBlock old = null;
                 if (renderer.HasPropertyBlock())
@@ -142,7 +144,8 @@ internal sealed class HewanScenery : IDisposable
                 }
                 surfaces.Add((renderer,old));
                 renderer.GetPropertyBlock(settings);
-                settings.SetFloat(Surface,kind);
+                if (kind != 0) settings.SetFloat(Surface,kind);
+                if (panes > 0) windows.Apply(settings, panes, id);
                 renderer.SetPropertyBlock(settings);
             }
             occlusion?.Bind(renderer, id, set.transform);

@@ -109,6 +109,23 @@ public sealed class SceneBgmController : MonoBehaviour
         }
     }
 
+    void OnEnable()
+    {
+        if (!settings || (instance && instance != this)) return;
+        instance = this;
+        // A Play Mode script reload resets readonly managed arrays but keeps the
+        // five native components. Awake will not run again on this object.
+        if (sources[0]) return;
+        var attached = GetComponents<AudioSource>();
+        if (attached.Length != sources.Length)
+        {
+            enabled = false;
+            Debug.LogError("场景音乐音源数量异常，无法恢复播放。", this);
+            return;
+        }
+        attached.CopyTo(sources, 0);
+    }
+
     void Start() { started = true; ApplyMasterVolume(); }
 
     void ApplyMasterVolume()

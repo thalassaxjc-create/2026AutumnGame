@@ -32,6 +32,11 @@ public sealed class VillageAtmosphereSettings : ScriptableObject
     [InspectorName("光晕扩散半径"), Range(.5f, 2)]
     public float outdoorHaloRadius = 1.2f;
 
+    [Header("竹林夜景")]
+    [InspectorName("局部月光强度"), Range(0, 2)]
+    [Tooltip("只照亮竹林小路和斑竹地入口。随夜色渐亮，设为 0 关闭，不影响萤火虫。")]
+    public float bambooMoonlight = 1f;
+
     [Header("室外绿叶（树冠与灌木）")]
     [InspectorName("叶片透光"), Range(0, 1.5f)]
     [Tooltip("向阳的叶簇和薄叶尖透出黄绿色。随太阳和投影变化，夜间淡出。")]
@@ -54,7 +59,7 @@ public sealed class VillageAtmosphereSettings : ScriptableObject
     [Tooltip("范围越大，光晕越宽。如果树荫和屋檐发灰，先调低这个值。")]
     public float bloomScatter = .66f;
     [InspectorName("附加日间调色")]
-    [Tooltip("在 Bloom 之外，额外调整对比度 +6、饱和度 +5、色温 +4。")]
+    [Tooltip("在 Bloom 之外，额外调整对比度 +5、饱和度 +5、色温 +4。")]
     public bool daylightGrading = true;
 
     [Header("室内日光辉光（工坊与住宅）")]

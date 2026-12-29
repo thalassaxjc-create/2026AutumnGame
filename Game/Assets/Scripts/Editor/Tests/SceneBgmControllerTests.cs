@@ -178,6 +178,28 @@ public sealed class SceneBgmControllerTests
     }
 
     [UnityTest]
+    public IEnumerator ScriptReloadRebindsTheExistingSceneSources()
+    {
+        yield return new EnterPlayMode();
+        var director = Object.FindFirstObjectByType<SceneBgmController>();
+        Assert.IsNotNull(director);
+        var attached = director.GetComponents<AudioSource>();
+        Assert.That(attached, Has.Length.EqualTo(5));
+        var cache = (AudioSource[])typeof(SceneBgmController)
+            .GetField("sources", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(director);
+        for (int i = 0; i < 3; ++i)
+        {
+            director.enabled = false;
+            System.Array.Clear(cache, 0, cache.Length);
+            director.enabled = true;
+            yield return null;
+            CollectionAssert.AreEqual(attached, cache);
+            CollectionAssert.AreEqual(attached, director.GetComponents<AudioSource>());
+        }
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator WorkshopMusicCrossfadesAndSurvivesBambooWeavingAndPause()
     {
         for (int i = 0; i < SceneManager.sceneCount; i++)
