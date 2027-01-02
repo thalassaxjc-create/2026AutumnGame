@@ -36,7 +36,7 @@ internal sealed class VillageNameplates
         layer.offsetMin = layer.offsetMax = Vector2.zero;
 
         Text Hint(string name) => hud.Find(name)?.GetComponent<Text>();
-        tasks = new[] { Hint("任务提示"), Hint("茶摊支线提示"), Hint("富商情报提示") };
+        tasks = new[] { Hint("任务提示"), Hint("顺路去处"), Hint("茶摊支线提示"), Hint("富商情报提示") };
         news = Hint("北街快报");
         notice = hud.Find("夜间小贩提示") as RectTransform;
 
@@ -83,6 +83,7 @@ internal sealed class VillageNameplates
                     if (entry.source)
                     {
                         markerCanvas.enabled = false;
+
                         entry.caption = MakeText(entry.group, "交互", 24);
                     }
                 }
@@ -117,7 +118,7 @@ internal sealed class VillageNameplates
 
     internal void Hide() => Show(layer, false);
 
-    internal void Draw(Camera camera, Vector3 player, RectTransform home, RectTransform shop, RectTransform arrow)
+    internal void Draw(Camera camera, Vector3 player, RectTransform home, RectTransform shop)
     {
         Show(layer, true);
         Vector2 size = layer.rect.size;
@@ -144,7 +145,7 @@ internal sealed class VillageNameplates
         occupied.Add(new Rect(size.x - 1145, 0, 1145, 144));
         Reserve(home, size);
         Reserve(shop, size);
-        Reserve(arrow, size);
+
         foreach (var e in entries)
         {
             if (!e.pivot || !e.pivot.gameObject.activeInHierarchy || (e.grove && e.grove.ShowingEntranceHint))
@@ -167,23 +168,27 @@ internal sealed class VillageNameplates
             {
                 bool active = e.source && e.source.isActiveAndEnabled;
                 Show(e.caption.rectTransform, active);
+                bool prompt = active && !string.IsNullOrEmpty(e.source.text) && e.source.text != "!" && e.source.text != "◆";
+
                 if (active)
                 {
                     string value = e.source.text;
-                    bool icon = value == "!" || value == "◆";
+                    bool icon = !prompt;
                     if (!icon && value.EndsWith(e.title, System.StringComparison.Ordinal)) value = "按 E 交谈";
                     var label = e.caption;
                     if (label.text != value)
                     {
                         label.text = value;
                         label.fontSize = icon ? (value == "!" ? 38 : 25) : 23;
-                        label.rectTransform.sizeDelta = new Vector2(label.preferredWidth + 10, 42);
+                        float width = label.preferredWidth + (prompt ? 32 : 10);
+                        label.rectTransform.sizeDelta = new Vector2(width, 42);
+
                     }
-                    label.color = e.source.color;
+                    label.color = icon ? e.source.color : Color.white;
                     box.x = Mathf.Max(box.x, label.rectTransform.sizeDelta.x);
-                    extra = icon ? 40 : 34;
+                    extra = icon ? 40 : 43;
                     float bounce = icon ? 3 * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4.5f)) : 0;
-                    label.rectTransform.anchoredPosition = Vector2.up * (32 + bounce);
+                    label.rectTransform.anchoredPosition = Vector2.up * (icon ? 32 + bounce : 40);
                 }
             }
 

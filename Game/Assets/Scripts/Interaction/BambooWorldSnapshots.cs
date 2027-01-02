@@ -119,7 +119,15 @@ public partial class ChopableBamboo
         bool standing = stage == Stage.Standing;
         visualRoot.gameObject.SetActive(standing);
         visualRoot.localRotation = Quaternion.identity;
-        if (mark != null) mark.SetActive(standing);
+        if (mark != null)
+        {
+            if (stage == Stage.Dropped) PlacePickupMark(data.DropPosition);
+            else
+            {
+                mark.transform.localPosition = Vector3.up * RingLift;
+                mark.SetActive(standing);
+            }
+        }
         if (authoredColliders != null)
             for (int i = 0; i < authoredColliders.Length; i++)
                 if (authoredColliders[i] != null) authoredColliders[i].enabled = standing && authoredColliderEnabled[i];
@@ -139,6 +147,7 @@ public partial class ChopableBamboo
 
     void OnDestroy()
     {
+        if (inkRing != null) Destroy(inkRing);
         // Never let an old scene's teardown overwrite a newly restored/new-game session.
         if (snapshotOwner != null && ReferenceEquals(snapshotOwner, WorkshopOrder.Current) && snapshotOwner.Days == snapshotDay)
             snapshotOwner.HarvestStates[PersistenceId] = CaptureSnapshot();

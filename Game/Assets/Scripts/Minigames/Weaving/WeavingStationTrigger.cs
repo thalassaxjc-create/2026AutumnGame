@@ -10,7 +10,24 @@ public sealed class WeavingStationTrigger : MonoBehaviour
 {
     [SerializeField] GameObject minigameCanvas;
     [SerializeField] WeavingMinigameController minigameController;
-    const string promptText = "按 E 开始编帘，消耗100竹丝";
+    string promptText, material, shortage;
+
+    string WeavingPrompt()
+    {
+        if (WorkshopPracticeMode.Enabled || WorkshopOrder.Current == null)
+        {
+            material = null;
+            return promptText = "按 E 试玩编帘";
+        }
+        var cost = WorkshopInventory.WeavingCostHint();
+        if (material != cost)
+        {
+            material = cost;
+            promptText = WorkshopInventory.TotalThreads < BambooCraftProgress.ThreadsPerBatch
+                ? cost : "按 E 开始编帘，" + cost;
+        }
+        return promptText;
+    }
 
     PlayerController playerInRange;
     PlayerController activePlayer;
@@ -58,10 +75,15 @@ public sealed class WeavingStationTrigger : MonoBehaviour
                 OpenTeaching();
             return;
         }
-        if (minigameOpen || playerInRange == null || !IsAvailable || GameFlowModalState.IsInteractionBlocked || BucketHasPriority)
+        if (minigameOpen || playerInRange == null || GameFlowModalState.IsInteractionBlocked || BucketHasPriority)
             return;
+        if (!IsAvailable)
+        {
+            CraftStationHint.ShowShortage(transform, ref shortage, false);
+            return;
+        }
 
-        InteractionPromptUI.ShowAt(promptText, transform);
+        InteractionPromptUI.ShowAt(WeavingPrompt(), transform);
         if (SceneTransitionManager.TryConsumeInteractPress())
             OpenMinigame();
     }
@@ -75,7 +97,7 @@ public sealed class WeavingStationTrigger : MonoBehaviour
         playerInRange = player;
         playerBody = player.GetComponent<CharacterController>();
         if (!minigameOpen && IsAvailable && !GameFlowModalState.IsInteractionBlocked && !BucketHasPriority)
-            InteractionPromptUI.ShowAt(promptText, transform);
+            InteractionPromptUI.ShowAt(WeavingPrompt(), transform);
     }
 
     void OnTriggerExit(Collider other)
@@ -96,8 +118,9 @@ public sealed class WeavingStationTrigger : MonoBehaviour
             CloseMinigame(false);
         playerInRange = null;
         playerBody = null;
-        if (InteractionPromptUI.CurrentMessage == promptText)
+        if (InteractionPromptUI.CurrentMessage == promptText || InteractionPromptUI.CurrentMessage == shortage)
             InteractionPromptUI.Hide();
+        shortage = null;
     }
 
     void OpenTeaching() => StartTeaching(playerInRange, false);
@@ -211,5 +234,35 @@ public sealed class WeavingStationTrigger : MonoBehaviour
     {
         CloseMinigame(false);
         ClearPlayer();
+    }
+}
+
+/// At a locked workbench, point back to the missing material, but never steal
+/// the E prompt from a nearby prop, or send someone with a finished sheet back
+/// to the grove when the next job is actually drying, repair or delivery.
+internal static class CraftStationHint
+{
+    internal static string Shortage(WorkshopOrder order, bool paint)
+    {
+        if (order == null || order.CurrentPhase != WorkshopOrder.Phase.Production ||
+            order.IsTeachingDay || order.AwaitingReturnedCurtain || order.PendingTrial || order.TrialResolved ||
+            order.GetStatus(WorkshopOrder.Stage.Weaving) == WorkshopOrder.StageStatus.Complete)
+            return null;
+        if (WorkshopInventory.TotalThreads >= BambooCraftProgress.ThreadsPerBatch)
+            return paint ? "刷漆要用编好的帘，先去编帘台" : null;
+        if (order.CanTakeReserve) return "青竹采完了，去铁匠铺取备用竹";
+        if (order.HasBamboo)
+            return paint ? "先在篾竹台抽丝，编好帘再来刷漆" : WorkshopInventory.WeavingCostHint();
+        return paint ? "先去竹林取竹，编好帘再来刷漆" : "编帘要用100根竹丝，先去竹林取竹";
+    }
+
+    internal static void ShowShortage(Transform station, ref string previous, bool paint)
+    {
+        string current = InteractionPromptUI.CurrentMessage;
+        if (!string.IsNullOrEmpty(current) && current != previous) return;
+        string message = Shortage(WorkshopOrder.Current, paint);
+        if (message != null) InteractionPromptUI.ShowAt(message, station);
+        else if (previous != null && current == previous) InteractionPromptUI.Hide();
+        previous = message;
     }
 }

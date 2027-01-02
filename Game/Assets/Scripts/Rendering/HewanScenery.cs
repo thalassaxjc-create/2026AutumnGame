@@ -19,6 +19,7 @@ internal sealed class HewanScenery : IDisposable
     public bool Ready => set;
     public bool SceneOwned { get; }
     readonly CourtyardOcclusion occlusion;
+    internal void AtlasView(bool overhead) => occlusion?.AtlasView(overhead);
     internal bool HallObstructsView => occlusion?.HallObstructsView == true;
     internal bool Fading => occlusion?.Fading == true;
 

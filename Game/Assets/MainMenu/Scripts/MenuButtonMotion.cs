@@ -38,9 +38,9 @@ internal sealed class MenuButtonMotion : MonoBehaviour, IPointerEnterHandler, IP
     {
         float goal = !button.IsInteractable() ? 0 : pressed ? -.48f : hover || keyboard ? 1 : 0;
         if (amount == goal) return;
-        amount = Mathf.MoveTowards(amount, goal, Time.unscaledDeltaTime * (pressed ? 18 : 7));
+        amount = HandbookInk.ReduceMotion ? goal : Mathf.MoveTowards(amount, goal, Time.unscaledDeltaTime * (pressed ? 18 : 7));
         float ease = Mathf.Sign(amount) * Mathf.SmoothStep(0, 1, Mathf.Abs(amount));
-        transform.localScale = rest * (1 + .065f * ease);
+        transform.localScale = rest * (1 + (HandbookInk.ReduceMotion ? .015f : .065f) * ease);
     }
 
     void OnDisable()

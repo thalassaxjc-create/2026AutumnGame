@@ -3,10 +3,21 @@ using UnityEngine;
 
 public sealed partial class WorkshopOrder
 {
+    public enum Homecoming { Unsaid, Rest, Help }
+    internal Homecoming Arrival => festival.Reply;
+
+    internal void AnswerAtBridge(int answer)
+    {
+        // A skipped dialogue and a pre-existing save carry no invented answer.
+        if (Days == 1 && CurrentPhase == Phase.Village && answer is 0 or 1)
+            festival.Reply = answer == 0 ? Homecoming.Rest : Homecoming.Help;
+    }
+
     // Only scalar values here: save previews and autosaves must not share live state.
     [Serializable]
     public sealed class FestivalState
     {
+        public Homecoming Reply;
         public int WovenToday, CoatedToday, QuestBits, Samples, SampleIndex;
         public int ReviewFirst, ReviewSecond, ReviewLast, RegistrationRound;
         public int Bulletins, Titles, PaperStep;
@@ -76,29 +87,36 @@ public sealed partial class WorkshopOrder
         return true;
     }
 
-    public bool AcceptPaperBatch(bool together)
+    internal const int PaperBatchPrice = 350;
+    // Already-paid saves keep their exact historic receipts.
+    internal int PaperBatchTotal => ZhouOrder && deliveries.Count == 3
+        ? deliveries[0].Reward + deliveries[1].Reward + deliveries[2].Reward + BatchBonus
+        : PaperBatchPrice + (MeetsSample ? SampleBatchBonus : 0);
+
+    // Keep the existing signature for callers from older editor tools.
+    public bool AcceptPaperBatch(bool together = true)
     {
         if (!ZhouOrder || CurrentPhase != Phase.ReadyToSubmit || DayEnded || !BatchReady ||
             deliveries.Count != 0 || running.HasValue) return false;
-        bool passed = MeetsSample;
-        SampleBatch = together;
-        BatchBonus = together && passed ? SampleBatchBonus : 0;
-        Deliver(TrialCurtain, 150);
-        Deliver(threadRepairCurtain, together ? 100 : 120);
-        Deliver(warpRepairCurtain, together ? 100 : 120);
+        SampleBatch = true;
+        BatchBonus = MeetsSample ? SampleBatchBonus : 0;
+        Deliver(TrialCurtain, PaperBatchPrice - 200);
+        Deliver(threadRepairCurtain, 100);
+        Deliver(warpRepairCurtain, 100);
         threadRepairCurtain = warpRepairCurtain = null;
         festival.TrialId = null;
         CurrentPhase = Phase.OrderComplete;
         CurtainRevision++;
-        int total = (together ? 350 : 390) + BatchBonus;
+        int total = PaperBatchTotal;
         ChangeFunds(total);
-        Journal.AddEvent("一新两旧 · 老周签收", (together ? "三张一起按样验" : "分开验收") +
+        Journal.AddEvent("一新两旧 · 老周签收", "三张一起按样验" +
             $"，共 {total} 元。\n老周：再捎包烟？\n舅舅：发票上可没长烟叶。", true);
         return true;
 
         void Deliver(Curtain item, int price)
         {
             curtainStock.Remove(item);
+            ForgetCurtainNotice(item.Id);
             deliveries.Add(new SheetDelivery(item.Style, item.Weaving, item.Lacquer, item.PatternGrade,
                 item.Grade, 1m, 1m, item.UsedSpotted, price, item.Id));
         }
@@ -179,8 +197,8 @@ public sealed partial class WorkshopOrder
         festival.QuestBits |= 1 << (int)job;
         ChangeFunds(pay);
         GrantTitle(job == StreetJob.Review ? Honor.Ghostwriter : job == StreetJob.Scuffle ? Honor.Fighter : Honor.Human);
-        Journal.AddEvent(job switch { StreetJob.Review => "小白的五星好评", StreetJob.Scuffle => "北街风波",
-            _ => "请证明你不是狗" }, note + $"\n入账 {pay} 元。", true);
+        Journal.AddEvent(job switch { StreetJob.Review => "七坨的五星好评", StreetJob.Scuffle => "北街风波",
+            _ => "请证明你不是狗" }, note + $"\n入账 {pay} 元。", announce: false, passive: true);
         return true;
     }
     public string StreetHint => JobOpen(StreetJob.Scholarship) ? "村口登记员正在发返乡补贴" :

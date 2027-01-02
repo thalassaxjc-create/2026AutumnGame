@@ -50,8 +50,9 @@ internal static class WorkshopStoryUI
         int fontSize, UnityAction action)
     {
         var image = Panel(parent, name, anchors, color, true);
+        image.canvasRenderer.cullTransparentMesh = false;
         Label(image.transform, "文字", caption, new Rect(.04f, .03f, .92f, .94f), fontSize, Paper, bold: true);
-        var button = image.gameObject.AddComponent<Button>();
+        var button = image.gameObject.AddComponent<PointerButton>();
         button.targetGraphic = image;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         var colors = button.colors;
@@ -67,12 +68,27 @@ internal static class WorkshopStoryUI
         SceneTransitionManager.TryRequest(SceneTransitionState.WorldSceneName, SceneTransitionState.SpawnHomeExteriorEast) &&
         order.TryStartNextDay();
 
-    internal static string SheetDetails(WorkshopOrder.SheetDelivery delivery, int number)
+    internal static string SheetDetails(WorkshopOrder.SheetDelivery delivery, int number, int basePrice = 0)
     {
-        string bonus = delivery.UsedSpottedBamboo ? "    斑竹订单 ×2" : "";
         string pattern = delivery.PatternGrade is { } grade ? $"    纹样 {grade}" : "";
-        return $"第 {number} 张 · {delivery.Style.Name}    综合 {WorkshopOrder.GradeText(delivery.Grade)}    +{delivery.Reward} 元{bonus}\n" +
-            $"编帘 {WorkshopOrder.GradeText(delivery.Weaving)}    刷漆 {delivery.Lacquer}{pattern}    材料 ×{delivery.MaterialMultiplier:0.00}";
+        string price = basePrice > 0 ? $"\n基价 {basePrice} 元" : "";
+        if (delivery.UsedSpottedBamboo) price += "    斑竹订单 ×2";
+        if (delivery.QualityMultiplier != 1m) price += $"    品相 {delivery.QualityMultiplier - 1m:+0%;-0%;0%}";
+        if (delivery.MaterialMultiplier != 1m) price += $"    残丝 {delivery.MaterialMultiplier - 1m:+0%;-0%;0%}";
+        return $"第 {number} 张 · {delivery.Style.Name}    综合 {WorkshopOrder.GradeText(delivery.Grade)}    +{delivery.Reward} 元\n" +
+            $"编帘 {WorkshopOrder.GradeText(delivery.Weaving)}    刷漆 {delivery.Lacquer}{pattern}{price}";
+    }
+
+    internal static string OtherBusiness(WorkshopOrder order, WorkshopOrder.DaySettlement record)
+    {
+        if (order.IsTeachingDay) return "";
+        int wage = order.TookBlank ? WorkshopOrder.BlankPrice : 0;
+        int other = record.PlayerIncome - record.BatchBonus + wage;
+        for (int i = 0; i < order.Deliveries.Count; i++) other -= order.Deliveries[i].Reward;
+        string line = wage == 0 ? "" : $"小皮工钱  -{wage} 元";
+        if (other != 0)
+            line += (wage > 0 ? "　　" : "") + $"其余收支  {other:+0;-0} 元";
+        return line;
     }
 
     internal static string SettlementText(WorkshopOrder order, WorkshopOrder.DaySettlement record)
@@ -86,7 +102,7 @@ internal static class WorkshopStoryUI
             text.AppendLine($"已交付 {record.DeliveredCount}/{record.RequiredSheets} 张");
         if (order.ZhouOrder && record.Delivered)
         {
-            text.AppendLine(order.SampleBatch ? "一起按样验" : "分开验收");
+            text.AppendLine("纸坊签收 · 一新两旧");
             text.AppendLine($"新帘试捞 +{order.Deliveries[0].Reward} 元　补断线 +{order.Deliveries[1].Reward} 元　压翘边 +{order.Deliveries[2].Reward} 元");
         }
         else
@@ -94,19 +110,22 @@ internal static class WorkshopStoryUI
                 text.AppendLine(SheetDetails(order.Deliveries[i], i + 1));
         if (record.BatchBonus > 0)
             text.AppendLine($"整批验收奖励 +{record.BatchBonus} 元");
-        text.AppendLine(DailyIncomeText(record, "当日净收入"));
-        if (record.XiaoPiPenalized)
-            text.AppendLine(SabotageText);
-        text.Append(CumulativeFundsText(record));
+        string otherIncome = OtherBusiness(order, record);
+        if (otherIncome.Length > 0) text.AppendLine(otherIncome);
+        if (record.XiaoPiPenalized) text.AppendLine(SabotageText);
+        text.AppendLine();
+        text.AppendLine("<color=#37604C>" + CumulativeFundsText(record) + "</color>");
         if (record.Day == WorkshopOrder.LastStoryDay)
-            text.Append($"\n五日名次    主角 第{record.RankOf(record.PlayerTotal)}    " +
+        {
+            text.Append($"五日名次    你 第{record.RankOf(record.PlayerTotal)}    " +
                 $"小皮 第{record.RankOf(record.XiaoPiTotal)}    {WorkshopHudV2.DogName} 第{record.RankOf(record.XiaoBaiTotal)}");
-        if (record.Day == WorkshopOrder.LastStoryDay)
             text.Append("\n\n").Append(order.LearningSummary());
+        }
         else
         {
+            text.Append($"今日净收    小皮 {record.XiaoPiIncome:+0;-0;0}    {WorkshopHudV2.DogName} {record.XiaoBaiIncome:+0;-0;0}");
             string learned = order.LearningToday();
-            if (learned.Length > 0) text.Append("\n今日手艺　").Append(learned);
+            if (learned.Length > 0) text.Append("\n\n今日手艺　").Append(learned);
             if (order.SignedIndex >= 0) text.Append("\n落款　").Append(order.Signature);
         }
         return text.ToString();
@@ -116,7 +135,7 @@ internal static class WorkshopStoryUI
         $"{title}    主角 {record.PlayerIncome:+0;-0;0}    小皮 {record.XiaoPiIncome:+0;-0;0}    {WorkshopHudV2.DogName} {record.XiaoBaiIncome:+0;-0;0}";
 
     internal static string CumulativeFundsText(WorkshopOrder.DaySettlement record) =>
-        $"累计资金    主角 ¥{record.PlayerTotal}    小皮 ¥{record.XiaoPiTotal}    {WorkshopHudV2.DogName} ¥{record.XiaoBaiTotal}";
+        $"累计资金    你 ¥{record.PlayerTotal}    小皮 ¥{record.XiaoPiTotal}    {WorkshopHudV2.DogName} ¥{record.XiaoBaiTotal}";
 
     internal static string SabotageText =>
         $"舅舅验出小皮的帘子发白，扣款 {WorkshopOrder.SabotagePenalty} 元。";

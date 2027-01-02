@@ -124,6 +124,25 @@ public sealed class VillageLighting : IDisposable
         owner.viewData.scriptableRenderer.EnqueuePass(owner.sunHalo);
     }
 
+    // The outdoor atlas is drawn in the morning palette of the original map.
+    // The clock, the active camera's preview hour and the player's location are independent.
+    internal static VillageLighting AtlasLighting(out float restoreHour)
+    {
+        var lighting = owner;
+        restoreHour = lighting?.lastHour ?? -1;
+        if (lighting == null || !lighting.outside || lighting.disposed || restoreHour < 0 ||
+            lighting.scene != SceneManager.GetActiveScene()) return null;
+        return lighting;
+    }
+
+    internal void AtlasView(bool overhead, float restoreHour)
+    {
+        Apply(overhead ? 8.25f : restoreHour);
+        if (overhead) scenery?.Bind();
+        scenery?.AtlasView(overhead);
+        if (bamboo) bamboo.AtlasView(overhead);
+    }
+
     internal static bool HallObstructsView => owner?.scenery?.HallObstructsView == true;
     readonly CameraClearFlags clear;
     readonly Color background;

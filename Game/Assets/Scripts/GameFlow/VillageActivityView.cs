@@ -18,16 +18,15 @@ internal sealed class VillageActivityView
     readonly Button[] options = new Button[OptionCount];
     readonly Text[] optionLabels = new Text[OptionCount];
     readonly RectTransform card;
+    RectTransform receipt;
+    Text receiptTitle, receiptNote, receiptGain, receiptLabel;
+    HandbookInk receiptArt;
+    Button receiptExit;
     GameObject proof;
-    RectTransform pullGauges;
-    RectTransform balanceTrack;
-    RectTransform balanceMarker;
-    RectTransform coverageFill;
-    Text pullCue;
-    RectTransform secondProof;
-    Text[] firstCorners;
-    Text[] secondCorners;
-    Text firstProofCaption;
+    RectTransform firstProof, secondProof;
+    TransmittedPaper firstSheet, secondSheet;
+    CurtainPatternGraphic lessonFabric;
+    Text firstProofCaption, secondProofCaption;
     Text toolDescription;
     readonly WorkshopToolGraphic[] toolPreviews = new WorkshopToolGraphic[OptionCount];
     readonly Button primary;
@@ -38,6 +37,8 @@ internal sealed class VillageActivityView
     readonly Text draft;
     readonly Button headerAction;
     readonly Text headerActionLabel;
+    readonly VillageChoiceFocus focus;
+    CurtainPatternGraphic[] collectorSamples;
 
     internal GameObject Root { get; }
 
@@ -91,13 +92,21 @@ internal sealed class VillageActivityView
             options[i] = Button("选项", "", new Rect(), NoAction);
             optionLabels[i] = options[i].GetComponentInChildren<Text>();
         }
-        Button("离开", "离开   Esc", new Rect(.78f,.055f,.165f,.131f), close);
+        Button("离开", "离开", new Rect(.78f,.055f,.165f,.131f), close);
         secondary = Button("清空词组", "清空", new Rect(.36f,.055f,.205f,.131f), NoAction);
         secondaryLabel = secondary.GetComponentInChildren<Text>();
         undo = Button("撤回词组", "撤回", new Rect(.33f,.055f,.143f,.131f), NoAction);
         undo.gameObject.SetActive(false);
         primary = Button("确认动作", "", new Rect(.055f,.055f,.25f,.131f), NoAction, true);
         primaryLabel = primary.GetComponentInChildren<Text>();
+        var controls = new Button[options.Length + 4];
+        options.CopyTo(controls, 0);
+        controls[options.Length] = primary;
+        controls[options.Length + 1] = secondary;
+        controls[options.Length + 2] = undo;
+        controls[options.Length + 3] = headerAction;
+        focus = Root.AddComponent<VillageChoiceFocus>();
+        focus.Bind(card, controls);
         Root.SetActive(false);
     }
 
@@ -108,8 +117,45 @@ internal sealed class VillageActivityView
         return button;
     }
 
+    internal void ShowReceipt(string heading, string description, string reward, WorkshopOrder.Honor emblem,
+        string caption, UnityAction done, bool below = false)
+    {
+        focus.ResetChoice();
+        card.gameObject.SetActive(false);
+        if (proof) proof.SetActive(false);
+        var area = below ? new Rect(.16f,.055f,.68f,.405f) : new Rect(.18f,.27f,.64f,.46f);
+        if (!receipt)
+        {
+            receipt = CraftDeskGraphic.Note(Root.transform, "乡里回执", area);
+            receiptArt = HandbookInk.Add(receipt, "印绘", new Rect(.058f,.29f,.157f,.42f), HandbookInk.Motif.Honor);
+            var square = receiptArt.gameObject.AddComponent<AspectRatioFitter>();
+            square.aspectMode = AspectRatioFitter.AspectMode.WidthControlsHeight;
+            square.aspectRatio = 1;
+            receiptTitle = WorkshopStoryUI.Label(receipt,"题签","",new Rect(.26f,.707f,.64f,.19f),
+                42,WorkshopStoryUI.Ink,TextAnchor.MiddleLeft,true);
+            WorkshopStoryUI.Panel(receipt,"细线",new Rect(.26f,.684f,.665f,.003f),new Color32(154,108,50,115));
+            receiptNote = WorkshopStoryUI.Label(receipt,"记事","",new Rect(.26f,.32f,.69f,.337f),
+                26,WorkshopStoryUI.Ink,TextAnchor.MiddleLeft);
+            receiptGain = WorkshopStoryUI.Label(receipt,"收支","",new Rect(.26f,.113f,.35f,.162f),
+                32,new Color32(153,62,34,255),TextAnchor.MiddleLeft,true);
+            receiptExit = CraftDeskGraphic.Action(receipt,"收好","",new Rect(.627f,.10f,.30f,.18f),NoAction,true);
+            receiptLabel = receiptExit.GetComponentInChildren<Text>(true);
+        }
+        Layout(receipt, area);
+        receiptTitle.text = heading;
+        receiptNote.text = description;
+        receiptGain.text = reward;
+        receiptArt.Fill((int)emblem);
+        Bind(receiptExit, receiptLabel, caption, done, true);
+        receipt.SetAsLastSibling();
+        receipt.gameObject.SetActive(true);
+    }
+
     internal void SetContent(string heading, string description)
     {
+        if (receipt) receipt.gameObject.SetActive(false);
+        card.gameObject.SetActive(true);
+        focus.ResetChoice();
         Layout(card, DialogueBounds);
         optionCount = 0;
         title.text = !string.IsNullOrEmpty(speaker) && !heading.Contains(speaker)
@@ -117,12 +163,15 @@ internal sealed class VillageActivityView
         if (toolDescription != null) toolDescription.gameObject.SetActive(false);
         if (proof != null)
             proof.SetActive(false);
-        if (pullGauges != null)
-            pullGauges.gameObject.SetActive(false);
         SetBody(description);
         for (int i = 0; i < options.Length; i++)
         {
             options[i].gameObject.SetActive(false);
+            if (collectorSamples!=null && i<collectorSamples.Length && collectorSamples[i])
+            {
+                collectorSamples[i].gameObject.SetActive(false);
+                Layout(optionLabels[i].rectTransform, new Rect(.04f, .03f, .92f, .94f));
+            }
             if (toolPreviews[i] == null)
                 continue;
             toolPreviews[i].gameObject.SetActive(false);
@@ -137,100 +186,98 @@ internal sealed class VillageActivityView
         Layout((RectTransform)secondary.transform, new Rect(.36f,.055f,.205f,.131f));
     }
 
+    internal void ShowSwatches(WorkshopOrder order, System.Action<int> select, int picked=-1)
+    {
+        bool reveal = picked>=0;
+        collectorSamples ??= new CurtainPatternGraphic[3];
+        for (int i=0; i<3; i++)
+        {
+            int slot=i;
+            var kind=order.Swatch(slot);
+            bool answer = kind==CurtainPatternKind.Ribbed;
+            string caption = !reveal ? new[]{"甲","乙","丙"}[i] :
+                (answer?"货签  ·  ":picked==i?"你选的  ·  ":"") + CurtainPatternDesign.Get(kind).Name;
+            SetOption(i,caption,()=>select(slot),!reveal);
+            if (!collectorSamples[i])
+            {
+                var paper = WorkshopStoryUI.Region(options[i].transform,"透光样帘",new Rect(.05f,.25f,.90f,.68f));
+                paper.gameObject.AddComponent<CanvasRenderer>();
+                var cloth=collectorSamples[i]=paper.gameObject.AddComponent<CurtainPatternGraphic>();
+                cloth.AlbumView=true;
+                cloth.raycastTarget=false;
+            }
+            var graphic=collectorSamples[i];
+            graphic.gameObject.SetActive(true);
+            graphic.Show(kind,isSample:true,showGuide:false);
+            optionLabels[i].color = reveal && answer ? DialogueInk.Gold : DialogueInk.Ivory;
+            Layout(optionLabels[i].rectTransform,new Rect(.03f,.025f,.94f,.21f));
+        }
+        Layout(card,new Rect(.105f,.055f,.79f,.574f));
+        Layout(bodyViewport,new Rect(.055f,.65f,.89f,.13f));
+        for (int i=0;i<3;i++)
+            Layout((RectTransform)options[i].transform,new Rect(.055f+i*.301f,.218f,.286f,.398f));
+    }
+
     internal void ShowTrialProof(bool turned, bool followsCurtain)
     {
         EnsureProof();
-        firstProofCaption.text = "转帘前";
+        firstProofCaption.text = "第一张 · 左上角亮";
+        Layout(firstProof, new Rect(turned ? 0 : .265f,0,.47f,1));
         secondProof.gameObject.SetActive(turned);
-        PaintProof(firstCorners, 0);
-        if (turned)
-            PaintProof(secondCorners, followsCurtain ? 3 : 0);
+        firstSheet.gameObject.SetActive(true);
+        if (lessonFabric) lessonFabric.gameObject.SetActive(false);
+        firstSheet.Lay(0,!turned);
+        if (turned) secondSheet.Lay(followsCurtain ? 3 : 0,true,rotated:true,caption:secondProofCaption);
     }
 
     internal void ShowLessonProof(bool successful, string caption = "艾琳的试纸")
     {
         EnsureProof();
+        Layout(firstProof,new Rect(.265f,0,.47f,1));
         firstProofCaption.text = caption;
         secondProof.gameObject.SetActive(false);
-        PaintProof(firstCorners, successful ? -1 : 0);
-    }
-
-    internal void ShowPull(float balance, float coverage, string cue)
-    {
-        Layout(card, new Rect(.095f,.04f,.81f,.423f));
-        Layout(bodyViewport, ShortBody);
-        if (pullGauges == null)
+        bool sample = caption=="扎花帘";
+        firstSheet.gameObject.SetActive(!sample);
+        if (sample)
         {
-            pullGauges = WorkshopStoryUI.Region(card, "试捞操作", new Rect(.08f, .19f, .84f, .331f));
-            var wood = WorkshopStoryUI.Wood;
-            var ink = WorkshopStoryUI.Paper;
-            WorkshopStoryUI.Label(pullGauges, "平衡", "帘面平衡", new Rect(0f, .71f, .25f, .20f), 24, ink);
-            balanceTrack = WorkshopStoryUI.Panel(pullGauges, "平衡槽", new Rect(.28f, .73f, .70f, .16f), wood).rectTransform;
-            WorkshopStoryUI.Panel(balanceTrack, "平稳区", new Rect(.39f, 0f, .22f, 1f), WorkshopStoryUI.Green);
-            balanceMarker = WorkshopStoryUI.Panel(balanceTrack, "帘面指针", new Rect(0f, .10f, .035f, .80f),
-                WorkshopStoryUI.Paper).rectTransform;
-            WorkshopStoryUI.Label(pullGauges, "纸浆", "纸浆覆盖", new Rect(0f, .44f, .25f, .20f), 24, ink);
-            var coverageTrack = WorkshopStoryUI.Panel(pullGauges, "纸浆槽", new Rect(.28f, .46f, .70f, .16f), wood).transform;
-            coverageFill = WorkshopStoryUI.Panel(coverageTrack, "进度", new Rect(0f, 0f, 0f, 1f),
-                WorkshopStoryUI.Green).rectTransform;
-            pullCue = WorkshopStoryUI.Label(pullGauges, "试捞状态", "", new Rect(0f, .01f, 1f, .31f),
-                28, ink, bold: true);
+            if (!lessonFabric)
+            {
+                var area=WorkshopStoryUI.Region(firstProof,"扎花样帘",new Rect(.095f,.092f,.81f,.654f));
+                lessonFabric=area.gameObject.AddComponent<CurtainPatternGraphic>();
+                lessonFabric.raycastTarget=false;
+                lessonFabric.AlbumView=true;
+            }
+            lessonFabric.gameObject.SetActive(true);
+            lessonFabric.Show(CurtainPatternKind.TiedFlower,isSample:true,showGuide:false);
         }
-        pullGauges.gameObject.SetActive(true);
-        float marker = (balance + 1f) * .4825f;
-        balanceMarker.anchorMin = new Vector2(marker, .10f);
-        balanceMarker.anchorMax = new Vector2(marker + .035f, .90f);
-        coverageFill.anchorMax = new Vector2(coverage, 1f);
-        pullCue.text = cue;
-    }
-
-    internal float? ReadPullPointer(Vector2 position)
-    {
-        if (balanceTrack == null || !RectTransformUtility.RectangleContainsScreenPoint(balanceTrack, position) ||
-            !RectTransformUtility.ScreenPointToLocalPointInRectangle(balanceTrack, position, null, out var local))
-            return null;
-        Rect rect = balanceTrack.rect;
-        return Mathf.Lerp(-1f, 1f, Mathf.InverseLerp(rect.xMin, rect.xMax, local.x));
+        else
+        {
+            if (lessonFabric) lessonFabric.gameObject.SetActive(false);
+            firstSheet.Lay(successful ? -1 : 0,true);
+        }
     }
 
     void EnsureProof()
     {
         if (proof == null)
         {
-            proof = WorkshopStoryUI.Region(Root.transform, "试纸对照", new Rect(.196f, .51f, .608f, .37f)).gameObject;
-            BuildProofSheet(0f, "转帘前", out firstCorners, out firstProofCaption);
-            secondProof = BuildProofSheet(.53f, "转帘后", out secondCorners, out _);
+            proof = WorkshopStoryUI.Region(Root.transform, "试纸对照", new Rect(.161f, .473f, .678f, .451f)).gameObject;
+            firstProof=BuildProofSheet(0f, "转帘前", out firstSheet, out firstProofCaption);
+            secondProof=BuildProofSheet(.53f, "第二张 · 帘转半圈", out secondSheet, out secondProofCaption);
         }
         proof.SetActive(true);
     }
 
-    RectTransform BuildProofSheet(float x, string caption, out Text[] corners, out Text header)
+    RectTransform BuildProofSheet(float x, string caption, out TransmittedPaper sheet, out Text header)
     {
-        var panel = WorkshopStoryUI.Panel(proof.transform, caption,
-            new Rect(x, 0f, .47f, 1f), WorkshopStoryUI.Wood).rectTransform;
-        header = WorkshopStoryUI.Label(panel, "方向", caption, new Rect(.04f, .70f, .92f, .26f),
-            23, WorkshopStoryUI.Paper);
-        var paper = WorkshopStoryUI.Region(panel, "纸面", new Rect(.12f, .08f, .76f, .60f));
-        corners = new Text[4];
-        for (int i = 0; i < corners.Length; i++)
-        {
-            var cell = WorkshopStoryUI.Panel(paper, "纸角",
-                new Rect((i % 2) * .51f, i < 2 ? .51f : 0f, .49f, .49f), WorkshopStoryUI.Paper);
-            corners[i] = WorkshopStoryUI.Label(cell.transform, "厚薄", "", new Rect(0f, 0f, 1f, 1f),
-                20, WorkshopStoryUI.Ink);
-        }
+        var panel = WorkshopStoryUI.Region(proof.transform, caption,new Rect(x, 0f, .47f, 1f));
+        DialogueInk.Back(panel,"透光纸案");
+        header = WorkshopStoryUI.Label(panel, "方向", caption, new Rect(.04f,.786f,.92f,.166f),
+            28, DialogueInk.Gold, bold:true);
+        var paper = WorkshopStoryUI.Region(panel, "纸面", new Rect(.095f,.092f,.81f,.654f));
+        sheet=paper.gameObject.AddComponent<TransmittedPaper>();
+        sheet.raycastTarget=false;
         return panel;
-    }
-
-    static void PaintProof(Text[] corners, int thinCorner)
-    {
-        for (int i = 0; i < corners.Length; i++)
-        {
-            bool thin = i == thinCorner;
-            corners[i].text = thin ? "偏薄" : "";
-            corners[i].transform.parent.GetComponent<Image>().color =
-                thin ? new Color32(255, 253, 236, 255) : WorkshopStoryUI.Paper;
-        }
     }
 
     internal void SetBody(string description)

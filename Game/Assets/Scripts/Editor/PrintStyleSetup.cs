@@ -121,6 +121,34 @@ public static class PrintStyleSetup
         for (int i = 0; i < passes.Length; i++) material.SetShaderPassEnabled(passes[i], enabled[i]);
     }
 
+    // New hand-authored materials can be added after the village's first
+    // conversion. Record their authored look without running a style conversion.
+    [MenuItem("宣纸帘/渲染/补齐手绘材质备份")]
+    public static void PreserveAuthoredMaterials()
+    {
+        var backups = AssetDatabase.LoadAssetAtPath<PrintStyleMaterialBackup>(BackupPath);
+        if (!backups) throw new InvalidOperationException("找不到原始材质备份。");
+        int before = backups.entries.Count;
+        foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets" }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (!path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) || path.Contains("/Editor/")) continue;
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!material || !material.shader) continue;
+            string shader = material.shader.name;
+            if (shader != PrintStyleSettings.ShaderName && shader != SoftIllustrationSettings.ShaderName) continue;
+            if (backups.entries.Exists(e => e.target == material)) continue;
+            Backup(backups, material);
+            Debug.Log("[Authored backup] " + path);
+        }
+        if (backups.entries.Count > before)
+        {
+            EditorUtility.SetDirty(backups);
+            AssetDatabase.SaveAssetIfDirty(backups);
+        }
+        Debug.Log($"[Authored backup] {before} -> {backups.entries.Count}");
+    }
+
     internal static void Backup(PrintStyleMaterialBackup backups, Material material)
     {
         if (backups.entries.Exists(entry => entry.target == material)) return;

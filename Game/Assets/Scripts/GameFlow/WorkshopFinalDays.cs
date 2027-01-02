@@ -80,7 +80,7 @@ public sealed partial class WorkshopOrder
             State = CurtainState.Dried
         };
         curtainStock.Add(curtain);
-        MarkBagChanged();
+        MarkNewCurtain(curtain);
         return curtain;
     }
 
@@ -91,11 +91,7 @@ public sealed partial class WorkshopOrder
             (hiredPartner && (DeliveredCount != 2 || Funds < PartnerFee)))
             return false;
 
-        curtainStock.Add(new Curtain(QualityGrade.B, defective: false, spotted: false)
-        {
-            Lacquer = QualityGrade.B,
-            State = CurtainState.Dried
-        });
+        AddDriedStoryCurtain();
         if (hiredPartner)
         {
             ChangeFunds(-PartnerFee);
@@ -175,6 +171,7 @@ public sealed partial class WorkshopOrder
             return false;
         if (!curtainStock.Remove(ailinCurtain))
             return false;
+        ForgetCurtainNotice(ailinCurtain.Id);
         ailinCurtain = null;
         CurtainRevision++;
         TaughtLesson = PaperLesson && !ExtraPattern ? SampleAt(SelectedSample).Pattern : AilinPattern;

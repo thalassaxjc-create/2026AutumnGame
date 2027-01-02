@@ -12,6 +12,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
     const string TutorialKey = "weaving.firstSwing";
     const string HoldTutorialKey = "weaving.firstPull";
     const float ChordGrace = .085f;
+    const float KnotSettle = .18f;
     const float MusicLevel = .62f, UnderKnock = .43f;
     const float KnockAttack = .04f, MusicRecovery = .115f;
     internal enum KeySide { F = 1, J = 2, Both = 3 }
@@ -21,6 +22,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
         public KeySide kind;
         public CraftRhythm rhythm;
         public bool anchor, sustain, returning, finale;
+        public bool mended, gilded, laced;
         public float lead;
         public float pullSeconds;
         public float notice => pullSeconds > 0f ? HoldNotice : lead + .24f;
@@ -38,6 +40,12 @@ public sealed class WeavingTablePreview : MonoBehaviour
     internal int Score => score;
     internal int Best => best;
     internal int Woven => woven;
+    internal int Repaired { get; private set; }
+    internal int PressedKnot { get; private set; } = -1;
+    internal float KnotPressure => PressedKnot < 0 ? 0f :
+        Mathf.Clamp01((Clock - Rows[PressedKnot].resolvedAt) / KnotSettle);
+    int looseRow = -1;
+    bool pupilRound;
     internal bool AudioReady => !music.clip || music.clip.loadState == AudioDataLoadState.Loaded ||
         music.clip.loadState == AudioDataLoadState.Failed;
     int pullPoints;
@@ -50,6 +58,8 @@ public sealed class WeavingTablePreview : MonoBehaviour
     AudioSource music, clicks;
     AudioClip[] taps;
     WeavingMinigameView view;
+    readonly CraftKeyStream hands = new();
+    CraftPause pause;
     Text hint;
 
 #if UNITY_EDITOR
@@ -94,13 +104,15 @@ public sealed class WeavingTablePreview : MonoBehaviour
             clicks.priority = 16;
             taps = new[] { WoodSound(422), WoodSound(553), WoodSound(463, true), WoodSound(774), WoodSound(212) };
             view = new WeavingMinigameView(this, out hint);
+            pause = new CraftPause((RectTransform)transform, true);
         }
         music.clip = song;
         Ready = true;
+        spareLeft = spareRight = default;
         tutorial = false;
         liveGuide = null;
         ResetRound();
-        view.Prepare(number, lesson, automaticShuttle);
+        view.Prepare(number, lesson, automaticShuttle, sprint);
     }
 
     // A short broadband attack, two inharmonic wood resonances and a quieter string.
@@ -145,7 +157,13 @@ public sealed class WeavingTablePreview : MonoBehaviour
         music.volume = MusicLevel;
         duckRemaining = 0f;
         Next = Partial = pullPoints = score = combo = best = woven = 0;
-        for (int i = 0; i < Rows.Length; i++) Rows[i].points = 0;
+        looseRow = PressedKnot = -1;
+        Repaired = 0;
+        for (int i = 0; i < Rows.Length; i++)
+        {
+            Rows[i].points = 0;
+            Rows[i].mended = Rows[i].gilded = Rows[i].laced = false;
+        }
         Clock = Rows[0].beat - 1.25f;
         Scroll = -1.4f;
         hint.enabled = false;
@@ -153,26 +171,78 @@ public sealed class WeavingTablePreview : MonoBehaviour
         UpdateScore();
     }
 
-    internal void EarlyExit(bool visible) => view.EarlyExit(visible);
-    internal void HideIntro() => view.HideIntro();
+    internal bool Paused => pause?.Active == true;
+
+    internal void Pause(bool timedByMusic, bool ordered)
+    {
+        view.SetPaused(true);
+        hands.Stop();
+        clicks.Stop();
+        int held = Pulling ? (int)Rows[Next].kind : 0;
+        pause.Begin(timedByMusic ? music : null, origin, liveGuide?.Waiting == true, held,
+            ordered, Rows.Length - Next);
+    }
+
+    internal CraftPause.Decision PollPause(Keyboard keyboard)
+    {
+        var decision = pause.Poll(keyboard, Rows.Length - Next, ref origin);
+        if (decision == CraftPause.Decision.Resume)
+        {
+            // Regripping is not a second strike. An unfinished knot may be
+            // struck again within its original time window after the count-in.
+            Partial = 0;
+            view.SetPaused(false);
+            hands.Begin(Clock);
+        }
+        return decision;
+    }
+
+    internal HandTrial spareLeft, spareRight;
+
+    internal void OfferHelp(bool guided) => view.OfferHelp(guided,lesson);
+
+    internal void FeelShuttle(Keyboard keyboard)
+    {
+        bool wasActive = spareLeft.Visible || spareRight.Visible;
+        bool left = spareLeft.Read(keyboard.fKey);
+        bool right = spareRight.Read(keyboard.jKey);
+        if (left || right) PlayWood(taps[(left ? 1 : 0) + (right ? 2 : 0) - 1], .76f);
+        if (wasActive || left || right) view.RefreshTrial();
+    }
+
+    internal void HideIntro()
+    {
+        spareLeft = spareRight = default;
+        view.RefreshTrial();
+        view.HideIntro();
+    }
 
     FirstCraftGuide liveGuide;
     internal bool LiveGuideCompleted => liveGuide != null && Next >= Mathf.Min(Rows.Length, Mathf.Max(4, firstPull + 1));
     internal bool Highlight(int index) => tutorial && index == Next && index < Rows.Length &&
         (index < 4 || index == firstPull) && Rows[index].beat - Clock <= Rows[index].notice;
+    internal bool PupilNeedsHelp(int index) => pupilRound && index % 4 == 1 &&
+        Rows[index].kind != KeySide.Both;
 
-    internal bool Begin(bool pupil, bool guided = false)
+    // Only offer a second turn of the silk where there is room to release
+    // both hands before the next row. A plain tap still ties the usual knot.
+    internal bool CanSetKnot(int i) => !lesson && Rows[i].kind == KeySide.Both &&
+        (Rows[i].finale || (i + 1 < Rows.Length && Rows[i+1].beat - Rows[i].beat >= .55f &&
+        (looseRow >= 0 || sprint || i >= 15)));
+
+    internal bool Begin(bool pupil, bool guided = false, bool ordered = false)
     {
         music.Stop();
         clicks.Stop();
         Ready = false;
+        pupilRound = pupil;
         ResetRound();
         liveGuide = guided ? new FirstCraftGuide() : null;
         tutorial = guided || (WorkshopPracticeMode.Enabled && day == 1 && !sprint && !lesson && !TutorialSeen());
         holdHintShown = false;
         firstPull = !tutorial || (!guided && TutorialSeen(HoldTutorialKey))
             ? -1 : System.Array.FindIndex(Rows, row => row.pullSeconds > 0f);
-        view.Play(pupil);
+        view.Play(pupil, ordered);
         bool useMusic = music.clip && music.clip.loadState == AudioDataLoadState.Loaded;
         if (useMusic)
         {
@@ -181,56 +251,95 @@ public sealed class WeavingTablePreview : MonoBehaviour
             origin = AudioSettings.dspTime - Clock;
             music.PlayScheduled(origin);
         }
+        hands.Begin(Clock);
         RefreshTable();
         return useMusic;
     }
 
     internal bool Tick(Keyboard keyboard, bool timedByMusic, bool pupil)
     {
-        if (liveGuide?.Waiting != true) Clock = timedByMusic ? (float)(AudioSettings.dspTime - origin) : Clock + Time.unscaledDeltaTime;
+        float endTime = liveGuide?.Waiting == true ? Clock :
+            timedByMusic ? (float)(AudioSettings.dspTime - origin) : Clock + Time.unscaledDeltaTime;
         if (duckRemaining > 0f)
         {
             duckRemaining = Mathf.Max(0f, duckRemaining - Time.unscaledDeltaTime);
             music.volume = Mathf.SmoothStep(MusicLevel, UnderKnock, duckRemaining / MusicRecovery);
         }
         if (pupil)
+        {
+            hands.Sync(endTime, false);
+            while (hands.TryPop(out var edge, out float stamp))
+            {
+                Clock = stamp;
+                DrivePupil();
+                if (Next >= Rows.Length || !PupilNeedsHelp(Next)) continue;
+                var row = Rows[Next];
+                if (edge.pressed != (int)row.kind || Mathf.Abs(Clock - row.beat) > .22f) continue;
+                PlayWood(taps[edge.pressed - 1], .9f);
+                Resolve(100);
+                view.Accent("接住了", Clock);
+            }
+            Clock = endTime;
             DrivePupil();
+        }
         else
         {
-            int pressed = keyboard == null ? 0 : (keyboard.fKey.wasPressedThisFrame ? 1 : 0) |
-                (keyboard.jKey.wasPressedThisFrame ? 2 : 0);
-            int down = keyboard == null ? 0 : (keyboard.fKey.isPressed && !keyboard.fKey.wasReleasedThisFrame ? 1 : 0) |
-                (keyboard.jKey.isPressed && !keyboard.jKey.wasReleasedThisFrame ? 2 : 0);
-            if (liveGuide != null && Highlight(Next) && !Pulling)
+            hands.Sync(endTime, liveGuide?.Waiting == true);
+            while (hands.TryPop(out var edge, out float stamp))
             {
-                var row = Rows[Next];
-                if (Clock >= row.beat)
-                {
-                    Clock = row.beat;
-                    liveGuide.Wait(timedByMusic ? music : null);
-                }
-                int expected = (int)row.kind;
-                if (row.beat - Clock <= Window && (down & expected) == expected &&
-                    (pressed & expected) != 0)
-                {
-                    liveGuide.Continue(timedByMusic ? music : null, ref origin);
-                    Evaluate(expected, down);
-                }
+                if (liveGuide?.Waiting != true) Clock = stamp;
+                PlayHands(edge.pressed, edge.down, timedByMusic);
             }
-            else Evaluate(pressed, down);
+            if (liveGuide?.Waiting != true) Clock = endTime;
+            PlayHands(0, CraftKeyStream.Held(keyboard), timedByMusic);
         }
         RefreshTable();
         return Next == Rows.Length && Clock - Rows[^1].resolvedAt >= .48f &&
             (sprint || lesson || !timedByMusic || Clock >= music.clip.length);
     }
 
+    void PlayHands(int pressed, int down, bool timedByMusic)
+    {
+        if (liveGuide == null || !Highlight(Next))
+        {
+            Evaluate(pressed, down);
+            return;
+        }
+        var row = Rows[Next];
+        int expected = (int)row.kind;
+        if (Pulling)
+        {
+            // The very first long pull is a demonstration. A released shuttle
+            // stays where it is until the player picks that same hand up again.
+            if ((down & expected) == 0 && row.beat + row.pullSeconds - Clock > .055f)
+            {
+                liveGuide.Wait(timedByMusic ? music : null);
+                return;
+            }
+            liveGuide.Continue(timedByMusic ? music : null, ref origin);
+            Evaluate(0, down);
+            return;
+        }
+        if (Clock >= row.beat)
+        {
+            Clock = row.beat;
+            liveGuide.Wait(timedByMusic ? music : null);
+        }
+        if (row.beat - Clock <= Window && (down & expected) == expected &&
+            (pressed & expected) != 0 && (expected == CraftKeyStream.Both || pressed == expected))
+        {
+            liveGuide.Continue(timedByMusic ? music : null, ref origin);
+            Evaluate(expected, down);
+        }
+    }
+
     void DrivePupil()
     {
         // Ailin hesitates on the second stroke of each phrase, but ties the knots herself.
-        while (Next < Rows.Length && Clock >= Rows[Next].beat)
+        while (Next < Rows.Length && Clock >= Rows[Next].beat + (PupilNeedsHelp(Next) ? .22f : 0f))
         {
             var side = Rows[Next].kind;
-            bool miss = Next % 4 == 1 && side != KeySide.Both;
+            bool miss = PupilNeedsHelp(Next);
             if (!miss) PlayWood(taps[(int)side - 1], .9f);
             Resolve(miss ? 0 : 100);
         }
@@ -238,19 +347,26 @@ public sealed class WeavingTablePreview : MonoBehaviour
 
     internal void End()
     {
+        hands.Stop();
+        pause.Clear();
         music.Stop();
         hint.enabled = false;
         view.End();
     }
 
     internal void ShowResult(WeavingMinigameController.WeavingResult result, bool order) =>
-        view.ShowResult(result, order);
+        view.ShowResult(result, order, Repaired);
+
+    internal void UpdateReceipt() => view.UpdateReceipt();
 
     float Window => sprint ? .175f * Rows[Next].rhythm.Timing :
         Mathf.Lerp(.175f, .123f, Next / (float)Rows.Length) - (Mathf.Clamp(day, 1, 3) - 1) * .006f;
 
+    static bool ChordTimedOut(float first, float current) => current - first > ChordGrace + .00001f;
+
     void Evaluate(int buttons, int down)
     {
+        ApplyKnotPressure(down);
         // A held shuttle owns its row until the ribbon empties. Do not expire its head
         // as a missed tap or require another press on the tail.
         if (Pulling)
@@ -263,9 +379,14 @@ public sealed class WeavingTablePreview : MonoBehaviour
         }
 
         bool struck = buttons != 0 && Next < Rows.Length;
+        // Let the original timestamp of the other key settle a partial knot.
+        // A frame with no presses only closes the outer row window.
         while (Next < Rows.Length && (Clock - Rows[Next].beat > Window ||
-            (Partial != 0 && Clock - firstKeyTime > ChordGrace)))
+            (struck && Partial != 0 && ChordTimedOut(firstKeyTime, Clock))))
+        {
+            if (liveGuide != null && Highlight(Next)) return;
             Resolve(0, playMiss: !struck);
+        }
         if (!struck) return;
 
         // F、J 各有木声，同帧双按用错开两个敲击的双梭音。过早或过晚只轻响，不给分。
@@ -291,7 +412,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
         }
         else if (!matches)
         {
-            Resolve(0, playMiss: false);
+            Resolve(0, playMiss: false, reason: "左右反了");
             return;
         }
         int value = error <= .063f ? 100 : error <= .108f ? 85 : 65;
@@ -302,14 +423,66 @@ public sealed class WeavingTablePreview : MonoBehaviour
             if ((down & (int)row.kind) == 0) Resolve(0, playMiss: false);
             return;
         }
+        if (down == CraftKeyStream.Both && CanSetKnot(Next)) PressedKnot = Next;
         Resolve(value);
     }
 
-    void Resolve(int value, bool playMiss = true)
+    void ApplyKnotPressure(int down)
+    {
+        if (PressedKnot < 0) return;
+        if (KnotPressure < 1f)
+        {
+            if (down != CraftKeyStream.Both) PressedKnot = -1;
+            return;
+        }
+        Rows[PressedKnot].gilded = true;
+        PressedKnot = -1;
+        if (looseRow >= 0)
+        {
+            // Restore the material at ordinary quality. Keep the original miss,
+            // so a repair never awards the uninterrupted-work title or S+.
+            Rows[looseRow].mended = true;
+            Rows[looseRow].resolvedAt = Clock;
+            // Keep older gaps available. Two misses followed by two careful
+            // knots should be repairable even if the misses were adjacent.
+            do { looseRow--; } while (looseRow >= 0 &&
+                (Rows[looseRow].points >= 0 || Rows[looseRow].mended));
+            Repaired++;
+            woven++;
+            score += 65;
+            UpdateScore();
+            view.Accent("补回一线", Clock);
+        }
+        else view.Accent("压实金结", Clock);
+        PlayWood(taps[3], .62f);
+    }
+
+    // Pulling the next turn true can tension a slightly skewed strand.
+    // A change of hand tightens the preceding pull, a return its own side.
+    void TensionPrevious(ref Row row)
+    {
+        if (lesson || row.points != 100) return;
+        int gap = (day == 2 || day == 4) && row.sustain ? 1 : day == 3 && row.returning ? 2 : 0;
+        if (gap == 0 || Next < gap || Rows[Next - 1].points <= 0) return;
+        ref var previous = ref Rows[Next - gap];
+        if (previous.points <= 0) return;
+        row.laced = true;
+        if (previous.points == 65)
+        {
+            previous.points = 85;
+            score += 20;
+        }
+        PlayWood(taps[3], .32f);
+    }
+
+    void Resolve(int value, bool playMiss = true, string reason = null)
     {
         ref var row = ref Rows[Next];
         bool pulled = Pulling;
+        if (value == 0 && Partial != 0) reason = "结没合上";
         row.points = value == 0 ? -1 : value;
+        TensionPrevious(ref row);
+        if (!lesson && row.points < 0) looseRow = Next;
         row.resolvedAt = Clock;
         Partial = pullPoints = 0;
         Next++;
@@ -317,7 +490,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
         score += value;
         combo = value == 0 ? 0 : combo + 1;
         best = Mathf.Max(combo, best);
-        view.Feedback(row, pulled, Clock);
+        view.Feedback(row, pulled, Clock, reason);
         if (pulled && value > 0)
             PlayWood(taps[3], .84f);
         else if (value == 0 && playMiss && (Clock - row.beat < .4f || row.pullSeconds > 0f))
@@ -371,6 +544,20 @@ public sealed class WeavingTablePreview : MonoBehaviour
     {
         Scroll = Mathf.Min(PositionAt(Clock), Rows.Length - .35f);
         view.Refresh();
+        if (pupilRound)
+        {
+            hint.enabled = Next < Rows.Length && PupilNeedsHelp(Next) && Rows[Next].beat - Clock <= .7f;
+            if (hint.enabled)
+            {
+                bool leftHand = Rows[Next].kind == KeySide.F;
+                hint.text = leftHand ? "帮她接梭  F" : "帮她接梭  J";
+                hint.color = new Color32(255, 230, 156, 255);
+                hint.fontSize = 38;
+                hint.rectTransform.anchoredPosition = WeavingTableGraphic.GuidePoint(Next - Scroll,
+                    leftHand ? -1 : 1);
+            }
+            return;
+        }
         hint.enabled = Highlight(Next);
         if (!hint.enabled) return;
         if (liveGuide == null && Next == 0 && !TutorialSeen()) RememberTutorial();
@@ -382,7 +569,9 @@ public sealed class WeavingTablePreview : MonoBehaviour
         var row = Rows[Next];
         bool left = row.kind == KeySide.F;
         bool chord = row.kind == KeySide.Both;
-        hint.text = chord ? "同时按 F + J" : Pulling ? (left ? "按住 F 不放" : "按住 J 不放") :
+        bool waitForRing = liveGuide != null && row.beat - Clock > Window;
+        hint.text = waitForRing ? (chord ? "等双梭入环" : left ? "等左梭入环" : "等右梭入环") :
+            chord ? "同时按 F + J" : Pulling ? (left ? "按住 F 不放" : "按住 J 不放") :
             row.pullSeconds > 0 ? (left ? "长按 F" : "长按 J") : left ? "按 F" : "按 J";
         hint.color = new Color32(255, 232, 132, 255);
         hint.fontSize = 60;
@@ -393,6 +582,8 @@ public sealed class WeavingTablePreview : MonoBehaviour
 
     void OnDisable()
     {
+        hands.Stop();
+        pause?.Clear();
         if (music) music.Stop();
         if (clicks) clicks.Stop();
 #if UNITY_EDITOR
@@ -406,6 +597,7 @@ public sealed class WeavingTablePreview : MonoBehaviour
 
     void OnDestroy()
     {
+        hands.Stop();
         if (taps != null) foreach (var clip in taps) if (clip) Destroy(clip);
     }
 }

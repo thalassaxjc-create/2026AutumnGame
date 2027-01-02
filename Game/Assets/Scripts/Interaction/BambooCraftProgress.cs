@@ -17,6 +17,7 @@ public sealed partial class BambooCraftProgress
 {
     public enum Step { PlaceBamboo, Splitting, RoughReady, Scraping, StripFinished, BatchFinished,
         GatePassing, GateResult, DrawingReady, Drawing, CraftFinished }
+    public enum SplitMiss { None, Start, Short, OffGrain, Backtrack }
     public const int Columns = 80;
     public const int Rows = 12;
     public const int PiecesPerBatch = 4;
@@ -35,7 +36,7 @@ public sealed partial class BambooCraftProgress
     readonly Func<bool> takeBamboo;
     Vector2 last, previousDirection;
     bool dragging, validStart;
-    float strokeLength, strokeError, backtracking, startX, strokeDirection;
+    float strokeLength, strokeError, backtracking, startX, strokeDirection, fastTravel;
     float splitScoreSum, scrapeLength, unsafeLength;
     int splitAttempts, removedCount, scrapingPieceCount;
     bool preparationCharged;
@@ -54,7 +55,17 @@ public sealed partial class BambooCraftProgress
     public int FinishedInBatch { get; private set; }
     public int ScrapingRoundsCompleted { get; private set; }
     public int ScrapingPiecesThisRound => scrapingPieceCount;
-    int ScrapingCapacity => UpgradedKnife ? PiecesPerBatch : PiecesPerRound;
+    // A red tie marks the reference end for the second piece of an order.
+    // Keep the decision with the wood if the player leaves before scraping.
+    internal int TiedEnd { get; private set; }
+    internal bool CanStack => TiedEnd != 0 && Splits == 1;
+    internal void TieReference(bool right)
+    {
+        if (Stage != Step.Splitting || UpgradedKnife || splitAttempts != 0 || TiedEnd != 0) return;
+        TiedEnd = right ? 1 : -1;
+        Revision++;
+    }
+    int ScrapingCapacity => UpgradedKnife || CanStack ? PiecesPerBatch : PiecesPerRound;
     public int ScrapingRoundCount => ScrapingRoundsCompleted + (Stage == Step.Scraping ? 1 : 0) +
         (RoughCount + ScrapingCapacity - 1) / ScrapingCapacity;
     public int Damage { get; private set; }
@@ -75,6 +86,11 @@ public sealed partial class BambooCraftProgress
         Mathf.InverseLerp(startX, strokeDirection > 0 ? Mathf.Max(.7f, startX + .55f) : Mathf.Min(.3f, startX - .55f), last.x);
     public float Coverage => removedCount / (float)removed.Length;
     public float SplitAccuracy => splitAttempts == 0 ? 1f : splitScoreSum / splitAttempts;
+    public SplitMiss LastSplitMiss { get; private set; }
+    // A straight first cut lets the maker lay the blade flat on the second pair.
+    // With the broad knife all four slats are already being held together.
+    public bool EvenGrain => Splits == 1 && SplitAccuracy >= .82f;
+    public bool LayBladeFlat => EvenGrain && (ScrapingRoundsCompleted > 0 || UpgradedKnife);
     public float ScrapeAccuracy => Mathf.Clamp01(1f - unsafeLength / Mathf.Max(0.001f, scrapeLength) - Damage * 0.045f);
     public float Accuracy => IsFinishingStage ? FinishingAccuracy : Stage == Step.Splitting || Stage == Step.RoughReady
         ? SplitAccuracy : Mathf.Clamp01(SplitAccuracy * 0.35f + ScrapeAccuracy * 0.65f);
@@ -107,6 +123,8 @@ public sealed partial class BambooCraftProgress
             return false;
         }
         Splits = FinishedInBatch = splitAttempts = ScrapingRoundsCompleted = scrapingPieceCount = 0;
+        LastSplitMiss = SplitMiss.None;
+        TiedEnd = 0;
         splitScoreSum = 0;
         preparationCharged = finishingCharged = false;
         BatchRejects = 0;
@@ -165,9 +183,14 @@ public sealed partial class BambooCraftProgress
     public void BeginStroke(Vector2 point)
     {
         CancelStroke();
-        if ((Stage != Step.Splitting && Stage != Step.Scraping)
-            || (Stage == Step.Splitting && !InsideSplitArea(point)))
+        if (Stage != Step.Splitting && Stage != Step.Scraping)
             return;
+        if (Stage == Step.Splitting && !InsideSplitArea(point))
+        {
+            LastSplitMiss = SplitMiss.Start;
+            Revision++;
+            return;
+        }
         dragging = true;
         last = point;
         if (Stage == Step.Splitting)
@@ -175,6 +198,7 @@ public sealed partial class BambooCraftProgress
             startX = point.x;
             strokeDirection = startX < 0.5f ? 1f : -1f;
             validStart = (startX <= 0.3f || startX >= 0.7f) && Mathf.Abs(point.y - GuideY) <= 0.45f;
+            LastSplitMiss = validStart ? SplitMiss.None : SplitMiss.Start;
             Revision++;
         }
     }
@@ -193,7 +217,12 @@ public sealed partial class BambooCraftProgress
             // Judge the overall path, allowing a broad corridor and small corrections.
             strokeError += length * (Mathf.Abs(last.y - GuideY) + Mathf.Abs(point.y - GuideY)) * 0.5f;
             backtracking += Mathf.Max(0f, -delta.x * strokeDirection);
-            if (!InsideSplitArea(point)) validStart = false;
+            if (!InsideSplitArea(point))
+            {
+                validStart = false;
+                TiedEnd = 0;
+                if (LastSplitMiss == SplitMiss.None) LastSplitMiss = SplitMiss.OffGrain;
+            }
             last = point;
             Revision++;
             return 0;
@@ -207,6 +236,7 @@ public sealed partial class BambooCraftProgress
         if (!ClipToSurface(previousPoint, point, out Vector2 from, out Vector2 to))
         {
             previousDirection = Vector2.zero;
+            fastTravel = 0;
             Array.Clear(nodeContact, 0, nodeContact.Length);
             return 0;
         }
@@ -218,7 +248,10 @@ public sealed partial class BambooCraftProgress
         if (!Inside(previousPoint)) previousDirection = Vector2.zero;
         bool turning = previousDirection.sqrMagnitude > 0 && Vector2.Dot(delta.normalized, previousDirection) < -0.05f && length < 0.12f;
         bool alongNode = Mathf.Abs(delta.x) < Mathf.Abs(delta.y * 0.18f) * 0.6f;
-        bool safe = speed <= SafeNodeSpeed || length <= 0.018f || turning || alongNode;
+        // Ignore a small hand tremor, not an entire fast sweep sampled in small frames.
+        // Only fast, continuous travel across the grain contributes to a nick.
+        fastTravel = speed <= SafeNodeSpeed || turning || alongNode ? 0 : fastTravel + Mathf.Abs(contactDelta.x);
+        bool safe = fastTravel <= .018f;
         bool hit = false;
         for (int i = 0; i < Nodes.Length; i++)
         {
@@ -230,19 +263,22 @@ public sealed partial class BambooCraftProgress
                 if (!nodeContact[i])
                 {
                     Damage++;
-                    if (scars.Count < 32) scars.Add(new Vector2(node, to.y));
+                    if (scars.Count < 32)
+                        scars.Add(new Vector2(node, Mathf.Lerp(from.y, to.y, Mathf.InverseLerp(from.x, to.x, node))));
                     Say("撞到竹节，留下深痕！请减速或短距离换向");
                 }
             }
-            nodeContact[i] = touches && Inside(point) && Mathf.Abs(point.x - node) <= 0.04f;
+            nodeContact[i] = (nodeContact[i] || (touches && !safe)) &&
+                Inside(point) && Mathf.Abs(point.x - node) <= .04f;
         }
         scrapeLength += contactLength;
         if (hit) unsafeLength += contactLength;
         int before = removedCount;
         // Sweep the brush along the full segment, so low frame rates cannot leave holes or skip knots.
         int steps = Mathf.Clamp(Mathf.CeilToInt(contactLength * Columns * 2), 1, Columns * 3);
+        int reach = LayBladeFlat ? 2 : 1;
         for (int step = 0; step <= steps; step++)
-            RemoveAround(Vector2.Lerp(from, to, step / (float)steps));
+            RemoveAround(Vector2.Lerp(from, to, step / (float)steps), reach);
         previousDirection = Inside(point) ? delta.normalized : Vector2.zero;
         Revision++;
         if (removedCount == removed.Length)
@@ -290,11 +326,11 @@ public sealed partial class BambooCraftProgress
         return enter <= leave;
     }
 
-    void RemoveAround(Vector2 point)
+    void RemoveAround(Vector2 point, int reach)
     {
         int cx = Mathf.RoundToInt(point.x * (Columns - 1));
         int cy = Mathf.RoundToInt(point.y * (Rows - 1));
-        for (int y = Mathf.Max(0, cy - 1); y <= Mathf.Min(Rows - 1, cy + 1); y++)
+        for (int y = Mathf.Max(0, cy - reach); y <= Mathf.Min(Rows - 1, cy + reach); y++)
         for (int x = Mathf.Max(0, cx - 2); x <= Mathf.Min(Columns - 1, cx + 2); x++)
         {
             int index = y * Columns + x;
@@ -313,12 +349,24 @@ public sealed partial class BambooCraftProgress
             splitScoreSum += completed ? StrokeAccuracy : 0f;
             if (completed)
             {
+                // A loose split still produces the ordinary four pieces. A
+                // matched split can go through the scraper as one stack.
+                if (TiedEnd != 0 && (splitAttempts != 1 || (TiedEnd > 0) != (startX > .5f)
+                    || StrokeAccuracy < .86f || backtracking > .07f))
+                    TiedEnd = 0;
                 Splits = 1;
                 RoughCount += PiecesPerBatch;
                 Stage = Step.RoughReady;
                 Say($"获得 {PiecesPerBatch} 块粗竹片");
             }
-            else Say("再试一次：从竹子一侧横向划向另一侧，大致顺着亮线即可");
+            else
+            {
+                TiedEnd = 0;
+                if (LastSplitMiss == SplitMiss.None)
+                    LastSplitMiss = backtracking > .35f ? SplitMiss.Backtrack :
+                        !SplitOnTrack ? SplitMiss.OffGrain : SplitMiss.Short;
+                Say(SplitCorrection);
+            }
         }
         CancelStroke();
         return completed;
@@ -332,11 +380,21 @@ public sealed partial class BambooCraftProgress
         Say(message);
     }
 
+    public string SplitCorrection => LastSplitMiss switch
+    {
+        SplitMiss.Start => "从左端或右端的亮点起刀",
+        SplitMiss.Short => "多拉一段，见到绿勾再松手",
+        SplitMiss.OffGrain => "刀口往竹身中央收一点",
+        SplitMiss.Backtrack => "顺着一个方向劈，别折回",
+        _ => ""
+    };
+
     public void CancelStroke()
     {
         if (SplittingStroke) Revision++;
         dragging = validStart = false;
         strokeLength = strokeError = backtracking = 0;
+        fastTravel = 0;
         previousDirection = Vector2.zero;
         Array.Clear(nodeContact, 0, nodeContact.Length);
     }

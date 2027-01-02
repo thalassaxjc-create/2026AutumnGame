@@ -10,6 +10,10 @@ public sealed class VillageRouteTracker
     Vector3 lastFeet;
     const float Stride = 3.15f;
 
+    // A paper route can start on the same pavement as the feet indicator.
+    internal int ExitNode => toward;
+    internal Vector3 OnStreet { get; private set; }
+
     public VillageRouteTracker(Vector3[] points, int[] edges)
     {
         this.points = points;
@@ -71,6 +75,7 @@ public sealed class VillageRouteTracker
         if (end < 0) return false;
         from = start;
         toward = end;
+        OnStreet = projection;
 
         // Spend a fixed look-ahead distance across as many short links as needed.
         // On a tight bend, keep the first corner in view until the player reaches it.

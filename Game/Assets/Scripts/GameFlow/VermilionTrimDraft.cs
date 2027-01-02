@@ -56,6 +56,8 @@ public sealed partial class VermilionTrimDraft
     const float StraightTolerance = .055f;
     const float CornerTolerance = .024f;
     const float GripReach = .055f;
+    const float SlipReach = .116f;
+    const float RestBeforeFold = .26f;
 
     static readonly Vector2[] Corners =
     {
@@ -63,6 +65,9 @@ public sealed partial class VermilionTrimDraft
     };
 
     Vector2 previous;
+    Vector2 restPoint;
+    float stillSeconds;
+    float roll;
 
     public VermilionTrimDraft(CurtainEdgeStyle style = CurtainEdgeStyle.VermilionJade)
     {
@@ -80,6 +85,11 @@ public sealed partial class VermilionTrimDraft
     public bool Held { get; private set; }
     public Vector2 Front => GuidePoint(LaidSteps);
     public Vector2 Pointer => previous;
+    internal bool Pressing => Turning && Held && stillSeconds >= RestBeforeFold;
+    internal bool OffTrack => Held && !Pressing &&
+        (previous - Roller).sqrMagnitude > GripReach * GripReach;
+    // Fractional travel is only visual. Saves still contain exactly the last safe stitch.
+    internal Vector2 Roller => Complete ? Front : Vector2.Lerp(Front, GuidePoint(LaidSteps + 1), roll);
 
     public static Vector2 EdgePosition(int side, float along)
     {
@@ -108,9 +118,11 @@ public sealed partial class VermilionTrimDraft
 
     public bool TryGrip(Vector2 pointer)
     {
-        if (Complete || Held || (pointer - Front).sqrMagnitude > GripReach * GripReach)
+        if (Complete || Held || (pointer - Front).sqrMagnitude > GripReach * GripReach &&
+            (pointer - Roller).sqrMagnitude > GripReach * GripReach)
             return false;
-        previous = pointer;
+        previous = restPoint = pointer;
+        roll = stillSeconds = 0f;
         Held = true;
         return true;
     }
@@ -119,6 +131,7 @@ public sealed partial class VermilionTrimDraft
     {
         if (!Held)
             return false;
+        if (Pressing && (pointer - restPoint).sqrMagnitude <= .0004f) return false;
         Vector2 motion = pointer - previous;
         float distanceSquared = motion.sqrMagnitude;
         if (distanceSquared < .00000001f)
@@ -128,13 +141,20 @@ public sealed partial class VermilionTrimDraft
         float previousHit = 0f;
         while (!Complete)
         {
+            // A straight sweep may span a whole side. At a bend keep the
+            // pointer within reach of the last stitch before checking hits.
+            // Otherwise the wider first fold can credit a stitch on a slip.
+            if (Turning && (pointer - Front).sqrMagnitude > SlipReach * SlipReach)
+                break;
+
             Vector2 checkpoint = GuidePoint(LaidSteps + 1);
             Vector2 direction = checkpoint - Front;
             if (Vector2.Dot(pointer - checkpoint, direction) < -.00001f)
                 break;
 
             float hit = Mathf.Clamp(Vector2.Dot(checkpoint - previous, motion) / distanceSquared, previousHit, 1f);
-            float tolerance = Turning ? CornerTolerance : StraightTolerance;
+            // The first fold gives a little more room to discover the curve.
+            float tolerance = Turning ? CornerTolerance + (SealedCorners == 0 ? .007f : 0f) : StraightTolerance;
             if ((previous + motion * hit - checkpoint).sqrMagnitude > tolerance * tolerance)
                 break;
             LaidSteps++;
@@ -142,10 +162,69 @@ public sealed partial class VermilionTrimDraft
         }
 
         previous = pointer;
-        if (Complete)
+        if (Complete || (pointer - Front).sqrMagnitude > SlipReach * SlipReach)
             Release();
+        else
+        {
+            if (LaidSteps != before || (pointer - restPoint).sqrMagnitude > .000036f)
+            {
+                restPoint = pointer;
+                stillSeconds = 0f;
+            }
+            if (!Pressing)
+            {
+                Vector2 segment = GuidePoint(LaidSteps + 1) - Front;
+                roll = Mathf.Clamp01(Vector2.Dot(pointer - Front, segment) / segment.sqrMagnitude);
+            }
+        }
         return before != LaidSteps;
     }
 
-    public void Release() => Held = false;
+    // Trace a corner freehand for speed, or leave the roller still on the fold
+    // and press it down. Finishing a pressed fold lifts the roller for a new grip.
+    internal bool PressFold(float seconds)
+    {
+        if (!Held || !Turning || seconds <= 0f) return false;
+        if (!Pressing && (previous - Front).sqrMagnitude > GripReach * GripReach) return false;
+        float dt = Mathf.Min(.1f, seconds);
+        if (!Pressing)
+        {
+            float wait = Mathf.Min(dt, RestBeforeFold - stillSeconds);
+            stillSeconds += wait;
+            dt -= wait;
+            if (!Pressing || dt <= 0f) return false;
+        }
+        int before = LaidSteps;
+        Feed(dt, SectionsPerCorner / .72f);
+        if (!Turning) Release();
+        return LaidSteps != before;
+    }
+
+    // Side indices follow the guide clockwise: right, down, left, up.
+    // A fold has to be pressed; holding one direction cannot turn a corner.
+    internal bool RollWithKeys(int side, bool press, float seconds)
+    {
+        if (Held || Complete || seconds <= 0f || (Turning ? !press : side != ActiveSide))
+            return false;
+        int before = LaidSteps;
+        Feed(Mathf.Min(seconds, .1f), Turning ? SectionsPerCorner / .62f
+            : SectionsPerSide / (ActiveSide % 2 == 0 ? 1.14f : .86f));
+        return before != LaidSteps;
+    }
+
+    void Feed(float seconds, float rate)
+    {
+        roll += seconds * rate;
+        if (roll < 1f) return;
+        roll -= 1f;
+        LaidSteps++;
+        int section = LaidSteps % StepsPerSide;
+        if (section == 0 || section == SectionsPerSide) roll = 0f;
+    }
+
+    public void Release()
+    {
+        Held = false;
+        roll = stillSeconds = 0f;
+    }
 }

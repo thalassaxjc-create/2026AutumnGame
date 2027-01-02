@@ -32,6 +32,7 @@ public sealed partial class BambooCraftProgress
         public Step Stage;
         public bool UpgradedKnife, HasDrawingComb, PairedDraw;
         public int Splits;
+        public int TiedEnd;
         public int RoughCount;
         public int FineCount;
         public int DefectiveCount;
@@ -93,6 +94,7 @@ public sealed partial class BambooCraftProgress
         HasDrawingComb = HasDrawingComb,
         PairedDraw = pairedDraw,
         Splits = Splits,
+        TiedEnd = TiedEnd,
         RoughCount = RoughCount,
         FineCount = FineCount,
         DefectiveCount = DefectiveCount,
@@ -124,12 +126,7 @@ public sealed partial class BambooCraftProgress
         splitScoreSum = splitScoreSum,
         scrapeLength = scrapeLength,
         unsafeLength = unsafeLength,
-        Flight = GatePassCount < WideGates ? null : new FlightSnapshot
-        {
-            Heights = (float[])openings.Clone(), Time = flightTime, Velocity = velocity,
-            Flying = InFlight, Hit = LastHit, ImpactY = ImpactY, CenterHits = CenterHits,
-            Grazes = Grazes, Streak = GateStreak, DamagedRods = LastDamagedRods
-        },
+        Flight = GatePassCount < WideGates ? null : EncodeFeed(),
         preFinishingAccuracy = preFinishingAccuracy,
         dangerTimer = dangerTimer,
         unsafePullTime = unsafePullTime,
@@ -173,6 +170,7 @@ public sealed partial class BambooCraftProgress
         SnapshotGuard.Require(data.DrawProgress >= 0 && data.DrawProgress <= 1 && data.Tension >= 0 && data.Tension <= 1, "drawing progress/tension");
         SnapshotGuard.Require(data.spottedGoodThreads <= data.ThreadCount && data.spottedDefectiveThreads <= data.DefectiveThreadCount, "spotted threads");
         SnapshotGuard.Range(data.Splits, 0, int.MaxValue, "Splits");
+        SnapshotGuard.Range(data.TiedEnd, -1, 1, "TiedEnd");
         SnapshotGuard.Range(data.RoughCount, 0, int.MaxValue, "RoughCount");
         SnapshotGuard.Range(data.FineCount, 0, int.MaxValue, "FineCount");
         SnapshotGuard.Range(data.DefectiveCount, 0, int.MaxValue, "DefectiveCount");
@@ -220,6 +218,7 @@ public sealed partial class BambooCraftProgress
         craft.HasDrawingComb = data.HasDrawingComb;
         craft.pairedDraw = data.PairedDraw;
         craft.Splits = data.Splits;
+        craft.TiedEnd = data.TiedEnd;
         craft.RoughCount = data.RoughCount;
         craft.FineCount = data.FineCount;
         craft.DefectiveCount = data.DefectiveCount;
@@ -279,6 +278,24 @@ public sealed partial class BambooCraftProgress
         return craft;
     }
 
+    // Old saves use elapsed flight time. Keep conversion at the serialization
+    // boundary so the amount already cut is never awarded twice.
+    const float LegacyTipX = .29f;
+    static float CrossingTime(float n) => 2f * n / (.57f + Mathf.Sqrt(.57f * .57f + .06f * n));
+    FlightSnapshot EncodeFeed()
+    {
+        var heights = new float[StandardGates];
+        Array.Fill(heights, GateHeight);
+        float position = GatesCompleted == GatePassCount ? GatePassCount :
+            Mathf.Clamp(FeedProgress * GatePassCount, GatesCompleted, GatesCompleted + .99999f);
+        return new FlightSnapshot
+        {
+            Heights = heights, Time = CrossingTime(position) + (Stage == Step.GateResult ? HitAge : 0),
+            Hit = LastHit, ImpactY = ImpactY, CenterHits = CenterHits,
+            Grazes = Grazes, Streak = GateStreak, DamagedRods = LastDamagedRods
+        };
+    }
+
     void RestoreFlight(FlightSnapshot flight)
     {
         if (flight == null)
@@ -290,16 +307,14 @@ public sealed partial class BambooCraftProgress
             GatePassCount = GatePassCount == 1 ? WideGates : StandardGates;
             GatesCompleted *= 3;
             PerfectGates *= 3;
-            flightTime = CrossingTime(GatesCompleted);
+            FeedProgress = (float)GatesCompleted / GatePassCount;
             GateHeight = Mathf.Clamp(GateHeight, .25f, .75f);
-            for (int i = 0; i < GatePassCount; i++)
-                openings[i] = i == GatesCompleted ? GateHeight : (i % 2 == 0 ? .39f : .62f);
-            PieceY = Mathf.Clamp(PieceY, Floor, Ceiling);
-            PieceX = TipX;
+            PieceY = .5f;
+            PieceX = LegacyTipX;
             PieceTilt = 0;
             GateDamaged = false;
             Stage = Step.GatePassing;
-            Message = "轻点空格继续过剑门";
+            Message = FeedHint;
             return;
         }
         SnapshotGuard.Length(flight.Heights, StandardGates, "gate heights");
@@ -322,15 +337,21 @@ public sealed partial class BambooCraftProgress
             SnapshotGuard.Require(final == (GatesCompleted == GatePassCount) &&
                 flight.Time >= CrossingTime(GatesCompleted) &&
                 (final || flight.Time < CrossingTime(GatesCompleted + 1)), "gate position");
-            SnapshotGuard.Require(PieceY >= Floor && PieceY <= Ceiling && PieceX == TipX &&
+            SnapshotGuard.Require(PieceY >= .045f && PieceY <= .955f && PieceX == LegacyTipX &&
                 GateHeight == flight.Heights[Mathf.Min(GatesCompleted, GatePassCount - 1)], "gate target");
             SnapshotGuard.Require(RodCount + DefectiveRodCount == GatesCompleted * ThreadsPerBatch / GatePassCount &&
                 goodRodOutputs[0] + goodRodOutputs[1] == RodCount, "gate rods");
         }
-        Array.Copy(flight.Heights, openings, openings.Length);
-        flightTime = flight.Time;
-        velocity = flight.Velocity;
-        InFlight = flight.Flying;
+        if (IsGateStage)
+        {
+            float section = flight.Time * (.57f + .015f * flight.Time);
+            FeedProgress = Stage == Step.GateResult ? 1 :
+                Mathf.Clamp(section, GatesCompleted, GatesCompleted + .99999f) / GatePassCount;
+            PieceY = .5f;
+            PieceTilt = 0;
+            if (Stage == Step.GatePassing) Message = FeedHint;
+        }
+        HitAge = Stage == Step.GateResult ? Mathf.Max(0,flight.Time-CrossingTime(GatesCompleted)) : 1;
         LastHit = flight.Hit;
         ImpactY = flight.ImpactY;
         CenterHits = flight.CenterHits;

@@ -157,7 +157,9 @@ public sealed class VillageCollisionTests
             Assert.AreNotSame(leaves, crown.sharedMaterial);
             Assert.AreNotSame(bark, trunk.sharedMaterial);
             crown.GetPropertyBlock(block);
-            Assert.That(block.GetFloat("_Veil"), Is.InRange(.38f, .5f));
+            Assert.That(block.GetFloat("_Veil"), Is.EqualTo(.095f).Within(.005f), "Overlapping leaves clear the player's face");
+            trunk.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_Veil"), Is.EqualTo(.28f).Within(.005f), "Tree trunk keeps its silhouette");
             Assert.IsTrue(tree.GetComponentsInChildren<Collider>().Any(c => c.enabled));
             Assert.AreSame(leaves, other.sharedMaterial);
             yield return Visit(new Vector3(-34.95f, 3.27f, 32.12f));

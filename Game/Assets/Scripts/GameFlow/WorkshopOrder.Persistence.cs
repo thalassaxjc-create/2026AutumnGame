@@ -300,6 +300,7 @@ public sealed partial class WorkshopOrder
         order.HasOfficialTip = data.HasOfficialTip;
         order.OfficialJobCompleted = data.OfficialJobCompleted;
         order.festival = data.Festival?.Copy() ?? new FestivalState();
+        SnapshotGuard.EnumValue(order.festival.Reply);
         SnapshotGuard.Range(order.festival.PaperStep, 0, 3, "paper phase");
         SnapshotGuard.Range(order.festival.SampleIndex, 0, 4, "sample index");
         SnapshotGuard.Range(order.festival.RegistrationRound, 0, 3, "registration");

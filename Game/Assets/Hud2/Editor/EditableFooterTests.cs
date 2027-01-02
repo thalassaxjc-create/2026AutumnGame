@@ -36,7 +36,9 @@ public sealed class EditableFooterTests
   var footer=(RectTransform)view.transform.Find("右下HUD布局");var corners=new Vector3[4];footer.GetWorldCorners(corners);
   var owner=(RectTransform)root.transform;var relative=owner.InverseTransformPoint(corners[2]);Assert.That(relative.x,Is.EqualTo(owner.rect.xMax).Within(1));
   var offset=rect.offsetMin;rect.offsetMin=offset+Vector2.right*7;yield return null;yield return null;Assert.That(rect.offsetMin.x,Is.EqualTo(27).Within(.01));
-  Assert.That(view.clock.font,Is.EqualTo(GameUIFontSettings.Current.boldTMP));Assert.That(view.funds.text,Is.EqualTo(order.Funds.ToString()));Assert.That(view.day.text,Is.EqualTo($"天数 {order.Days:00}"));
+  Assert.That(view.clock.font,Is.EqualTo(GameUIFontSettings.Current.boldTMP));Assert.That(view.funds.text,Is.EqualTo(order.Funds.ToString()));
+  Assert.That(order.DayName,Is.EqualTo("第一天"));
+  Assert.That(view.day.text,Is.EqualTo(order.DayName));
   view.backpack.onClick.Invoke();yield return null;Assert.That(GameFlowModalState.IsModalOpen,Is.True);hud.Close();yield return null;
   view.xiaoPi.onClick.Invoke();yield return null;Assert.That(GameFlowModalState.IsModalOpen,Is.True);hud.Close();yield return null;
   Assert.That(footer.GetComponent<Canvas>().sortingOrder,Is.EqualTo(321));

@@ -129,6 +129,14 @@ public sealed class IntroCGTests
     {
         Prepare(); yield return new EnterPlayMode(); Inject(); yield return Frames();
         SaveMenuUI.Instance.ContinueLatest(); yield return UntilLine(0);
+        InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.P)); yield return Frames(); Space(false);
+        yield return new WaitForSecondsRealtime(Settings.lines[0].holdSeconds+1);
+        Assert.That(Player.LineIndex,Is.Zero,"暂停后可以慢慢读");
+        InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Enter)); yield return Frames(); Space(false);
+        Assert.AreEqual(0, Player.LineIndex, "回车不翻页");
+        yield return WorkshopOrderSceneTests.TapScreen(new Vector2(Screen.width*.5f, Screen.height*.5f));
+        yield return UntilLine(1);
+        Assert.IsFalse(Player.WasSkipped);
         Space(true); yield return new WaitForSecondsRealtime(.7f);
         Assert.That(Player.SkipProgress, Is.InRange(.3f, .8f)); yield return Capture("intro-cg-hold-progress.png");
         Space(false); yield return Frames(); Assert.That(Player.SkipProgress, Is.Zero); Assert.That(Player.WasSkipped, Is.False);

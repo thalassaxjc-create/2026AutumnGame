@@ -57,7 +57,18 @@ public sealed partial class WorkshopJournal
         Unread.Clear(); foreach (Entry e in unread) Unread.Enqueue(e);
         RestoredPhotos.Clear(); foreach (Entry e in photos) RestoredPhotos.Add(e);
         RestoredUnread.Clear(); foreach (Entry e in unread) RestoredUnread.Add(e);
-        knownPeople.Clear(); foreach (string person in known) knownPeople.Add(person);
+        knownPeople.Clear(); foreach (string person in known) knownPeople.Add(NormalizeJournalText(person));
+    }
+
+    // Older journals stored the alias and its explanation as part of the entry.
+    // Only migrate display text, keeping IDs, photographs and unread queues intact.
+    static string NormalizeJournalText(string text)
+    {
+        const string oldName = "小白";
+        if (text == null || !text.Contains(oldName)) return text;
+        return text.Replace("找我给小白写好评。小白，原来是七坨接单用的名字。", "她请我给七坨写好评，一开口就要五星。")
+            .Replace("小白（七坨）", WorkshopHudV2.DogName)
+            .Replace(oldName, WorkshopHudV2.DogName);
     }
 
     static List<Entry> RestoreEntries(List<EntrySnapshot> source, Dictionary<string, Entry> all)
@@ -66,7 +77,8 @@ public sealed partial class WorkshopJournal
         foreach (EntrySnapshot data in source)
         {
             SnapshotGuard.Require(data != null && !string.IsNullOrWhiteSpace(data.Id) && !all.ContainsKey(data.Id), "journal entry id");
-            var entry = new Entry(data.Title, data.Notes, data.Id) { Photo = data.Photo == null ? null : (byte[])data.Photo.Clone() };
+            var entry = new Entry(NormalizeJournalText(data.Title), NormalizeJournalText(data.Notes), data.Id)
+                { Photo = data.Photo == null ? null : (byte[])data.Photo.Clone() };
             all.Add(data.Id, entry); result.Add(entry);
         }
         return result;

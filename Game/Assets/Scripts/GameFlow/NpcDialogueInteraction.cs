@@ -11,7 +11,7 @@ using UnityEngine.UI;
 public sealed class NpcDialogueInteraction : MonoBehaviour
 {
     [SerializeField] MonoBehaviour dialogueEntryPoint;
-    [SerializeField] string promptText = "Press E to talk";
+    [SerializeField] string promptText = "按 E 交谈";
     [SerializeField, Min(0.25f)] float interactionRadius = 3f;
 
     PlayerController scenePlayer;
@@ -120,7 +120,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         UpdateMarker();
         UpdateAmbientDialogue();
 
-        if (dialogueOpen || nearbyPlayer == null || !StoryAvailable || GameFlowModalState.IsInteractionBlocked)
+        if (dialogueOpen || nearbyPlayer == null || !StoryAvailable || GameFlowModalState.IsInteractionBlocked || SceneTransitionState.IsLoading)
             return;
 
 
@@ -225,7 +225,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     public bool TryBeginInteraction()
     {
         RefreshNearbyPlayer();
-        if (dialogueOpen || nearbyPlayer == null || !StoryAvailable || GameFlowModalState.IsInteractionBlocked)
+        if (dialogueOpen || nearbyPlayer == null || !StoryAvailable || GameFlowModalState.IsInteractionBlocked || SceneTransitionState.IsLoading)
             return false;
 
         IDialogueEntryPoint entryPoint = dialogueEntryPoint as IDialogueEntryPoint;
@@ -306,7 +306,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
     public void Configure(MonoBehaviour entryPoint, string prompt, float radius = 3f)
     {
         dialogueEntryPoint = entryPoint;
-        promptText = string.IsNullOrWhiteSpace(prompt) ? "Press E to talk" : prompt;
+        promptText = string.IsNullOrWhiteSpace(prompt) ? "按 E 交谈" : prompt;
         interactionRadius = Mathf.Max(0.25f, radius);
         if (Application.isPlaying)
             EnsureMarker();
@@ -417,7 +417,7 @@ public sealed class NpcDialogueInteraction : MonoBehaviour
         string caption = explainBucket ? "编好首张帘后可查看" : showPrompt ? promptText : IsObject ? "!" : "◆";
         if (markerLabel.text != caption) markerLabel.text = caption;
         markerLabel.fontSize = text ? 28 : IsObject ? 72 : 54;
-        markerLabel.color = IsObject
+        markerLabel.color = text && !IsObject ? Color.white : IsObject
             ? new Color32(255, 220, 79, 255)
             : new Color32(244, 244, 235, 255);
         ((RectTransform)markerPivot).sizeDelta = new Vector2(text ? 480 : 100, 100);

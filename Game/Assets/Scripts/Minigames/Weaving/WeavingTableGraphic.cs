@@ -163,10 +163,25 @@ public sealed class WeavingTableGraphic : MaskableGraphic
         bool hold = row.pullSeconds > 0f;
         float pull = pulling ? Mathf.Clamp01(-until / row.pullSeconds) : 0f;
 
-        if (row.points > 0)
+        if (row.points > 0 || row.mended)
             Woven(v, z, age, twin, scale);
         else if (row.points < 0)
             LooseEnds(v, z, age, scale);
+
+        if (row.laced)
+        {
+            float otherZ = z - (row.returning ? 2 : 1);
+            if (otherZ > Near)
+            {
+                int sign = row.kind == Side.F ? -1 : 1;
+                var a = At(sign * 354f, otherZ);
+                var b = At(sign * 380f, z);
+                var tip = Vector2.Lerp(a, b, Mathf.Clamp01(age / .13f));
+                Line(v, a, tip, 6f * scale, Rough);
+                Line(v, a, tip, 3f * scale, Edge);
+                if (age < .32f) Halo(v, tip, Vector2.one * 32f * scale, Alpha(Cream,.9f - 2.7f * age));
+            }
+        }
 
         for (int side = -1; side <= 1; side += 2)
         {
@@ -174,10 +189,16 @@ public sealed class WeavingTableGraphic : MaskableGraphic
             bool target = twin || row.kind == key;
             bool latched = pulling || (index == Table.Next && (Table.Partial & (int)key) != 0);
             Vector2 socket = At(side * SocketX, z);
+            if (Table.Ready && index == -1)
+            {
+                var sample = side < 0 ? Table.spareLeft : Table.spareRight;
+                Socket(v,z,side,socket,scale,sample.Visible,sample.Visible,1f,sample.Pull,sample.Pressure);
+                continue;
+            }
             bool active = target && live;
             Socket(v, z, side, socket, scale, active, latched, flight, hold, pull);
             if (!target) continue;
-            if (active && Table.Highlight(index))
+            if (active && (Table.Highlight(index) || Table.PupilNeedsHelp(index)))
             {
                 var gold = new Color(1f, .85f, .27f);
                 Halo(v, socket, Vector2.one * (104f * scale), Alpha(gold, .42f));
@@ -185,7 +206,7 @@ public sealed class WeavingTableGraphic : MaskableGraphic
             }
 
             if (row.points != 0 && age < .36f)
-                Impact(v, socket, scale, side, age, row.points > 0, index);
+                Impact(v, socket, scale, side, age, row.points > 0 || row.mended, index);
             if (!active || (flight <= 0 && !latched)) continue;
 
             // Only the small tether travels with the wood. A full-width thread is
@@ -208,6 +229,21 @@ public sealed class WeavingTableGraphic : MaskableGraphic
         }
         if (twin && live)
             Knot(v, center, scale * (.84f + .12f * flight));
+        if (exists && ((twin && live && Table.CanSetKnot(index)) ||
+            Table.PressedKnot == index || row.gilded))
+        {
+            // Two short silk tails cinch around the knot as it is pressed.
+            float pressure = row.gilded ? 1f : Table.PressedKnot == index ? Table.KnotPressure : 0f;
+            var gold = new Color32(255, 198, 75, 255);
+            Halo(v, center, new Vector2(105,62) * scale, Alpha(gold,.3f + pressure * .26f));
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                var tail = center + Vector2.right * (sign * scale * (74 - 41 * pressure));
+                Line(v, center, tail, 5f*scale, Rough);
+                Line(v, center, tail, 3.2f*scale, gold);
+                Diamond(v, tail, 8f*scale, 13f*scale, Brass, gold);
+            }
+        }
     }
 
     static void HoldRibbon(VertexHelper v, Vector2 point, int side, float scale, bool latched, float pull)
@@ -388,14 +424,22 @@ public sealed class WeavingTableGraphic : MaskableGraphic
         {
             float h = y+(i+.5f)*step;
             var r = Table.Rows[i];
-            if (r.points < 0)
+            if (r.points < 0 && !r.mended)
             {
                 Line(v,new Vector2(x-half,h),new Vector2(x+half,h),step,Alpha(Deep,.75f));
                 Line(v,new Vector2(x-half,h),new Vector2(x-half+17,h-4),1.5f,Cream);
                 continue;
             }
             Line(v,new Vector2(x-half,h),new Vector2(x+half,h),r.kind == Side.Both ? 1.9f : 1.2f,
-                Alpha(Cream,r.points == 100 ? .85f : .62f));
+                r.gilded || r.mended ? Edge : Alpha(Cream,r.points == 100 ? .85f : .62f));
+            if (r.gilded) Diamond(v, new Vector2(x+half-8, h), 7, 6, Brass, Edge);
+            if (r.mended)
+            {
+                float repair = Mathf.Clamp01((Table.Clock - r.resolvedAt) / .32f);
+                if (repair < 1f)
+                    Halo(v, new Vector2(x-half + 2f*half*repair, h), new Vector2(38,21), Alpha(Edge,1f-repair));
+                Line(v,new Vector2(x-half+10,h-3),new Vector2(x-half+16,h+3),2f,Cream);
+            }
         }
         for (int i=0; i<=1; i++)
         {

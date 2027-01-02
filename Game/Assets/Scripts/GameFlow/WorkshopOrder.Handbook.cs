@@ -11,26 +11,26 @@ public sealed partial class WorkshopOrder
         Apprentice, Artisan, Master, PerfectSilk, Centered, Diagnosis, Repair, Equipped, Penniless
     }
 
-    internal static readonly (string name, string seal, string condition, string secret)[] Honors =
+    internal static readonly (string name, string condition, string secret)[] Honors =
     {
-        ("一梭不漏", "梭", "编好一张帘，一梭也不漏。", null),
-        ("漆艺大师", "漆", "刷出一张上等漆面，评为 S 或更高。", null),
-        ("返乡创业青年", "业", "手里攒够五百元。", null),
-        ("竹林可疑人员", "竹", "悄悄去取李婶的斑竹。", "李婶听见竹林里有动静。"),
-        ("北街第一高手", "武", "在北街那场风波中胜出。", null),
-        ("高学历代笔员", "笔", "替徐姐写完小白的五星好评。", null),
-        ("人类认证", "人", "通过登记，领到返乡补贴。", null),
-        ("竞争不过狗", "犬", "在返乡登记时，答得比小白还像狗。", "登记员看了看你，又看了看小白。"),
-        ("非遗小师傅", "授", "教艾琳捞出第一张纸。", null),
-        ("工坊学徒", "习", "从晾架上收起第一张自己做的帘。", null),
-        ("工坊熟手", "熟", "篾竹、编帘和刷大漆都已熟练。", null),
-        ("巧手篾匠", "巧", "篾竹、编帘和刷大漆都已拿手。", null),
-        ("胸有成竹", "丝", "同一批抽出的竹丝全部合格。", null),
-        ("游刃有余", "刃", "过剑门时，次次穿过正中。", null),
-        ("火眼金睛", "鉴", "试捞时一次就找准薄角的缘由。", null),
-        ("妙手回春", "补", "给老周的两张旧帘补断线、压翘边。", null),
-        ("工具比人贵", "器", "买齐铁匠铺的三件工具。", null),
-        ("月光族", "月", "把身上的钱花到一分不剩。", "口袋里连一枚铜钱的响动也没有。")
+        ("一梭不漏", "编好一张帘，一梭也不漏。", null),
+        ("漆艺大师", "刷出一张上等漆面，评为 S 或更高。", null),
+        ("返乡创业青年", "手里攒够五百元。", null),
+        ("竹林可疑人员", "悄悄去取李婶的斑竹。", "李婶听见竹林里有动静。"),
+        ("北街第一高手", "在北街那场风波中胜出。", null),
+        ("高学历代笔员", "替徐姐写完七坨的五星好评。", null),
+        ("人类认证", "通过登记，领到返乡补贴。", null),
+        ("竞争不过狗", "在返乡登记时，答得比七坨还像狗。", "登记员看了看你，又看了看七坨。"),
+        ("非遗小师傅", "教艾琳捞出第一张纸。", null),
+        ("工坊学徒", "从晾架上收起第一张自己做的帘。", null),
+        ("工坊熟手", "篾竹、编帘和刷大漆都已熟练。", null),
+        ("巧手篾匠", "篾竹、编帘和刷大漆都已拿手。", null),
+        ("胸有成竹", "同一批抽出的竹丝全部合格。", null),
+        ("游刃有余", "过剑门时，一整批篾片都走得平直。", null),
+        ("火眼金睛", "试捞时一次就找准薄角的缘由。", null),
+        ("妙手回春", "给老周的两张旧帘补断线、压翘边。", null),
+        ("工具比人贵", "买齐铁匠铺的三件工具。", null),
+        ("月光族", "把身上的钱花到一分不剩。", "口袋里连一枚铜钱的响动也没有。")
     };
 
     internal enum Craft { Bamboo, Weave, Coat, Pattern, Trim, Repair, Paper }
@@ -56,29 +56,58 @@ public sealed partial class WorkshopOrder
         public int Signed = -1, Collected, Unread, Today;
         public bool Misdiagnosed;
         public List<Work> Works = new();
+        // Optional on earlier saves. Stable IDs survive sorting, pagination and changing a signature.
+        public NoticeRecord Notices;
 
         internal LearningRecord Copy()
         {
             var copy = (LearningRecord)MemberwiseClone();
             copy.Skill = (int[])Skill.Clone();
             copy.Works = Works.ConvertAll(item => item.Copy());
+            copy.Notices = Notices?.Copy();
             return copy;
         }
     }
 
-    LearningRecord learning = new();
+    LearningRecord learning = new() { Notices = new NoticeRecord() };
     internal IReadOnlyList<Work> Works => learning.Works;
     internal int SkillValue(Craft skill) => learning.Skill[(int)skill];
     internal static int SkillLevel(int value) => value >= 100 ? 3 : value >= 40 ? 2 : value > 0 ? 1 : 0;
     internal int SignedIndex => learning.Signed;
     internal string Signature => SignedIndex < 0 ? "" : Honors[SignedIndex].name;
-    internal bool HasBookNews => learning.Unread != 0;
+    internal bool HasBookNews => learning.Unread != 0 || Journal.Unread.Count!=0;
     internal bool NewIn(BookMark mark) => (learning.Unread & (int)mark) != 0;
+    internal int NewSkills => learning.Notices.Skills;
 
     internal void ReadPage(BookMark mark)
     {
+        mark &= ~BookMark.Honors; // A tab visit cannot acknowledge individual seals.
         if (!NewIn(mark)) return;
+        GamePersistence.SaveSafety.StateChanging();
         learning.Unread &= ~(int)mark;
+        if ((mark & BookMark.Skills) != 0) learning.Notices.Skills = 0;
+        Revision++;
+    }
+
+    internal bool NewHonor(int id) => learning.Notices.Honors.Contains(id);
+
+    internal int LatestUnreadHonor(int except = -1, int start = 0, int length = int.MaxValue)
+    {
+        var pending = learning.Notices.Honors;
+        for (int i = pending.Count - 1; i >= 0; --i)
+        {
+            int id = pending[i];
+            if (id != except && id >= start && id - start < length) return id;
+        }
+        return -1;
+    }
+
+    internal void ReadHonor(int id)
+    {
+        if (!NewHonor(id)) return;
+        GamePersistence.SaveSafety.StateChanging();
+        learning.Notices.Honors.Remove(id);
+        if (learning.Notices.Honors.Count == 0) learning.Unread &= ~(int)BookMark.Honors;
         Revision++;
     }
 
@@ -97,6 +126,7 @@ public sealed partial class WorkshopOrder
         int index = (int)honor;
         if (HasHonor(index) || WorkshopPracticeMode.IsSandbox) return;
         festival.Titles |= 1 << index;
+        learning.Notices.Honors.Add(index);
         learning.Unread |= (int)BookMark.Honors;
         Revision++;
     }
@@ -111,6 +141,7 @@ public sealed partial class WorkshopOrder
         Revision++;
         if (SkillLevel(old) == SkillLevel(next)) return;
         learning.Today |= 1 << (int)skill;
+        learning.Notices.Skills |= 1 << (int)skill;
         learning.Unread |= (int)BookMark.Skills;
         if (skill is Craft.Bamboo or Craft.Weave or Craft.Coat)
         {
@@ -136,7 +167,58 @@ public sealed partial class WorkshopOrder
         if (craft.PerfectBatch) GrantTitle(Honor.PerfectSilk);
     }
 
-    // One example per style, keeping the best actual piece. No inventory references or screenshots.
+    // A work in progress is a view of the actual curtain, never a second copy in
+    // the saved album. This also makes partly finished curtains in old saves visible.
+    string lastBenchPiece;
+
+    void NoticeBenchPiece(Curtain piece)
+    {
+        if (WorkshopPracticeMode.IsSandbox) return;
+        lastBenchPiece = piece.Id;
+        learning.Unread |= (int)BookMark.Works;
+    }
+
+    internal int WorksOnBench
+    {
+        get
+        {
+            int count = 0;
+            foreach (var piece in curtainStock)
+                if (piece.State != CurtainState.Dried) count++;
+            return count;
+        }
+    }
+
+    internal int LatestBenchPiece()
+    {
+        if (lastBenchPiece == null) return -1;
+        int index = 0;
+        foreach (var piece in curtainStock)
+        {
+            if (piece.State == CurtainState.Dried) continue;
+            if (piece.Id == lastBenchPiece) return index;
+            index++;
+        }
+        return -1;
+    }
+
+    internal (Surface finish, QualityGrade grade, string title, string note) BenchWork(int index)
+    {
+        foreach (var piece in curtainStock)
+        {
+            if (piece.State == CurtainState.Dried || index-- != 0) continue;
+            return piece.State switch
+            {
+                CurtainState.Woven => (Surface.Woven, piece.Weaving, "宣纸帘 · 新编", "丝线已经收齐，下一步刷大漆。"),
+                CurtainState.Lacquered => (Surface.Wet, piece.Grade, "宣纸帘 · 新漆", "漆面还湿，挂上阴干架。"),
+                CurtainState.Drying => (Surface.Wet, piece.Grade, "宣纸帘 · 阴干中", "等漆面干透，再从架上取下。"),
+                _ => (Surface.Dry, piece.Grade, "宣纸帘 · 已阴干", "可以从阴干架上收帘了。")
+            };
+        }
+        throw new ArgumentOutOfRangeException(nameof(index));
+    }
+
+    // One finished example per style, keeping the best actual piece.
     Work Example(SheetStyle style)
     {
         foreach (var item in Works)
@@ -147,6 +229,7 @@ public sealed partial class WorkshopOrder
     void KeepWork(Curtain curtain, Craft? finishing = null)
     {
         if (WorkshopPracticeMode.IsSandbox) return;
+        lastBenchPiece = null;
         var work = Example(curtain.Style);
         if (finishing.HasValue) Learn(finishing.Value, work == null ? 34 : 20);
         else
@@ -160,6 +243,12 @@ public sealed partial class WorkshopOrder
             learning.Works.Add(work);
         }
         else if (work.Grade.HasValue && work.Grade.Value <= curtain.Grade) return;
+        else
+        {
+            // The album opens on its last sheet. An improved sample belongs there too.
+            learning.Works.Remove(work);
+            learning.Works.Add(work);
+        }
         work.Day = Days;
         work.Grade = curtain.Grade;
         learning.Unread |= (int)BookMark.Works;
@@ -254,6 +343,17 @@ public sealed partial class WorkshopOrder
             SnapshotGuard.Require(item.Pattern == CurtainPatternKind.None || item.Edge == CurtainEdgeStyle.None, "work type");
             SnapshotGuard.Range(item.Day, 0, Days, "work day");
         }
+        data.Notices?.Validate(this);
         learning = data.Copy();
+        learning.Notices ??= new NoticeRecord();
+        if (data.Notices == null && NewIn(BookMark.Skills)) learning.Notices.Skills = learning.Today;
+        if (NewSkills != 0) learning.Unread |= (int)BookMark.Skills;
+        // Old files only tell us that at least one seal is new. Keep every earned
+        // seal discoverable in catalogue order instead of dropping the notification.
+        if (NewIn(BookMark.Honors) && learning.Notices.Honors.Count == 0)
+            for (int i = 0; i < Honors.Length; ++i)
+                if (HasHonor(i)) learning.Notices.Honors.Add(i);
+        if (learning.Notices.Honors.Count == 0) learning.Unread &= ~(int)BookMark.Honors;
+        else learning.Unread |= (int)BookMark.Honors;
     }
 }

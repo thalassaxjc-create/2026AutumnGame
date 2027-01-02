@@ -71,6 +71,8 @@ namespace NprBakeKit
             var rt = new RenderTexture(size,size,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             var oldTarget = RenderTexture.active;
             var oldAsync = ShaderUtil.allowAsyncCompilation;
+            var oldAO = Shader.GetGlobalFloat("_VillageAOStrength");
+            var oldArt = Shader.GetGlobalFloat("_VillageArtView");
             Mesh copy = null;
             try
             {
@@ -116,6 +118,9 @@ namespace NprBakeKit
                 {
                     inspector.ValidateMaterial(mat);
                     PrintStyleRuntime.Shutdown();
+                    // Measure the material in isolation, even when the editor has a village preview open.
+                    Shader.SetGlobalFloat("_VillageAOStrength",0);
+                    Shader.SetGlobalFloat("_VillageArtView",0);
                     Shader.SetGlobalVector("_PrintControls",new Vector4(1,1,5,0));
                     Shader.SetGlobalVector("_PrintLighting",new Vector4(.42f,.05f,1,0));
                     Shader.SetGlobalVector("_PrintSurface",Vector4.zero);
@@ -165,7 +170,9 @@ namespace NprBakeKit
                 mat.SetFloat("_NPRContactStrength",0);
                 Assert.That(Sample(),Is.EqualTo(reference).Within(.02f),"no contact");
                 mat.SetFloat("_NPRContactStrength",1);
-                mask.SetPixel(0,0,new Color(1,.5f,1,1));
+                // 60% coverage is below the narrow range's 64% cutoff, but has a
+                // measurable colour contribution even on an 8-bit URP target.
+                mask.SetPixel(0,0,new Color(1,.4f,1,1));
                 mask.Apply();
                 mat.SetFloat("_NPRTintRange",.36f);
                 float narrow = Sample();
@@ -195,6 +202,8 @@ namespace NprBakeKit
                 Object.DestroyImmediate(mat);
                 ShaderUtil.allowAsyncCompilation=oldAsync;
                 PrintStyleRuntime.Initialize();
+                Shader.SetGlobalFloat("_VillageAOStrength",oldAO);
+                Shader.SetGlobalFloat("_VillageArtView",oldArt);
             }
         }
     }

@@ -2,16 +2,23 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using static WorkshopStoryUI;
+using Desk = CraftDeskGraphic;
+using Fault = PaperInspectionRound.Condition;
 
 [DisallowMultipleComponent]
 public sealed class PaperInspectionView : MonoBehaviour
 {
-    static readonly string[] Bins = { "合格 · 纸面均匀", "折痕 · 一道斜线", "薄斑 · 一块透亮", "针孔 · 几个亮点" };
+    static readonly string[] Bins = { "纸纹匀净", "细线一明一暗", "一团柔光", "一点透光，纤维散开" };
     WorkshopOrder order;
     PaperInspectionRound inspection;
     PaperInspectionGraphic board;
-    GameObject table, report;
-    Text progress, feedback, reportText;
+    GameObject table;
+    RectTransform receipt;
+    CanvasGroup receiptInk;
+    Text progress, feedback, reportText, payment, action;
+    float landed;
+    const string Inspect = "鼠标移过纸面，让斜光扫过每一处，再点右边的纸样。";
 
     internal static PaperInspectionView Create(Transform parent, Action close)
     {
@@ -34,69 +41,101 @@ public sealed class PaperInspectionView : MonoBehaviour
 
     void Update()
     {
-        if (inspection != null && !inspection.Complete && Mouse.current is { } mouse)
-            board.MoveLamp(mouse.position.ReadValue());
+        if (inspection == null) return;
+        if (inspection.Complete)
+        {
+            if (receiptInk.alpha < 1f) Settle();
+            return;
+        }
+        if (Mouse.current == null) return;
+        bool done = board.ScannedAcross;
+        board.MoveLamp(Mouse.current.position.ReadValue());
+        if (done != board.ScannedAcross)
+            action.text = "已经扫过整张纸了。点右边最像的一张归档。";
     }
 
-    void Classify(PaperInspectionRound.Condition condition)
+    void Settle()
     {
-        if (order.TryClassifyOfficialPaper(condition))
-            Refresh();
+        float t = HandbookInk.ReduceMotion ? 1f : Mathf.Clamp01((Time.unscaledTime-landed)/.32f);
+        float ease = 1f-(1f-t)*(1f-t)*(1f-t);
+        receipt.anchoredPosition = Vector2.up * (28f*(1f-ease));
+        receiptInk.alpha = ease;
+        receiptInk.interactable = t >= .75f;
+    }
+
+    void Classify(Fault condition)
+    {
+        if (inspection == null || inspection.Complete) return;
+        // Do not let a double-click file the next fresh sheet as well.
+        if (board.Lamp < 0 && Mouse.current?.clickCount.ReadValue() > 1)
+        {
+            action.text = Inspect;
+            return;
+        }
+        if (order.TryClassifyOfficialPaper(condition)) Refresh();
     }
 
     void Refresh()
     {
-        string result = inspection.Inspected == 0 ? ""
-            : $"上一张 · {PaperInspectionRound.Label(inspection.LastCondition)}" +
-              (inspection.LastCorrect ? $"，分对了 +{WorkshopOrder.OfficialPaperPay} 元" : "，归档有误");
-        progress.text = inspection.Complete ? "已验完"
-            : $"第 {inspection.Inspected + 1} / {PaperInspectionRound.SheetCount} 张    分对 {inspection.Correct} 张";
         table.SetActive(!inspection.Complete);
-        report.SetActive(inspection.Complete);
-        feedback.text = result;
-        feedback.color = inspection.LastCorrect ? WorkshopStoryUI.Green : WorkshopStoryUI.Ink;
+        receipt.gameObject.SetActive(inspection.Complete);
         if (inspection.Complete)
-            reportText.text = $"<size=54><b>+ 验纸工钱 {order.OfficialJobPay} 元</b></size>\n\n分对 {inspection.Correct} / {PaperInspectionRound.SheetCount} 张";
-        else
-            board.LayPaper(inspection.Current);
+        {
+            payment.text = $"+ {order.OfficialJobPay} 元";
+            reportText.text = $"分对 {inspection.Correct} / {PaperInspectionRound.SheetCount} 张　·　每张 {WorkshopOrder.OfficialPaperPay} 元";
+            landed = Time.unscaledTime;
+            Settle();
+            return;
+        }
+
+        progress.text = $"第 {inspection.Inspected + 1} / {PaperInspectionRound.SheetCount} 张";
+        feedback.text = inspection.Inspected == 0 ? $"每分对一张，可得 {WorkshopOrder.OfficialPaperPay} 元。"
+            : $"上一张是{PaperInspectionRound.Label(inspection.LastCondition)}。" +
+              (inspection.LastCorrect ? $"分对了，记 {WorkshopOrder.OfficialPaperPay} 元。" : inspection.LastCondition switch {
+                Fault.ThinSpot => "薄处透亮，边缘像一层淡雾。",
+                Fault.Crease => "一道折痕，迎光的一侧亮，背光的一侧暗。",
+                Fault.Pinholes => "纤维断开的地方会漏出一小点光。",
+                _ => "平行的细纹是竹帘留下的。"
+            });
+        feedback.color = inspection.Inspected == 0 || !inspection.LastCorrect ? Desk.Ink : Desk.Jade;
+        action.text = Inspect;
+        board.LayPaper(inspection.Current);
     }
 
     void Build(Action close)
     {
-        WorkshopStoryUI.ConfigureOverlay(gameObject, 140);
-        WorkshopStoryUI.EnsureEventSystem(transform);
-        var background = WorkshopStoryUI.Panel(transform, "验纸背景", new Rect(0, 0, 1, 1),
-            new Color32(37, 30, 24, 255), true);
-        Transform plate = WorkshopStoryUI.Panel(background.transform, "验纸界面", new Rect(.045f, .075f, .91f, .85f),
-            WorkshopStoryUI.Paper).transform;
-        Color ink = WorkshopStoryUI.Ink;
-        WorkshopStoryUI.Label(plate, "验纸标题", "高官府上 · 斜光验纸", new Rect(.045f, .838f, .60f, .105f),
-            57, ink, TextAnchor.MiddleLeft, true);
-        progress = WorkshopStoryUI.Label(plate, "验纸进度", "", new Rect(.66f, .844f, .295f, .078f),
-            30, ink, TextAnchor.MiddleRight);
-        feedback = WorkshopStoryUI.Label(plate, "验纸反馈", "", new Rect(.045f, .077f, .66f, .073f),
-            30, ink, TextAnchor.MiddleLeft);
-        WorkshopStoryUI.Button(plate, "离开验纸", "回村里  Esc", new Rect(.78f, .063f, .175f, .084f),
-            WorkshopStoryUI.Wood, 28, () => close());
-
-        table = WorkshopStoryUI.Region(plate, "验纸工作台", new Rect(0, 0, 1, 1)).gameObject;
-        WorkshopStoryUI.Label(table.transform, "验纸手势", "把鼠标移到纸上，左右移动光带查看纸面，再选归档。",
-            new Rect(.045f, .741f, .725f, .07f), 31, ink, TextAnchor.MiddleLeft);
-        board = WorkshopStoryUI.Region(table.transform, "斜光纸样", new Rect(.045f, .205f, .624f, .502f))
-            .gameObject.AddComponent<PaperInspectionGraphic>();
-        for (int i = 0; i < Bins.Length; i++)
+        ConfigureOverlay(gameObject,140);
+        EnsureEventSystem(transform);
+        Transform plate = Desk.Table(transform,"验纸界面");
+        var page = Region(plate,"验纸工作台",new Rect(0,0,1,1));
+        table = page.gameObject;
+        Label(page,"验纸标题","斜光验纸",new Rect(.045f,.84f,.36f,.102f),
+            58,Desk.Ink,TextAnchor.MiddleLeft,true);
+        progress = Label(page,"验纸进度","",new Rect(.69f,.85f,.265f,.079f),32,Desk.Ink,TextAnchor.MiddleRight);
+        action = Label(page,"验纸手势",Inspect,new Rect(.045f,.744f,.91f,.065f),29,Desk.Ink,TextAnchor.MiddleLeft);
+        board = Region(page,"斜光纸样",new Rect(.045f,.188f,.635f,.541f)).gameObject.AddComponent<PaperInspectionGraphic>();
+        for(int i=0;i<Bins.Length;i++)
         {
-            var condition = (PaperInspectionRound.Condition)i;
-            WorkshopStoryUI.Button(table.transform, "归档_" + PaperInspectionRound.Label(condition), Bins[i],
-                new Rect(.717f, .601f - i * .12f, .238f, .103f),
-                i == 0 ? WorkshopStoryUI.Green : WorkshopStoryUI.Wood, 29, () => Classify(condition));
+            var condition = (Fault)i;
+            string name = PaperInspectionRound.Label(condition);
+            var bin = Desk.Action(page,"归档_"+name,"",new Rect(.704f,.609f-i*.14f,.251f,.12f),
+                () => Classify(condition), sample:true,shelf:false);
+            var strip = Region(bin.transform,"小样",new Rect(.046f,.192f,.23f,.616f)).gameObject.AddComponent<PaperInspectionGraphic>();
+            strip.ShowSpecimen(condition);
+            Label(bin.transform,"品类",name,new Rect(.33f,.45f,.62f,.43f),32,Desk.Ink,TextAnchor.MiddleLeft,true);
+            Label(bin.transform,"特征",Bins[i],new Rect(.33f,.09f,.64f,.31f),23,Wood,TextAnchor.MiddleLeft);
         }
+        feedback = Label(page,"验纸反馈","",new Rect(.045f,.039f,.7f,.073f),28,Desk.Ink,TextAnchor.MiddleLeft);
+        Desk.Action(page,"离开验纸","回村里",new Rect(.794f,.039f,.161f,.073f),() => close());
 
-        report = WorkshopStoryUI.Region(plate, "府上验纸结算", new Rect(.22f, .22f, .56f, .518f)).gameObject;
-        WorkshopStoryUI.Panel(report.transform, "验纸结算纸", new Rect(0, 0, 1, 1), new Color32(229, 210, 172, 255));
-        WorkshopStoryUI.Label(report.transform, "已结工钱", "工钱已结", new Rect(.07f, .70f, .86f, .22f),
-            54, ink, bold: true);
-        reportText = WorkshopStoryUI.Label(report.transform, "验纸明细", "", new Rect(.1f, .11f, .8f, .51f),
-            37, ink);
+        // Everything belonging to the previous sheet lives under page, including
+        // the counter and its feedback. Only the stamped receipt remains.
+        receipt = Desk.Note(plate,"府上验纸结算",new Rect(.236f,.177f,.528f,.626f));
+        receiptInk = receipt.gameObject.AddComponent<CanvasGroup>();
+        Label(receipt,"已结工钱","验纸工钱",new Rect(.13f,.721f,.74f,.13f),48,Desk.Ink,bold:true);
+        payment = Label(receipt,"入账","",new Rect(.09f,.466f,.82f,.214f),88,Desk.Cinnabar,bold:true);
+        reportText = Label(receipt,"验纸明细","",new Rect(.1f,.344f,.8f,.083f),30,Desk.Ink);
+        Desk.Action(receipt,"收下回执","回村里",new Rect(.337f,.132f,.326f,.122f),() => close(),true);
+        Desk.Seal(receipt,"结清",new Rect(.768f,.141f,.09f,.15f));
     }
 }

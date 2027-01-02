@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>Short remarks from Ailin that drift across the lesson screen.</summary>
@@ -99,6 +98,8 @@ public sealed class AilinLessonTalk : MonoBehaviour
     public static AilinLessonTalk Current { get; private set; }
     public static bool IsOpen => Current != null;
     Action closed;
+    CursorLockMode priorLock;
+    bool priorVisible;
 
     internal static void CancelForSessionSwitch()
     {
@@ -106,14 +107,14 @@ public sealed class AilinLessonTalk : MonoBehaviour
         Current.closed = null;
         GameFlowModalState.Release(Current, false);
         var root = Current.gameObject;
-        Current = null;
+        Current.ReleaseCursor();
         Destroy(root);
     }
 
     void OnDestroy()
     {
         GameFlowModalState.Release(this, false);
-        if (Current == this) Current = null;
+        ReleaseCursor();
         closed = null;
     }
 
@@ -125,34 +126,36 @@ public sealed class AilinLessonTalk : MonoBehaviour
         var root = new GameObject("艾琳的点评");
         var talk = root.AddComponent<AilinLessonTalk>();
         talk.closed = onClosed;
+        talk.priorLock = Cursor.lockState;
+        talk.priorVisible = Cursor.visible;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
         Current = talk;
         GameFlowModalState.Acquire(talk);
         WorkshopStoryUI.EnsureEventSystem(root.transform);
         WorkshopStoryUI.ConfigureOverlay(root, 320);
+        var advance = WorkshopStoryUI.Button(root.transform, "点击继续", "", new Rect(0,0,1,1),
+            new Color32(10,17,15,50), 1, talk.Close);
+        advance.transition = Selectable.Transition.None;
         var plate = WorkshopStoryUI.Region(root.transform, "点评", new Rect(.095f,.042f,.81f,.26f));
         DialogueInk.Back(plate, "对话背景");
         WorkshopStoryUI.Label(plate, "说话人", "我", new Rect(.06f,.71f,.8f,.18f), 34, DialogueInk.Gold, TextAnchor.MiddleLeft, true);
         WorkshopStoryUI.Label(plate, "点评正文", line, new Rect(.06f,.22f,.88f,.44f), 30, DialogueInk.Ivory, TextAnchor.MiddleLeft);
-        WorkshopStoryUI.Label(plate, "点评继续", "Enter  继续", new Rect(.06f,.06f,.88f,.13f), 21, DialogueInk.Mist, TextAnchor.MiddleRight);
+        WorkshopStoryUI.Label(plate, "点评继续", "点击继续", new Rect(.06f,.06f,.88f,.13f), 21, DialogueInk.Mist, TextAnchor.MiddleRight);
     }
 
-    void Update()
+    void ReleaseCursor()
     {
-        Keyboard keyboard = Keyboard.current;
-        bool key = keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame
-            || keyboard.escapeKey.wasPressedThisFrame);
-        bool click = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
-        if (key || click)
-        {
-            UIClickAudio.PlayClick();
-            Close();
-        }
+        if (Current != this) return;
+        Current = null;
+        Cursor.lockState = priorLock;
+        Cursor.visible = priorVisible;
     }
 
     void Close()
     {
-        if (Current == this)
-            Current = null;
+        if (Current != this) return;
+        ReleaseCursor();
         GameFlowModalState.Release(this);
         Action done = closed;
         closed = null;

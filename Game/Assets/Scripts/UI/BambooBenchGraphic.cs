@@ -87,7 +87,7 @@ public sealed class BambooBenchGraphic : MaskableGraphic
 
     static void GateBench(VertexHelper m, Rect r)
     {
-        // 木窗和案面固定不动。下方的篾料留在刀架背后。
+        // 木窗和案面固定不动。
         Color shade = new Color32(100, 71, 45, 255);
         Color timber = new Color32(161, 116, 73, 255);
         float sill = r.yMin + 83;
@@ -112,23 +112,6 @@ public sealed class BambooBenchGraphic : MaskableGraphic
         {
             Vector2 a = At(board, 0, j * .33f);
             Stroke(m, a, a + Vector2.right * board.width, 1.5f, Cast);
-        }
-        // 靠窗码好的篾片，压暗边缘使其和正在加工的篾尖区分开。
-        Vector2 left = At(board, .655f, .40f);
-        Vector2 right = At(board, .866f, .64f);
-        Stroke(m, left + Vector2.down * 4, right + Vector2.down * 4, 20, Cast);
-        for (int i = 0; i < 5; i++)
-        {
-            Vector2 a = left + new Vector2(Noise(i)*38 - 18, i*4);
-            Vector2 b = right + new Vector2(Noise(i+8)*44 - 22, i*3);
-            Stroke(m, a, b, 5, shade);
-            Stroke(m, a + Vector2.up, b + Vector2.up, 2.5f, new Color32(223, 179, 99, 255));
-        }
-        for (int i = 0; i < 2; i++)
-        {
-            Vector2 p = Vector2.Lerp(left, right, .16f + i * .67f);
-            Stroke(m, p + new Vector2(3,-4), p + new Vector2(-4,19), 8, shade);
-            Stroke(m, p + new Vector2(5,-4), p + new Vector2(-2,19), 1.3f, BronzeWood);
         }
     }
 

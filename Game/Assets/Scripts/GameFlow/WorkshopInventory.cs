@@ -52,11 +52,10 @@ public static partial class WorkshopInventory
         if (!changed)
             return;
 
-        if (craft.RoughCount > RoughPieces || craft.FineCount > FinePieces ||
+        bool gained = craft.RoughCount > RoughPieces || craft.FineCount > FinePieces ||
             craft.DefectiveCount > DefectivePieces || craft.RodCount > BambooRods ||
             craft.DefectiveRodCount > DefectiveRods || craft.ThreadCount > BambooThreads ||
-            craft.DefectiveThreadCount > DefectiveThreads)
-            WorkshopOrder.Current?.MarkBagChanged();
+            craft.DefectiveThreadCount > DefectiveThreads;
         RoughPieces = craft.RoughCount;
         FinePieces = craft.FineCount;
         DefectivePieces = craft.DefectiveCount;
@@ -64,6 +63,7 @@ public static partial class WorkshopInventory
         DefectiveRods = craft.DefectiveRodCount;
         BambooThreads = craft.ThreadCount;
         DefectiveThreads = craft.DefectiveThreadCount;
+        if (gained) WorkshopOrder.Current?.MarkBagChanged();
         NotifyChanged();
     }
 
@@ -91,6 +91,7 @@ public static partial class WorkshopInventory
     internal static void NotifyChanged()
     {
         GamePersistence.SaveSafety.StateChanging();
+        WorkshopOrder.Current?.ObserveMaterialCounts(false);
         Revision++;
         Changed?.Invoke();
     }

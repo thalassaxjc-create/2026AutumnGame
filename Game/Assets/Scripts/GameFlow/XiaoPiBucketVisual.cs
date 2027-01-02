@@ -11,7 +11,6 @@ public sealed class XiaoPiBucketVisual : MonoBehaviour
     MaterialPropertyBlock colors;
     Color cleanWater;
     Color cleanCurtain;
-    bool initialized;
     bool hasRendered;
     bool displayedSabotage;
     public bool IsBleached => hasRendered && displayedSabotage;
@@ -24,13 +23,10 @@ public sealed class XiaoPiBucketVisual : MonoBehaviour
 
     void OnEnable()
     {
-        if (!initialized)
-        {
-            colors = new MaterialPropertyBlock();
-            cleanWater = SharedColor(water);
-            cleanCurtain = SharedColor(curtain);
-            initialized = true;
-        }
+        // A script reload keeps managed fields but discards the native property block.
+        colors ??= new MaterialPropertyBlock();
+        cleanWater = SharedColor(water);
+        cleanCurtain = SharedColor(curtain);
         hasRendered = false;
         Refresh();
     }
@@ -64,7 +60,7 @@ public sealed class XiaoPiBucketVisual : MonoBehaviour
 
     void OnDisable()
     {
-        if (!initialized) return;
+        if (colors == null) return;
         Paint(water, cleanWater);
         Paint(curtain, cleanCurtain);
         hasRendered = false;

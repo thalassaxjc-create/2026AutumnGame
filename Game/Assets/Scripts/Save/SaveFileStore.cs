@@ -174,6 +174,7 @@ namespace GamePersistence
                         FileName = name, Kind = kind, AutoSlot = kind == SaveKind.Automatic ? (int?)(name[5] - '0') : null,
                         IsValid = read.Success, UsedBackup = read.UsedBackup, Error = read.Error, PrimaryError = read.PrimaryError,
                         Message = read.Message, GameDay = data?.GameDay, GameMinute = data?.GameMinute, SavedAtUtc = data?.SavedAtUtc });
+                    if (read.Success) entries[entries.Count - 1].Describe(data.Snapshot);
                 }
             }
             foreach (var group in entries.Where(e => e.IsValid).GroupBy(e => e.SaveId).Where(g => g.Count() > 1))

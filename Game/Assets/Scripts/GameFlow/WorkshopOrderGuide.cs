@@ -1,4 +1,7 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
+using Stop = WorkshopJourney.Stop;
+using Errand = WorkshopJourney.Errand;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -7,7 +10,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 {
     const float NightTraderHighlightSeconds = 6f;
     const int QuestTextSize = 30;
-    static readonly Color32 MainQuestColor = new(238, 133, 54, 255);
+    static readonly Color32 MainQuestColor = new(255, 205, 128, 255);
     static readonly Color32 SideQuestColor = new(255, 255, 255, 255);
     static readonly Color32 NightTraderArrivalColor = new(119, 79, 38, 246);
     static readonly Color32 NightTraderHintColor = new(47, 35, 27, 226);
@@ -16,6 +19,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     Transform uncle;
     WorkshopComputer computer;
     Transform firstPaper;
+    Transform forestExit, streetExit;
     BambooWorkbench bamboo;
     WeavingStationTrigger weaving;
     LacquerStationTrigger lacquer;
@@ -26,6 +30,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     ChopableBamboo forestTarget;
     Camera sceneCamera;
     Text task;
+    OrderSlip slip;
     WorkshopHudV2 hudView;
     Text news;
     float newsUntil;
@@ -33,7 +38,24 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
     Text collectorHint;
     Image nightTraderHint;
     Text marker;
+    WorkshopEdgeSign outOfView;
     float nightTraderHighlightUntil;
+    Text outing;
+    QuestRibbon primaryInk, teaInk, collectorInk, outingInk;
+    BambooHarvest grove;
+    WorkshopJourney.Cue cue;
+    Errand suggestion, tracked;
+    int orderRevision = -1, stockRevision = -1, curtainRevision = -1;
+    float changedAt;
+    string objectiveText;
+    string shortcut;
+    float shortcutLeft;
+    bool noticeForSide, checkDiscovery = true;
+    Stop priorPlace;
+    internal WorkshopJourney.Cue GuideCue => cue;
+    internal Errand Tracking => tracked;
+    internal Transform ForestAim => grove && grove.ActionTarget ? grove.ActionTarget :
+        forestTarget ? forestTarget.InteractionAnchor : null;
 
 #if UNITY_EDITOR
     public const string DayThreeRecordingKey = "AutumnGame.Recording.DayThree";
@@ -78,7 +100,7 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         var journal = gameObject.AddComponent<WorkshopJournalView>();
         journal.Build(order.Journal);
         hudView = gameObject.AddComponent<WorkshopHudV2>();
-        hudView.Build(dayOverlay, journal.OpenBook);
+        hudView.Build(dayOverlay, journal.OpenBook, slip.RequestMap);
 
         if (scene.name == SceneTransitionState.WorldSceneName)
         {
@@ -88,12 +110,10 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                     "村口大爷：过桥下长阶，沿石路往南。到<color=#FFD589>南街往西拐</color>，进院就能见到你舅舅。" },
                 new[] { "我就是回来休息一下", "我回来看看舅舅需要帮忙不" });
 
-            uncle = ConfigureDialogue("舅舅", WorkshopOrder.Phase.Home, UncleLines(order.Days),
-                null, true,
-                UncleCasualLine(order.Days));
-
+            uncle = ConfigureDialogue("舅舅", WorkshopOrder.Phase.Home, null, allowDuringProduction: true);
             if (uncle != null)
             {
+                uncle.GetComponent<TemporaryDialogueEntryPoint>().ConfigureLiveLines(UncleLines, UncleCasualLine);
                 if (order.IsTeachingDay)
                     uncle.GetComponent<TemporaryDialogueEntryPoint>().EnableLessonDebrief();
                 CreateCompanions(uncle, order.Days);
@@ -101,11 +121,11 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                     CreateCustomer(uncle, order.Days);
                 var guide = uncle.GetComponentInParent<VillageWayfinding>();
                 if (guide) guide.Bind((RectTransform)transform, sceneCamera, uncle);
-                // Only the people sharing this courtyard compete for the same E press.
+                // Only one nearby speaker shows the prompt in a crowded courtyard.
                 NpcDialogueInteraction.ShareConversationArea(
                     uncle.GetComponent<NpcDialogueInteraction>(),
                     GameObject.Find("小皮")?.GetComponent<NpcDialogueInteraction>(),
-                    GameObject.Find("小白")?.GetComponent<NpcDialogueInteraction>(),
+                    GameObject.Find("七坨")?.GetComponent<NpcDialogueInteraction>(),
                     order.Days >= 4 ? GameObject.Find(order.IsTeachingDay ? "艾琳" : "老周")
                         ?.GetComponent<NpcDialogueInteraction>() : null);
             }
@@ -122,6 +142,11 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         else if (scene.name == SceneTransitionState.WorkshopSceneName)
         {
             computer = FindFirstObjectByType<WorkshopComputer>();
+            foreach (var door in FindObjectsByType<DoorTransition>(FindObjectsSortMode.None))
+            {
+                if (door.TargetSpawnId == SceneTransitionState.SpawnWorkshopNorth) forestExit = door.transform;
+                if (door.TargetSpawnId == SceneTransitionState.SpawnWorkshopSouth) streetExit = door.transform;
+            }
             bamboo = FindFirstObjectByType<BambooWorkbench>();
             weaving = FindFirstObjectByType<WeavingStationTrigger>();
             lacquer = FindFirstObjectByType<LacquerStationTrigger>();
@@ -148,48 +173,84 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             AilinCompanion.JoinPlayer();
     }
 
-    static string[] UncleLines(int day) => day switch
+    internal static string[] UncleLines(WorkshopOrder story) => story.Days switch
     {
         2 => new[]
         {
-            "舅舅：纸坊要<color=#FFD589>龟纹帘、单丝路帘各一张</color>。样稿在工坊电脑的订单里。",
-            "舅舅：左右键走梭。样稿写「下」就<color=#FFD589>按住空格</color>，写「上」就松开。",
-            "舅舅：有阴干素帘就去纹样台选样。先做哪张都行，交帘前看清订单。",
+            story.TeaNoticeCompleted
+                ? "舅舅：王老板夸你字写得好。徐姐在茶摊等你，说想请你再写几句。"
+                : "舅舅：昨天的素帘，抄出来透着光。要让光底下看得见花纹，得多走一道线。",
+            "舅舅：纸坊挑了两种纹，<color=#FFD589>龟纹、单丝路各一张</color>。样稿夹在电脑订单里。",
+            "小皮：我先挑了龟纹。你猜咱俩谁的纹更像？帘干了，<color=#FFD589>纹样台</color>见！"
         },
         3 => new[]
         {
-            "舅舅：体验馆要<color=#FFD589>朱边青、深褐各一张</color>。朱边青包红边，深褐用浅竹黄帘面配靛蓝边。",
-            "舅舅：从晾晒架收帘后拿到大漆台旁的上漆边台选样。推滚轮沿边走一圈，过角沿着弧线收边。",
-            "小皮：我去把晾干的帘子拿来！"
+            story.JobDone(WorkshopOrder.StreetJob.Review)
+                ? "小皮：你昨天写的那句好评，今天竟然挂上了北街的招牌。七坨急得直叫。"
+                : "小皮：北街有人拿七坨的名头招揽生意！听见没？它都叫了一早上了。",
+            "舅舅：体验馆要把两张帘挂在一起。一张<color=#FFD589>朱边青</color>，一张<color=#FFD589>深褐</color>。",
+            "舅舅：深褐这名字容易叫人拿错。看样，浅竹黄配靛蓝边。帘干了就去<color=#FFD589>漆台旁包边</color>。"
+        },
+        4 when story.CurrentPhase == WorkshopOrder.Phase.Home || story.ZhouOrder => new[]
+        {
+            "舅舅：老周捞的纸，偏有一角薄得透光。他说是咱的帘有毛病。",
+            "小皮：要真是帘的问题，<color=#FFD589>把帘转个方向</color>试一回，薄角也该跟着转吧？",
+            "舅舅：你去电脑接单，先做张<color=#FFD589>新素帘</color>。晾干拿回院里，跟老周试一回，再修他带来的两张旧帘。"
         },
         4 => new[]
         {
-            "舅舅：今天<color=#FFD589>一新两旧</color>。看完订单先做新帘，刷漆阴干后拿回院子。",
-            "舅舅：老周要试捞。薄角跟着帘转就<color=#FFD589>拉平松边</color>，留在原处就<color=#FFD589>调夹架</color>。",
-            "舅舅：试好再领两张旧帘，只修断线、翘边。分开算还是三张一起按样验，听你的。"
+            "舅舅：纸坊送回两张旧帘。咱们补得好，还能接着捞纸。",
+            "舅舅：先去电脑看看单子，再来院里找老周。",
+            "小皮：一张断了线，一张翘了边。摸摸看，手感大不一样。"
         },
         5 => new[]
         {
-            "舅舅：艾琳大老远来，想亲手捞张纸。你去院里<color=#FFD589>挑张样帘</color>给她看吧。"
+            story.PreviousSettlement is { Delivered: true }
+                ? "舅舅：昨天修好的帘，有人看了舍不得走。外乡来的艾琳想自己捞张纸。去院里给她<color=#FFD589>挑张样帘</color>吧。"
+                : "舅舅：艾琳从外乡来，想把手伸进水里，自己捞一张纸。去院里给她<color=#FFD589>挑张样帘</color>吧。"
         },
-        _ =>
-                new[]
-                {
-                    "舅舅：咳咳……你回来得正好。我这身子骨，怕是做不了几年了。补助金、宅子和这门手艺，总得有人接。",
-                    "舅舅：往后<color=#FFD589>五天</color>，你们三个每天接一样的单。交帘、赶集都算，<color=#FFD589>谁攒得最多</color>，谁就接我的班。",
-                    "主角：三个……？",
-                    "七坨：汪！",
-                    "【主线任务开启：继承权争夺战】\n去工坊电脑接单，做<color=#FFD589>两张小号素帘</color>。\n收工时点左上角的时钟。"
-                }
+        _ => new[]
+        {
+            story.Arrival switch
+            {
+                WorkshopOrder.Homecoming.Rest => "舅舅：回来歇几天？行，床给你铺好了。可你这双手，我想跟你借五天。",
+                WorkshopOrder.Homecoming.Help => "舅舅：想帮忙？你摸摸这双手，一年比一年抖了。跟小皮学两招，往后替我搭把手。",
+                _ => "舅舅：这手一年比一年抖，工坊得找个接班的。你回来正好，跟小皮比一场。"
+            },
+            "舅舅：咱比一场。<color=#FFD589>五天</color>里，交帘、赶集都算。你们三个<color=#FFD589>谁攒得最多</color>，谁先挑工位。",
+            "主角：我，小皮……还有谁？",
+            "七坨：汪！",
+            "舅舅：瞧，跑腿的先应了。去<color=#FFD589>工坊电脑</color>接单吧，今天要<color=#FFD589>两张小号素帘</color>。"
+        }
     };
 
-    static string UncleCasualLine(int day) => day switch
+    internal static string UncleCasualLine(WorkshopOrder story)
     {
-        1 => "舅舅：别急，阴干最忌心浮气躁。",
-        4 => "舅舅：老周在院里等着你呢。",
-        5 => "舅舅：艾琳从外乡来，想学咱们怎么捞纸。",
-        _ => "舅舅：做完先对一对样稿，再去电脑上交单。"
-    };
+        if (story.CurrentPhase == WorkshopOrder.Phase.NewOrder)
+            return "舅舅：工坊那台电脑，点开「订单」。纸坊要什么样，图比我说得清楚。";
+        if (story.CurrentPhase == WorkshopOrder.Phase.OrderComplete)
+            return "舅舅：活交了，歇歇手。想收工了就瞧一眼钟。";
+        if (story.ReturnToZhou)
+            return story.PendingTrial ? "舅舅：新帘拿上了？老周在东窗边，找他试捞。" :
+                story.NeedsThreadRepair ? "舅舅：老周那儿还压着两张旧的，先补断线。" :
+                story.NeedsWarpRepair ? "舅舅：再把老周那张翘边的压平，就能结账了。" :
+                "舅舅：三张帘都齐了，找老周一起验收结账吧。";
+        if (story.CanCollectDried) return "舅舅：帘该干了，回工坊收下来瞅瞅。";
+        if (story.IsDrying) return "舅舅：还在晾？去逛逛，等不及就点时钟。";
+        if (story.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
+            return "舅舅：做好了就赶紧去电脑交单。帘搁包里，可换不来钱。";
+        return story.Days switch
+        {
+            1 when story.CanOfferBlank => "舅舅：小皮多编了一张。带根青竹去工坊问问，先听他开价。",
+            1 => "舅舅：头一张自己来。砍倒了竹子，可别忘了弯腰捡起来。",
+            2 => "舅舅：龟纹、单丝路，先对样再交单。缺哪张，就对照任务里的样帘。",
+            3 => "舅舅：深褐要配靛蓝边。看帘边，别叫名字骗了。",
+            4 when story.ZhouOrder => "舅舅：这张新帘得先晾干。拿回来跟老周一试，就知道薄角出在哪儿了。",
+            4 => "舅舅：老周在院里等着你呢。",
+            _ when story.LessonPrepared => "舅舅：让她自己试试。咱当初也是泡了一手水，才学会的。",
+            _ => "舅舅：艾琳在东窗边等你，给她挑张样帘吧。"
+        };
+    }
 
     void ConfigureCanvas()
     {
@@ -234,6 +295,19 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             new Rect(.03f, .07f, .94f, .86f), QuestTextSize, SideQuestColor, TextAnchor.MiddleLeft, bold: true);
         nightTraderHint.gameObject.SetActive(false);
 
+        outing = CreateLabel("顺路去处", 25, new Vector2(745, 46));
+        outing.alignment = TextAnchor.MiddleLeft;
+        outing.color = DialogueInk.Ivory;
+        AnchorTopLeft(outing.rectTransform, new Vector2(46, -206));
+        outing.enabled = false;
+        primaryInk = QuestRibbon.Behind(task, true);
+        slip = new OrderSlip(transform,primaryInk);
+        teaInk = QuestRibbon.Behind(teaHint, false);
+        collectorInk = QuestRibbon.Behind(collectorHint, false);
+        outingInk = QuestRibbon.Behind(outing, false);
+
+        if (SceneManager.GetActiveScene().name == SceneTransitionState.WorkshopSceneName)
+            outOfView = new WorkshopEdgeSign((RectTransform)transform);
         marker = CreateLabel("当前目标", 54, new Vector2(64, 76));
         marker.rectTransform.anchorMin = marker.rectTransform.anchorMax = Vector2.zero;
         marker.text = "!";
@@ -281,9 +355,21 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         bool unobstructed = !GameFlowModalState.IsModalOpen && !SceneTransitionState.IsLoading;
         dayOverlay.Refresh(unobstructed);
         unobstructed = (!GameFlowModalState.IsModalOpen || FeatureTutorialOverlay.IsShowing) && !SceneTransitionState.IsLoading;
-        task.enabled = unobstructed;
-        RefreshVillageHints(order, unobstructed);
         bool canRead = unobstructed && !FeatureTutorialOverlay.IsShowing;
+        slip.Tick(order, cue, task.text, canRead && !GameFlowModalState.IsInteractionBlocked &&
+            !dayOverlay.ClockExpanded && !FeatureTutorialOverlay.ConsumesInput && !VillageSpottedGrove.IsSneaking &&
+            !WorkshopHudV2.DismissedThisFrame && !GamePersistence.SaveMenuUI.ConsumesInput &&
+            order.CurrentPhase is not (WorkshopOrder.Phase.Opening or WorkshopOrder.Phase.Complete));
+        if (slip.Showing) canRead=false;
+        if (slip.Showing) order.FirstStepsRemaining = 0;
+        if (slip.Showing || dayOverlay.ClockExpanded) shortcutLeft = 0;
+        RefreshShortcut(order,canRead && !dayOverlay.ClockExpanded && !VillageSpottedGrove.IsSneaking);
+        task.enabled = canRead && !string.IsNullOrEmpty(task.text);
+        RefreshVillageHints(order, canRead);
+        primaryInk.Sync(task);
+        teaInk.Sync(teaHint);
+        collectorInk.Sync(collectorHint);
+        outingInk.Sync(outing);
         if (!canRead && Time.unscaledTime < newsUntil) newsUntil += Time.unscaledDeltaTime;
         if (canRead && Time.unscaledTime >= newsUntil && order.ReadStreetNews(out string bulletin))
         {
@@ -292,20 +378,41 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
         }
         news.enabled = canRead && Time.unscaledTime < newsUntil;
 
-        Transform target = FindTarget(order);
+        Transform target = canRead ? FindTarget(order) : null;
         // Only the presentation adapter follows this target; the original availability/interaction logic stays below.
         var markerGraphic = marker.GetComponent<WorkshopMarkerGraphic>();
         if (markerGraphic != null) markerGraphic.SetTarget(target);
         marker.enabled = false;
         if (!unobstructed || target == null || sceneCamera == null)
+        {
+            outOfView?.Hide();
+            return;
+        }
+        marked = target;
+        PlaceMark(order, target);
+    }
+
+    Transform marked;
+
+    void OnRectTransformDimensionsChange()
+    {
+        // A change of aspect ratio changes the camera projection even when the
+        // player and the marked object stand still (e.g. resizing a window).
+        if (!marker || !marker.enabled || !marked || !sceneCamera || WorkshopOrder.Current == null) return;
+        PlaceMark(WorkshopOrder.Current, marked);
+    }
+
+    void PlaceMark(WorkshopOrder order, Transform target)
+    {
+        Vector3 above = target.position + Vector3.up * 2.5f;
+        if (outOfView != null && outOfView.Anchor(sceneCamera.WorldToViewportPoint(above),
+                cue.Place, target == forestExit, target == streetExit))
             return;
 
-        float bounce = Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5f)) * .38f;
-        Vector3 point = sceneCamera.WorldToScreenPoint(target.position + Vector3.up * (2.5f + bounce));
-        if (point.z <= 0)
-            return;
-        RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform, point, null, out Vector2 local);
-        marker.rectTransform.anchoredPosition = local + ((RectTransform)transform).rect.size * .5f;
+        float bounce = HandbookInk.ReduceMotion ? 0 : Mathf.Abs(Mathf.Sin(Time.unscaledTime * 3f)) * .25f;
+        Vector3 point = sceneCamera.WorldToViewportPoint(above + Vector3.up * bounce);
+        if (point.z <= 0) return;
+        marker.rectTransform.anchoredPosition = Vector2.Scale((Vector2)point, ((RectTransform)transform).rect.size);
         marker.color = order.CurrentPhase == WorkshopOrder.Phase.NewOrder
             ? new Color32(227, 36, 36, 255) : new Color32(247, 85, 35, 255);
         marker.enabled = true;
@@ -313,218 +420,171 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
 
     void RefreshVillageHints(WorkshopOrder order, bool worldVisible)
     {
-        teaHint.enabled = worldVisible && order.CanVisitTeaStall && order.TeaNoticeAccepted && !order.TeaNoticeCompleted;
-        collectorHint.enabled = worldVisible && order.CanVisitTeaStall && (order.CollectorComingTomorrow || order.CollectorVisiting);
-        string collectorText = order.CollectorComingTomorrow ? "情报已解锁 · 明天集市东头富商收至少 A 级的罗纹帘"
-            : order.CollectorBoughtToday ? (order.CollectorSaleAmount > 0
-                ? $"罗纹帘已卖给富商 · 到账 {order.CollectorSaleAmount} 元" : "罗纹帘已卖给富商 · 货款已结清")
-            : "集市东头富商收至少 A 级的罗纹帘";
-        if (collectorHint.text != collectorText) collectorHint.text = collectorText;
-        bool showNightTrader = worldVisible && order.BlackMarketOpen;
-        if (nightTraderHint.gameObject.activeSelf != showNightTrader)
-            nightTraderHint.gameObject.SetActive(showNightTrader);
+        bool active = tracked != Errand.None;
+        bool offered = suggestion != Errand.None;
+        bool showTrip = worldVisible && (active || offered);
+        outing.enabled = showTrip;
+        teaHint.enabled = worldVisible && !showTrip && order.CanVisitTeaStall && order.TeaNoticeAccepted && !order.TeaNoticeCompleted;
+        collectorHint.enabled = worldVisible && !showTrip && order.CanVisitTeaStall &&
+            (order.CollectorComingTomorrow || order.CollectorAvailable);
         float top = 204;
-        if (teaHint.enabled) top += 54;
+        if (teaHint.enabled || showTrip) top += 54;
         if (collectorHint.enabled)
         {
             collectorHint.rectTransform.anchoredPosition = new Vector2(46, -top);
             top += 54;
         }
-        if (showNightTrader)
-        {
-            nightTraderHint.rectTransform.anchoredPosition = new Vector2(46, -top);
-            top += 63;
-        }
-        if (!showNightTrader)
-            return;
-
-        if (order.TakeNightTraderArrivalNotice())
+        if (worldVisible && order.TakeNightTraderArrivalNotice())
             nightTraderHighlightUntil = Time.unscaledTime + NightTraderHighlightSeconds;
-        nightTraderHint.color = Time.unscaledTime < nightTraderHighlightUntil ? NightTraderArrivalColor : NightTraderHintColor;
+        bool fresh = Time.unscaledTime < nightTraderHighlightUntil;
+        bool showNightTrader = worldVisible && order.BlackMarketOpen && (!showTrip || fresh);
+        if (nightTraderHint.gameObject.activeSelf != showNightTrader) nightTraderHint.gameObject.SetActive(showNightTrader);
+        if (!showNightTrader) return;
+        nightTraderHint.rectTransform.anchoredPosition = new Vector2(46, -top);
+        nightTraderHint.color = fresh ? NightTraderArrivalColor : NightTraderHintColor;
+    }
+
+    void RefreshShortcut(WorkshopOrder order, bool visible)
+    {
+        if (!visible || string.IsNullOrEmpty(objectiveText)) return;
+        bool starting = order.Days == 1 && order.FirstStepsRemaining > 0f;
+        if (starting) order.FirstStepsRemaining = Mathf.Max(0f, order.FirstStepsRemaining-Time.unscaledDeltaTime);
+        if (shortcutLeft > 0) shortcutLeft = Mathf.Max(0, shortcutLeft-Time.unscaledDeltaTime);
+        if (!starting && shortcutLeft == 0 && checkDiscovery)
+        {
+            checkDiscovery = false;
+            if (order.TryJourneyHint(cue.Place, out noticeForSide))
+            {
+                shortcutLeft = 5;
+                // A first visit and a new errand may arrive together.
+                checkDiscovery = !noticeForSide;
+            }
+        }
+        string tail = starting ? "Shift 奔跑  ·  Tab 主线与支线" :
+            shortcutLeft > 0 ? noticeForSide ? "Tab  新支线" : "M  地图" :
+            order.CurrentPhase == WorkshopOrder.Phase.Village ? "WASD 移动  ·  E 交谈" :
+            order.CanOfferBlank && order.Funds >= WorkshopOrder.BlankPrice ?
+                computer && order.CanExchangeBlank ? "P 找小皮换帘" : "带青竹到工坊  ·  P 换帘" :
+            cue.Place is Stop.Wait or Stop.Clock ? "T 时钟" : "";
+        if (tail == shortcut) return;
+        shortcut = tail;
+        task.text = tail.Length == 0 ? objectiveText : objectiveText + "  <size=19><color=#FCF0D0>" + tail + "</color></size>";
     }
 
     void RefreshHud(WorkshopOrder order)
     {
-        string next = TaskText(order);
-        string shown = !order.ZhouOrder && !order.IsTeachingDay && (order.CurrentPhase == WorkshopOrder.Phase.Production ||
-            order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
-            ? $"第 {order.CurrentSheetNumber}/{order.RequiredSheets} 张 · {next}"
-            : next;
-        if (task.text != shown)
-            task.text = shown;
+        bool dirty = orderRevision != order.Revision || stockRevision != WorkshopInventory.Revision ||
+            curtainRevision != order.CurtainRevision;
+        if (dirty)
+        {
+            checkDiscovery = true;
+            orderRevision = order.Revision;
+            stockRevision = WorkshopInventory.Revision;
+            curtainRevision = order.CurtainRevision;
+            cue = WorkshopJourney.Resolve(order);
+            bool placeChanged = cue.Place != priorPlace;
+            if (placeChanged)
+            {
+                priorPlace = cue.Place;
+                changedAt = Time.unscaledTime;
+            }
+            string next = TaskText(order);
+            objectiveText = !order.ZhouOrder && !order.IsTeachingDay && (order.CurrentPhase == WorkshopOrder.Phase.Production ||
+                order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
+                ? $"{OrderSlip.WorkLabel(order,cue.Place)}  ·  {next}" : next;
+            if (shortcutLeft > 0 && (!noticeForSide && placeChanged || noticeForSide && order.NewSideJobsGone()))
+                shortcutLeft = 0;
+            task.text = objectiveText;
+            shortcut = null;
+            collectorHint.text = order.CollectorComingTomorrow ? "明天 · 集市东头收 A 级及以上罗纹帘"
+                : order.CanSellToCollector ? $"集市东头 · 罗纹帘可卖 {order.CollectorOffer} 元"
+                : order.CanReadSwatches ? "集市东头 · 富商请你认罗纹，不用带帘" : "富商另收 A 级及以上罗纹帘";
+        }
+        var pin = order.CurrentOuting();
+        var option = WorkshopJourney.Suggest(order, cue.Place);
+        if (!GameFlowModalState.IsInteractionBlocked && !FeatureTutorialOverlay.ConsumesInput &&
+            !WorkshopHudV2.DismissedThisFrame && !GamePersistence.SaveMenuUI.ConsumesInput &&
+            !SceneTransitionState.IsLoading && !VillageSpottedGrove.IsSneaking &&
+            !slip.Showing && Keyboard.current?.gKey.wasPressedThisFrame == true && pin == Errand.None && option != Errand.None)
+        {
+            order.PinOuting(option);
+            pin = order.CurrentOuting();
+        }
+        if (pin != tracked || suggestion != option || dirty)
+        {
+            suggestion = option;
+            tracked = pin;
+            bool following = tracked != Errand.None;
+            if (following || suggestion != Errand.None)
+            {
+                string lead = following ? (gameObject.scene.name == SceneTransitionState.WorldSceneName ? "顺路" : "先出门") : "可选";
+                outing.text = $"<color=#FFD78D>{lead}</color> · " + WorkshopJourney.Invitation(order, following ? tracked : suggestion) +
+                    (following ? "" : "    G  追踪");
+            }
+        }
+        float age = Time.unscaledTime - changedAt;
+        task.rectTransform.localScale = HandbookInk.ReduceMotion || age >= .34f ? Vector3.one :
+            Vector3.one * (1 + .032f * Mathf.Sin(age * Mathf.PI / .34f));
     }
 
     Transform FindTarget(WorkshopOrder order)
     {
-        // NPC 自身带有头顶光标，避免再叠一层屏幕光标。
-        if (order.CurrentPhase == WorkshopOrder.Phase.Village || order.CurrentPhase == WorkshopOrder.Phase.Home)
-            return null;
-        if (order.IsTeachingDay)
+        if (order.DayEnded) return null;
+        if (computer)
         {
-            if (!order.LessonPrepared || order.LessonAdviceGiven || order.TaughtLesson.HasValue || AilinLessonTalk.IsOpen)
-                return null;
-            return order.CurrentLesson switch
-            {
-                WorkshopOrder.LessonBeat.Scrape => bamboo != null ? bamboo.transform : null,
-                WorkshopOrder.LessonBeat.Weave => weaving != null ? weaving.transform : null,
-                WorkshopOrder.LessonBeat.Pattern => pattern != null ? pattern.transform : null,
-                _ => null
-            };
+            var door = WorkshopJourney.ExitFor(cue.Place, tracked, order.LessonPrepared);
+            if (door == SceneTransitionState.SpawnWorkshopNorth) return forestExit;
+            if (door == SceneTransitionState.SpawnWorkshopSouth) return streetExit;
         }
-        if (order.ReturnToZhou || order.NeedsThreadRepair || order.NeedsWarpRepair)
-            return null;
-        if (order.CurrentPhase == WorkshopOrder.Phase.NewOrder || order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
-            return computer != null ? computer.transform : null;
-        if (order.CurrentPhase != WorkshopOrder.Phase.Production || order.DayEnded)
-            return null;
-        if (order.CanCollectDried)
-            return drying != null ? drying.transform : null;
-        if (order.NeedsBamboo)
+        if (tracked != Errand.None) return null;
+        if (cue.Place == Stop.Grove && grove)
         {
-            if (forestTarget != null && !forestTarget.IsInteractable)
-                ConfigureForestTarget();
-            return forestTarget != null ? forestTarget.transform : null;
+            if (!grove.ActionTarget && (!forestTarget || !forestTarget.IsInteractable)) ConfigureForestTarget();
+            return ForestAim;
         }
-        if (order.GetStatus(WorkshopOrder.Stage.Pattern) == WorkshopOrder.StageStatus.Available)
-            return pattern != null ? pattern.transform : null;
-        if (order.GetStatus(WorkshopOrder.Stage.VermilionTrim) == WorkshopOrder.StageStatus.Available)
-            return trim != null ? trim.transform : null;
-        if (order.GetStatus(WorkshopOrder.Stage.BambooFinishing) != WorkshopOrder.StageStatus.Complete)
-            return bamboo != null ? bamboo.transform : null;
-        if (order.GetStatus(WorkshopOrder.Stage.Weaving) != WorkshopOrder.StageStatus.Complete)
-            return weaving != null ? weaving.transform : null;
-        if (order.GetStatus(WorkshopOrder.Stage.Lacquer) != WorkshopOrder.StageStatus.Complete)
-            return lacquer != null ? lacquer.transform : null;
-        return drying != null ? drying.transform : null;
-    }
-
-    string TeachingTask(WorkshopOrder order)
-    {
-        if (!order.CanTeachLesson)
-            return "艾琳已经启程，可以收工结算";
-        if (order.PaperLesson && order.LessonAdviceGiven)
-            return order.PaperStep switch
-            {
-                0 => "和艾琳交谈，提醒放平帘面、试捞",
-                1 => "找艾琳，揭下第一张纸",
-                2 => "找艾琳盖上村印",
-                _ => "与艾琳决定纸的去处"
-            };
-        if (order.LessonAdviceGiven)
-            return "把扎花帘交给艾琳";
-        if (!order.LessonPrepared)
-            return "去找艾琳";
-        if (AilinLessonTalk.IsOpen)
-            return "看完对艾琳的点评";
-        switch (order.CurrentLesson)
+        return cue.Place switch
         {
-            case WorkshopOrder.LessonBeat.Scrape:
-                if (bamboo != null && bamboo.IsLessonPupil)
-                    return "看艾琳刮青";
-                if (bamboo != null && bamboo.IsLessonDemo)
-                    return "先刮一道给艾琳看";
-                return "到篾竹台教艾琳刮青";
-            case WorkshopOrder.LessonBeat.Weave:
-                if (weaving != null && weaving.IsLessonPupil)
-                    return "看艾琳编素帘";
-                if (weaving != null && weaving.IsLessonDemo)
-                    return "先编一道给艾琳看";
-                return "到编帘台教艾琳编一道素帘";
-            case WorkshopOrder.LessonBeat.Pattern:
-                CurtainPatternDraft draft = order.PatternDraft;
-                bool atStation = pattern != null && pattern.IsOpen;
-                if (draft == null)
-                    return atStation ? "给艾琳选扎花" : "到纹样台教艾琳扎花";
-                if (draft.CanConfirm)
-                    return atStation ? "对样，确认艾琳的扎花帘" : "回纹样台对样";
-                if (draft.CompletedRows == 0)
-                    return atStation ? "先织一道给艾琳看" : "回纹样台，先织一道给艾琳看";
-                return atStation ? "按方向键扶梭，空格换层" : "回纹样台，帮艾琳扶梭";
-            default:
-                return "看完对艾琳的点评";
-        }
+            Stop.Computer when computer => computer.transform,
+            Stop.Bench when bamboo => bamboo.transform,
+            Stop.Loom when weaving => weaving.transform,
+            Stop.Brush when lacquer => lacquer.transform,
+            Stop.Rack when drying => drying.transform,
+            Stop.Pattern when pattern => pattern.transform,
+            Stop.Edge when trim => trim.transform,
+            _ => null
+        };
     }
 
     string TaskText(WorkshopOrder order)
     {
-        if (order.ReturnToZhou && order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit)
-            return "找院里的老周，选择三张帘的验收方式";
-        if (order.PendingTrial)
-            return "第一张已阴干，拿到院子让老周捞一张试纸";
-        if (order.IsTeachingDay && order.CurrentPhase == WorkshopOrder.Phase.Production)
-            return TeachingTask(order);
-        if (order.IsTeachingDay && order.CurrentPhase == WorkshopOrder.Phase.OrderComplete)
-            return "去找舅舅结算";
-        return order.CurrentPhase switch
-        {
-            WorkshopOrder.Phase.Opening => "序章",
-            WorkshopOrder.Phase.Village => "去和村口大爷说话",
-            WorkshopOrder.Phase.Home => "去院子找舅舅",
-            WorkshopOrder.Phase.NewOrder => $"去工坊电脑查看{order.DayName}订单",
-            WorkshopOrder.Phase.ReadyToSubmit => order.CollectorCurtainGrade is WorkshopOrder.QualityGrade.S or WorkshopOrder.QualityGrade.A
-                ? "可去电脑交单，或带罗纹帘找集市东头的富商"
-                : order.Days >= 4 ? "成品可以交付，回工坊电脑提交"
-                : $"{order.NextSheetStyle.Name} 可交付，回工坊电脑",
-            WorkshopOrder.Phase.OrderComplete when order.ZhouOrder => "老周已签收，可逛集市或收工",
-            WorkshopOrder.Phase.OrderComplete => "今日订单已交齐，可继续做帘或去集市",
-            WorkshopOrder.Phase.Complete => order.CanAdvanceDay ? "今日已结算" : "五天比试已结束",
-            _ => ProductionTarget(order)
-        };
-    }
-
-    static string ProductionTarget(WorkshopOrder order)
-    {
-        if (order.NeedsThreadRepair)
-            return "去院子找老周，把断掉的龟纹线补上";
-        if (order.HasThreadRepairBlank)
-            return "到纹样台，把这张旧帘改成扎花";
-        if (order.NeedsWarpRepair)
-            return "去院子找老周，压平翘边";
-        if (order.HasWarpRepairBlank)
-            return "到上漆边台，给这张帘收朱边青";
-        if (order.CanCollectDried)
-            return $"晾晒架上有 {order.RackReadyCount} 张阴干帘，按 E 收进背包";
-        if (order.NeedsBamboo)
-            return order.HarvestedStalks.Count >= BambooHarvest.HarvestCount
-                ? "今天的青竹已采完，明早竹林会长出新竹"
-                : "去竹林采青竹，或到集市买斑竹";
-        if (order.GetStatus(WorkshopOrder.Stage.Pattern) == WorkshopOrder.StageStatus.Available)
-            return $"到纹样台选「{CurtainPatternDesign.Get(order.NextSheetStyle.Pattern).Name}」";
-        if (order.GetStatus(WorkshopOrder.Stage.VermilionTrim) == WorkshopOrder.StageStatus.Available)
-            return $"到大漆台旁的上漆边台选「{order.NextSheetStyle.Name}」";
-        if (order.GetStatus(WorkshopOrder.Stage.Preparation) != WorkshopOrder.StageStatus.Complete)
-            return "带青竹回篾竹区完成劈竹与剐青";
-        if (order.GetStatus(WorkshopOrder.Stage.BambooFinishing) != WorkshopOrder.StageStatus.Complete)
-            return "在篾竹区完成过剑门与抽丝";
-        if (order.GetStatus(WorkshopOrder.Stage.Weaving) != WorkshopOrder.StageStatus.Complete)
-            return "到编帘台编帘";
-        if (order.GetStatus(WorkshopOrder.Stage.Lacquer) != WorkshopOrder.StageStatus.Complete)
-            return "到漆台给帘面刷大漆";
-        return order.IsDrying && !order.CanStartDrying ? $"等待阴干（最快 {order.RemainingDryingMinutes / 60:00}:{order.RemainingDryingMinutes % 60:00}）· {order.StreetHint}"
-            : "把漆帘放到晾晒架阴干";
+        if (gameObject.scene.name == SceneTransitionState.HomeSceneName && cue.Place != Stop.Wait && cue.Place != Stop.Clock)
+            return "先回院子 · " + cue.Line;
+        if (cue.Place == Stop.Grove && computer) return "从左上侧门出去，取一根青竹";
+        if (cue.Place == Stop.Grove && grove) return "找黄圈，点空格砍竹，再按空格捡起";
+        if (cue.Place == Stop.Bench && grove && order.Days == 1 && WorkshopInventory.TrackedCraft?.IsProcessingBamboo != true)
+            return "竹子够做一张了，回工坊篾竹台";
+        return cue.Line;
     }
 
     void ConfigureForestTarget()
     {
         forestTarget = null;
-        BambooHarvest forest = FindFirstObjectByType<BambooHarvest>();
-        if (forest == null)
-            return;
+        if (!grove) grove = FindFirstObjectByType<BambooHarvest>();
+        if (!grove) return;
         float nearest = float.PositiveInfinity;
-        foreach (ChopableBamboo stalk in forest.GetComponentsInChildren<ChopableBamboo>())
+        foreach (ChopableBamboo stalk in grove.GetComponentsInChildren<ChopableBamboo>())
         {
-            if (!stalk.CanChop && !stalk.CanPickup)
-                continue;
+            if (!stalk.IsInteractable) continue;
+            if (stalk.CanPickup) { forestTarget = stalk; break; }
             float distance = (stalk.transform.position - BambooHarvest.PathAnchor).sqrMagnitude;
-            if (distance >= nearest)
-                continue;
+            if (distance >= nearest) continue;
             nearest = distance;
             forestTarget = stalk;
         }
     }
 
     static Transform ConfigureDialogue(string npcName, WorkshopOrder.Phase phase, string[] lines,
-        string[] choices = null, bool allowDuringProduction = false, params string[] casualLines)
+        string[] choices = null, bool allowDuringProduction = false)
     {
         foreach (NpcCharacter npc in FindObjectsByType<NpcCharacter>(FindObjectsSortMode.None))
         {
@@ -540,8 +600,6 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
             if (phase == WorkshopOrder.Phase.Home)
                 dialogue.ConfigureReminder(WorkshopOrder.Phase.Village,
                     "舅舅：回来啦？先去<color=#FFD589>村口找大爷</color>打声招呼，再回来聊订单。");
-            if (casualLines != null && casualLines.Length > 0)
-                dialogue.ConfigureCasual(casualLines);
             interaction.Configure(dialogue, "按 E 交谈", interaction.InteractionRadius);
             interaction.ConfigureStoryPhase(phase, allowDuringProduction);
             return npc.transform;
@@ -586,15 +644,20 @@ public sealed class WorkshopOrderGuide : MonoBehaviour
                 new Vector3(.62f, .72f, .62f), new Color32(70, 126, 172, 255));
             CreatePrimitivePart(child.transform, PrimitiveType.Sphere, "Head", new Vector3(0f, .82f, 0f),
                 Vector3.one * .55f, new Color32(226, 184, 148, 255));
-            string line = day == 2 ? "小皮：我在找右边两个起针孔。"
-                : day == 3 ? "小皮：红绸到帘角得折平，再压牢。"
-                : "小皮：哼，才做了一张吗？";
+            string line = day switch
+            {
+                2 => "小皮：进纹样台前，我总要再翻一遍样稿。省得收针才看出拿错了。",
+                3 => "小皮：拐角别抢着走，贴牢了再推过去，边就不会翘。",
+                4 => "小皮：我昨儿找了半天薄角，最后把纸举到窗前，一眼就看清了。",
+                5 => "小皮：今天换你教人了。说慢点，我也想在旁边听听。",
+                _ => "小皮：帘上架了就能腾出手做下一张。你可别告诉七坨呀。"
+            };
             ConfigureRuntimeNpc(child, "小皮", line, 2.05f);
         }
 
-        if (GameObject.Find("小白") == null)
+        if (GameObject.Find("七坨") == null)
         {
-            GameObject dog = new GameObject("小白");
+            GameObject dog = new GameObject("七坨");
             dog.transform.position = uncleTransform.position + new Vector3(-2.17f, -.55f, -2.04f);
             dog.transform.rotation = Quaternion.Euler(0, 105, 0);
             CreatePrimitivePart(dog.transform, PrimitiveType.Capsule, "Body", Vector3.zero,

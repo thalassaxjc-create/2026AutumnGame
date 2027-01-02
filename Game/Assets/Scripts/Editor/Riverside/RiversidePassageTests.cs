@@ -171,11 +171,18 @@ namespace GuiLian.Riverside
                 Assert.IsNotNull(map, slot);
                 Assert.AreEqual(TextureWrapMode.Repeat, map.wrapMode, slot);
             }
+            // The tea lane uses the same stone, with an extra baked contact mask.
+            var tea = AssetDatabase.LoadAssetAtPath<Material>("Assets/NPRBakes/TeaLane_MossyRoad.mat");
+            Assert.IsNotNull(tea);
+            Assert.AreSame(material.shader, tea.shader);
+            Assert.IsNotNull(tea.GetTexture("_NPRWorldMask"));
+            foreach (string slot in new[] { "_BaseMap", "_BumpMap", "_OcclusionMap", "_MetallicGlossMap" })
+                Assert.AreSame(material.GetTexture(slot), tea.GetTexture(slot), slot);
             var lanes = streets.GetComponentsInChildren<MeshFilter>(true);
             Assert.That(lanes.Length, Is.GreaterThan(0));
             foreach (var lane in lanes)
             {
-                Assert.AreSame(material, lane.GetComponent<MeshRenderer>().sharedMaterial, lane.name);
+                Assert.That(lane.GetComponent<MeshRenderer>().sharedMaterial, Is.SameAs(material).Or.SameAs(tea), lane.name);
                 var mesh = lane.sharedMesh;
                 Assert.IsTrue(mesh.isReadable, mesh.name);
                 var uv = mesh.uv;
@@ -230,7 +237,7 @@ namespace GuiLian.Riverside
             CheckDirection("院门巷",new(-1.8f,-16.14f),new(.4f,-16.09f));
             foreach (var root in scene.GetRootGameObjects())
                 foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
-                    if (r.sharedMaterial == material)
+                    if (r.sharedMaterial == material || r.sharedMaterial == tea)
                         Assert.IsTrue(r.transform.IsChildOf(streets), r.name);
         }
 

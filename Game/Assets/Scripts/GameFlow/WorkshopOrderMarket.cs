@@ -60,12 +60,39 @@ public sealed partial class WorkshopOrder
     public bool CollectorVisiting => CanDoSideQuests && Days == collectorVisitDay;
     public bool CollectorAvailable => CollectorVisiting && !CollectorBoughtToday;
     public bool CollectorBoughtToday => collectorSaleDay == Days;
+    // Bits 0..7 are street jobs, 8..15 keep the outcomes without payment.
+    // Keep the single visit outcome in the same save record, not in a scene.
+    const int MatchedSwatches = 1 << 16;
+    internal const int SwatchReward = 15;
+    internal bool CanReadSwatches => CollectorAvailable && !running.HasValue && (festival.QuestBits & MatchedSwatches)==0;
+    internal CurtainPatternKind Swatch(int seat) => ((seat + Days) % 3) switch
+    {
+        0 => CurtainPatternKind.Turtle,
+        1 => CurtainPatternKind.Ribbed,
+        _ => CurtainPatternKind.SingleThread
+    };
+
+    internal bool TryReadSwatches(int seat, out bool correct)
+    {
+        correct = false;
+        if (!CanReadSwatches || seat is < 0 or > 2) return false;
+        GamePersistence.SaveSafety.StateChanging();
+        correct = Swatch(seat) == CurtainPatternKind.Ribbed;
+        festival.QuestBits |= MatchedSwatches;
+        if (correct) ChangeFunds(SwatchReward);
+        else Revision++;
+        Journal.AddEvent("富商的三张货签", (correct ? "我挑出了罗纹帘。富商把酬金压在货签底下。" :
+            "我把" + CurtainPatternDesign.Get(Swatch(seat)).Name + "认成了罗纹。富商把两张样帘叠起来，让我再看一眼。") +
+            "迎光看，罗纹的细线最密。富商另收 A 级及以上的罗纹帘，工坊的订单照旧。", announce: false, passive: true);
+        return true;
+    }
+
     public bool CanStealSpottedBamboo => CanVisitSpottedGrove && !spottedGroveHarvested && !theftAttemptResolved;
     internal bool GroveAttemptEnded => theftAttemptResolved || spottedGroveHarvested;
     public bool SpottedGroveHarvested => spottedGroveHarvested;
     public bool XiaoPiSabotaged => lastSabotageDay == Days;
     public bool BlackMarketOpen => CanDoSideQuests && Hour >= NightMarketOpeningHour;
-    public bool CanSabotageXiaoPi => CanDoSideQuests && Brightener > 0 && !XiaoPiSabotaged;
+    public bool CanSabotageXiaoPi => CanDoSideQuests && Brightener > 0 && !XiaoPiSabotaged && !TookBlank;
     public QualityGrade? CollectorCurtainGrade => BestRibbedCurtain()?.Grade;
 
     public bool AcceptTeaNotice()
@@ -96,6 +123,20 @@ public sealed partial class WorkshopOrder
         if (amount < 0 && Funds == 0) GrantTitle(Honor.Penniless);
         if (HasUpgradedKnife && HasAutomaticShuttle && HasDrawingComb) GrantTitle(Honor.Equipped);
         Revision++;
+    }
+
+    // No end-of-day trap if all six stalks were sold. A reserve stalk costs
+    // the buyback price, even if it takes the ledger below zero. The predicate
+    // goes false as soon as it reaches the bag.
+    internal bool CanTakeReserve => NeedsBamboo && !running.HasValue && !DayEnded &&
+        HarvestedStalks.Count >= BambooHarvest.HarvestCount && !PendingTrial && !TrialResolved;
+
+    internal bool TakeReserve()
+    {
+        if (!CanTakeReserve) return false;
+        ChangeFunds(-GreenBambooSalePrice);
+        GreenBambooBag.AddOne();
+        return true;
     }
 
     public bool TrySellGreenBamboo()
@@ -207,7 +248,7 @@ public sealed partial class WorkshopOrder
         collectorVisitDay = Days < LastStoryDay ? Days + 1 : 0;
         ChangeFunds(TeaNoticeReward);
         AdvanceTime(TeaNoticeMinutes);
-        Journal.AddEvent(TeaNoticeTitle(Days), "你帮茶摊写好告示，提醒乡亲们留心收古董的人。王老板付了茶水费。", announce: false);
+        Journal.AddEvent(TeaNoticeTitle(Days), "你帮茶摊写好告示，提醒乡亲们留心收古董的人。王老板付了茶水费。", announce: false, passive: true);
         return true;
     }
 
@@ -217,15 +258,18 @@ public sealed partial class WorkshopOrder
     public int CollectorOffer => BestRibbedCurtain() is { } item && item.Grade <= QualityGrade.A
         ? CollectorPrice(item) : 0;
 
+    public bool CanSellToCollector => CollectorAvailable && !running.HasValue && CollectorOffer > 0;
+
     public bool TrySellToCollector()
     {
-        if (!CollectorAvailable || running.HasValue)
+        if (!CanSellToCollector)
             return false;
         Curtain curtain = BestRibbedCurtain();
         if (curtain == null || curtain.Grade > QualityGrade.A)
             return false;
         int reward = CollectorPrice(curtain);
         curtainStock.Remove(curtain);
+        ForgetCurtainNotice(curtain.Id);
         collectorSaleDay = Days;
         CollectorSaleAmount = reward;
         ChangeFunds(reward);

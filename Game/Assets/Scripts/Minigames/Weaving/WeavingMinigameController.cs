@@ -108,9 +108,8 @@ public sealed class WeavingMinigameController : MonoBehaviour
     float[] beatTimes;
     float excerptStart;
     int musicDay;
-    bool musicClockActive;
+    bool musicClockActive, pauseOnStart;
     bool automaticShuttle, shortRound, staged, lessonMode, lessonPupil;
-    float earlyUntil;
 
     public bool IsOpen => phase != Phase.Closed;
     public bool IsLessonDemo => lessonMode && !lessonPupil && IsOpen;
@@ -145,7 +144,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
         }
     }
 
-    bool guide;
+    bool guide, firstLesson;
     const string GuideKey = "weaving.liveGuide";
 
     public void Open(Action onExitRequested, int day = 1, bool useAutomaticShuttle = false, bool challenge = false, bool story = false)
@@ -160,9 +159,9 @@ public sealed class WeavingMinigameController : MonoBehaviour
             return;
         }
 
-        earlyUntil = 0;
         shortRound = challenge && !lessonMode;
-        guide = story && day == 1 && !challenge && !lessonMode && !TutorialProgress.IsCompleted(GuideKey);
+        pauseOnStart = false;
+        firstLesson = guide = story && day == 1 && !challenge && !lessonMode && !TutorialProgress.IsCompleted(GuideKey);
         automaticShuttle = useAutomaticShuttle;
         exitRequested = onExitRequested;
         phase = Phase.Ready;
@@ -174,6 +173,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
                 canvasRoot.AddComponent<WeavingTablePreview>();
             canvasRoot.SetActive(true);
             table.Prepare(day, schedule, musicClip, excerptStart, shortRound, lessonMode, automaticShuttle);
+            table.OfferHelp(guide);
         }
         catch
         {
@@ -204,6 +204,8 @@ public sealed class WeavingMinigameController : MonoBehaviour
         if (canvasRoot) canvasRoot.SetActive(false);
     }
 
+    bool receiptArmed;
+
     void RequestExit()
     {
         if (exitRequested != null) exitRequested();
@@ -223,34 +225,50 @@ public sealed class WeavingMinigameController : MonoBehaviour
             RequestExit();
             return;
         }
-        if (earlyUntil > 0 && Time.unscaledTime > earlyUntil)
+        if (phase == Phase.Result)
         {
-            earlyUntil = 0;
-            table.EarlyExit(false);
+            table.UpdateReceipt();
+            var click = Mouse.current?.leftButton;
+            if (click?.wasPressedThisFrame == true) receiptArmed = true;
+            if (receiptArmed && click?.wasReleasedThisFrame == true)
+            {
+                receiptArmed = false;
+                UIClickAudio.PlayClick();
+                RequestExit();
+            }
+            return;
         }
         var keyboard = Keyboard.current;
+        if (phase == Phase.Playing && table.Paused)
+        {
+            if (table.PollPause(keyboard) == CraftPause.Decision.Finish)
+            {
+                if (ResultConfirmed != null && !lessonMode) FinishRound();
+                else RequestExit();
+            }
+            return;
+        }
         if (keyboard != null)
         {
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
                 if (phase == Phase.Playing && ResultConfirmed != null && !lessonMode)
                 {
-                    if (earlyUntil > 0) FinishRound();
-                    else
-                    {
-                        earlyUntil = Time.unscaledTime + 2.5f;
-                        table.EarlyExit(true);
-                    }
+                    table.Pause(musicClockActive, true);
                     return;
                 }
                 RequestExit();
                 return;
             }
-            bool confirm = keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame;
-            if (phase == Phase.Result && confirm)
+            bool confirm = keyboard.spaceKey.wasPressedThisFrame;
+            if (!lessonMode && phase == Phase.Ready && !confirm)
             {
-                RequestExit();
-                return;
+                if (keyboard.hKey.wasPressedThisFrame)
+                {
+                    guide = !guide;
+                    table.OfferHelp(guide);
+                }
+                table.FeelShuttle(keyboard);
             }
             if (!lessonPupil && phase == Phase.Ready && confirm)
             {
@@ -266,18 +284,34 @@ public sealed class WeavingMinigameController : MonoBehaviour
             bool finished = table.Tick(keyboard, musicClockActive, lessonPupil);
             if (guide && table.LiveGuideCompleted)
             {
-                TutorialProgress.MarkCompleted(GuideKey);
+                if (firstLesson) TutorialProgress.MarkCompleted(GuideKey);
                 guide = false;
             }
             if (finished) FinishRound();
         }
     }
 
+    void OnApplicationFocus(bool focused)
+    {
+        if (!focused && phase == Phase.Loading) pauseOnStart = true;
+        if (!focused && phase == Phase.Playing && table)
+            table.Pause(musicClockActive, ResultConfirmed != null && !lessonMode);
+    }
+
+    void OnApplicationPause(bool paused)
+    {
+        if (paused) OnApplicationFocus(false);
+    }
+
     void StartRound()
     {
         phase = Phase.Playing;
-        musicClockActive = table.Begin(lessonPupil, guide);
-
+        musicClockActive = table.Begin(lessonPupil, guide, ResultConfirmed != null && !lessonMode);
+        if (pauseOnStart)
+        {
+            pauseOnStart = false;
+            table.Pause(musicClockActive, ResultConfirmed != null && !lessonMode);
+        }
     }
 
     void FinishRound()
@@ -290,20 +324,19 @@ public sealed class WeavingMinigameController : MonoBehaviour
             if (!lessonPupil)
             {
                 lessonPupil = true;
-                AilinDanmaku.Play(canvasRoot.transform,
-                    "这怎么这么快", "两边要一起按吗", "这怎么这么难", "我跟不上梭", "结打在哪儿");
                 StartRound();
                 return;
             }
             string line = table.Woven < schedule.Length
-                ? "艾琳，等木梭进了圆环再按。中间有线结时，左右两边要一起按。"
-                : "艾琳，这一梭落得稳。就这样编。";
+                ? "艾琳，第二梭别急。看它落进环里，再接住。刚才的结你已经会打了。"
+                : "艾琳，我只替你接了三次梭。这三个结，都是你自己打的。";
             RequestExit();
             AilinLessonTalk.Show(line, () =>
                 WorkshopOrder.Current?.CompleteLessonPass(WorkshopOrder.LessonBeat.Weave));
             return;
         }
 
+        receiptArmed = false;
         phase = Phase.Result;
         var result = new WeavingResult
         {
@@ -325,7 +358,6 @@ public sealed class WeavingMinigameController : MonoBehaviour
             }
         }
         result.grade = CalculateGrade(result.accuracy, result.missCount, automaticShuttle);
-        earlyUntil = 0;
         table.ShowResult(result, ResultConfirmed != null);
         // Settle once at the end. Closing the receipt is navigation only.
         ResultConfirmed?.Invoke(result);
@@ -464,10 +496,20 @@ public sealed class WeavingMinigameController : MonoBehaviour
             }
             else side = symbol == 'B' ? Side.Both : symbol == 'F' || symbol == 'f' ? Side.F : Side.J;
             if (last) side = Side.Both;
+            // In the red-edge order, alternating three-shuttle runs fold back
+            // to the original hand. Preserve both the chart and its timings.
+            if (staged && musicDay == 3 && !shortRound && i >= 2 && rhythm.stage >= 2 &&
+                side != Side.Both && schedule[i-2].kind == side && schedule[i-1].kind != side &&
+                schedule[i-1].kind != Side.Both) back = true;
 
             // A pull must end before the next attack, including short-chart
             // runs. Give the full songs the same wrist travel as the preview.
-            bool pull = staged && side != Side.Both && char.IsLower(symbol) && gap >= WeavingTablePreview.MinPullGap;
+            // The paper mill tests the two edges on the fourth day. Stretch
+            // the last strand before a knot only when there is room to let go.
+            bool edge = !staged && !lessonMode && !last &&
+                (i == count - 2 || LessonOrRepair(i + 1, out _) == Side.Both);
+            bool pull = side != Side.Both && gap >= WeavingTablePreview.MinPullGap &&
+                (edge || (staged && char.IsLower(symbol)));
             float lead = shortRound ? .59f * rhythm.Approach :
                 Mathf.Lerp(.63f, .47f, i / (float)count) - (musicDay - 1) * .02f;
             schedule[i] = new Row
@@ -481,7 +523,7 @@ public sealed class WeavingMinigameController : MonoBehaviour
             // A hand change after a held stroke is a two-beat phrase, but
             // each beat is still judged independently on its own ring.
             if (i > 0 && schedule[i - 1].pullSeconds > 0f && schedule[i - 1].kind != side &&
-                schedule[i - 1].rhythm.stage == rhythm.stage)
+                (!staged || schedule[i - 1].rhythm.stage == rhythm.stage))
             {
                 schedule[i - 1].anchor = true;
                 schedule[i].sustain = true;

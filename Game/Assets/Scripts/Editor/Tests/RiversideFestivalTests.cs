@@ -35,7 +35,7 @@ public sealed class RiversideFestivalTests
     void Reload() => order = WorkshopOrder.RestoreSnapshot(order.CaptureSnapshot(),settings);
 
     [TestCase(true,470)]
-    [TestCase(false,390)]
+    [TestCase(false,470)] // Older callers also settle the three sheets together.
     public void NewSheetCannotBeReplacedByInventory(bool together, int reward)
     {
         Morning(1);

@@ -31,6 +31,44 @@ public sealed class ComputerOrderView : MonoBehaviour
     int displayedStockRevision = -1;
     int displayedCurtainRevision = -1;
     int renderedDay = -1;
+    Button accept;
+
+    bool paperReady;
+    static readonly Color32 Brown = new(59,39,27,255);
+    static readonly Color32 Pine = new(24,66,56,255);
+    static readonly Color32 Seal = new(131,43,23,255);
+
+    // Coordinates follow the computer illustration's 3840 x 2160 design grid.
+    void PreparePaper()
+    {
+        if (paperReady) return;
+        paperReady = true;
+        overview.color = progressLabel.color = Brown;
+        target.color = Pine;
+        orderTitle.color = Brown;
+        details.color = Pine;
+        requirements.color = Brown;
+        requirements.lineSpacing = 21;
+        details.lineSpacing = 16;
+        target.lineSpacing = 14;
+        var samplesRect = (RectTransform)sampleArea.transform;
+        samplesRect.anchoredPosition = new Vector2(2317,-878);
+        sampleArea.GetComponent<Image>().color = new Color32(211,181,124,66);
+        details.rectTransform.anchoredPosition = new Vector2(2320,-656);
+        details.rectTransform.sizeDelta = new Vector2(1070,210);
+        details.enableAutoSizing = true;
+        details.fontSizeMin = 34;
+        details.fontSizeMax = 48;
+        requirements.rectTransform.sizeDelta = new Vector2(1070,300);
+        requirements.enableAutoSizing = true;
+        requirements.fontSizeMin = 39;
+        requirements.fontSizeMax = 52;
+        noSample.rectTransform.sizeDelta = samplesRect.sizeDelta;
+        progressFill.color = Pine;
+        ((RectTransform)submit.transform).anchoredPosition = new Vector2(2590,-1592);
+        DialogueInk.Style(submit,true);
+        submit.GetComponentInChildren<TMP_Text>(true).color = DialogueInk.Ivory;
+    }
 
     void EnsureSamples()
     {
@@ -76,6 +114,7 @@ public sealed class ComputerOrderView : MonoBehaviour
                 HideStepsFrom(0);
                 sampleArea.SetActive(false);
                 submit.gameObject.SetActive(false);
+                if (accept) accept.gameObject.SetActive(false);
                 ClearReport();
             }
             return;
@@ -84,6 +123,7 @@ public sealed class ComputerOrderView : MonoBehaviour
             displayedStockRevision == WorkshopInventory.Revision && displayedCurtainRevision == order.CurtainRevision)
             return;
 
+        PreparePaper();
         bool changedDay = displayedOrder != order || renderedDay != order.Days;
         displayedOrder = order;
         displayedRevision = order.Revision;
@@ -98,7 +138,7 @@ public sealed class ComputerOrderView : MonoBehaviour
         screen.SetDay(order.Days);
         overview.text = order.DayName + " · 订单进度";
         target.text = PhaseLabel(order);
-        orderTitle.text = order.ZhouOrder || order.PaperLesson ? order.OrderName : $"{order.OrderName} × {order.RequiredSheets}";
+        orderTitle.text = WorkshopJourney.SheetTitle(order);
         requirements.text = Requirements(order);
         details.text = Instructions(order);
 
@@ -109,11 +149,22 @@ public sealed class ComputerOrderView : MonoBehaviour
         progressFill.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 1020f * fraction);
         progressFill.gameObject.SetActive(fraction > 0f);
         progressLabel.text = $"已交 {order.DeliveredCount}/{order.RequiredSheets} 张  ·  {Mathf.RoundToInt(fraction * 100f)}%";
+        bool accepting = order.CurrentPhase == WorkshopOrder.Phase.NewOrder;
+        if (accepting && !accept)
+        {
+            accept = Instantiate(submit, submit.transform.parent, false);
+            accept.name = "接下这单";
+            accept.GetComponentInChildren<TMP_Text>(true).text = "接下这单";
+            accept.onClick = new Button.ButtonClickedEvent();
+            accept.onClick.AddListener(Accept);
+        }
+        if (accept) accept.gameObject.SetActive(accepting);
         submit.gameObject.SetActive(order.CurrentPhase == WorkshopOrder.Phase.ReadyToSubmit &&
             !order.DayEnded && !order.ZhouOrder && !order.PendingTrial && !order.IsTeachingDay);
 
         EnsureSamples();
-        bool hasSample = !order.ZhouOrder && order.Days is >= 2 and <= 4;
+        bool hasSample = !order.ZhouOrder && order.Days is >= 1 and <= 4;
+        if (order.ZhouOrder) noSample.text = "新帘试捞　·　旧帘修补\n院里交给老周";
         sampleArea.SetActive(!order.IsTeachingDay);
         noSample.gameObject.SetActive(!hasSample && !order.IsTeachingDay);
         for (int i = 0; i < samples.Length; i++)
@@ -128,8 +179,10 @@ public sealed class ComputerOrderView : MonoBehaviour
                 samples[i].Show(style.Pattern, isSample: true, showGuide: false, finish: style.Edge);
 
             string status = order.IsSheetDelivered(i) ? "已交付" : order.IsSheetReady(i) ? "可交付" : "待制作";
-            sampleLabels[i].text = $"{style.Name}\n{status}";
+            string label = order.Days == 1 ? (i == 0 ? "第一张素帘" : "第二张素帘") : style.Name;
+            sampleLabels[i].text = $"{label}\n{status}";
             sampleLabels[i].color = status == "待制作" ? WorkshopStoryUI.Ink : WorkshopStoryUI.Green;
+            samples[i].canvasRenderer.SetAlpha(order.IsSheetDelivered(i) ? .47f : 1f);
         }
     }
 
@@ -139,24 +192,33 @@ public sealed class ComputerOrderView : MonoBehaviour
             return order.CustomerNotes;
 
         if (order.ZhouOrder) return "新素帘 ×1　旧帘 ×2\n分开 390 元　整批 350 元\n均达 B 级另奖 120 元";
-        string items = order.Days == 1 ? "小尺寸 · 无纹样 · 原边"
-            : $"{order.RequestedSheet(0).Name} ×1\n{order.RequestedSheet(1).Name} ×1";
-        return $"{order.DayName}订单\n{items}\n基础报酬  {order.BasePrice} 元／张";
+        string items = order.Days switch
+        {
+            1 => "纸坊要试捞新纸。先做一张素帘。\n刷漆阴干，收回背包就能交。",
+            2 => "阴干后去纹样台。\n顺序随你，两种花纹各交一张。",
+            3 => "阴干后去上漆边台。\n先选样，再沿着四边收口。",
+            _ => "一张补线，一张压边。"
+        };
+        return $"{items}\n每张基准价 {order.BasePrice} 元 · 按品相结算";
     }
 
     static string Instructions(WorkshopOrder order)
     {
         if (order.IsTeachingDay)
             return order.PaperLesson ? "教刮青和编帘，捞纸后当面交接。" : "带艾琳到篾竹台、编帘台和纹样台。完成后当面交接，由舅舅结算。";
+        if (order.CurrentPhase is WorkshopOrder.Phase.Production or WorkshopOrder.Phase.ReadyToSubmit or WorkshopOrder.Phase.OrderComplete)
+            return WorkshopJourney.Resolve(order).Line + "。";
         if (order.RackReadyCount > 0)
-            return $"还有 {order.RackReadyCount} 张帘已阴干。到晾晒架旁按 E 收入背包，再加工或交付。";
+            return "架上已有干帘，先收回来看看。";
         if (order.Days == 4)
             return order.ZhouOrder ? order.CustomerNotes : "找老周领退修帘。补断线后做扎花，压翘边后做朱边青。";
-        if (order.IsPatternOrder)
-            return "备好两张阴干素帘，到纹样台分别选龟纹与单丝路。";
-        if (order.RequiresVermilionTrim)
-            return "备好两张阴干素帘，到上漆边台分别选朱边青与深褐。";
-        return "阴干后到晾晒架按 E 收帘，再回电脑逐张交付两张素帘。";
+        if (order.AvailableOrderCurtains > 0) return "背包里已有合样的成品，接单后就能交。";
+        if (order.CanUsePatternStation && order.IsPatternOrder) return "背包已有素帘，可以直接上纹样台。";
+        if (order.CanUseTrimStation && order.RequiresVermilionTrim) return "背包已有素帘，可以直接去包边。";
+        if (order.IsDrying || order.HasBamboo || order.WovenCurtains > 0 || order.CanStartDrying ||
+            WorkshopInventory.TotalThreads >= BambooCraftProgress.ThreadsPerBatch)
+            return "接下订单，手边的材料和半成品都能接着用。";
+        return "先去竹林砍一根青竹。倒下后记得捡起来。";
     }
 
     int DrawSteps(WorkshopOrder order)
@@ -235,9 +297,12 @@ public sealed class ComputerOrderView : MonoBehaviour
             WorkshopOrder.StageStatus.Available => "可进行",
             _ => "未开始"
         };
-        stepLabels[index].text = $"{name}    {label}";
-        completedMarkers[index].color = status == WorkshopOrder.StageStatus.Complete
-            ? new Color32(113, 166, 148, 255) : Color.white;
+        bool pending = status == WorkshopOrder.StageStatus.Locked;
+        bool live = status is WorkshopOrder.StageStatus.InProgress or WorkshopOrder.StageStatus.Available;
+        stepLabels[index].text = pending ? name : name + "    " + label;
+        stepLabels[index].color = live ? Seal : pending ? Brown : Pine;
+        completedMarkers[index].color = live ? Seal : pending ? new Color32(103,74,45,116) : Pine;
+        completedMarkers[index].rectTransform.localScale = pending ? Vector3.one * .58f : Vector3.one;
     }
 
     void HideStepsFrom(int index)
@@ -248,7 +313,7 @@ public sealed class ComputerOrderView : MonoBehaviour
 
     static string PhaseLabel(WorkshopOrder order) => order.CurrentPhase switch
     {
-        WorkshopOrder.Phase.NewOrder => "查看后离开电脑，开始接单",
+        WorkshopOrder.Phase.NewOrder => "点「接下这单」或按 Esc 接单",
         WorkshopOrder.Phase.ReadyToSubmit when order.ZhouOrder => "回院里请老周验收三张帘",
         WorkshopOrder.Phase.ReadyToSubmit => "已有符合要求的成品，可交付",
         WorkshopOrder.Phase.OrderComplete => "今日订单已全部交付",
@@ -256,9 +321,17 @@ public sealed class ComputerOrderView : MonoBehaviour
         WorkshopOrder.Phase.Production when order.PendingTrial => "送新帘回院里试捞",
         WorkshopOrder.Phase.Production when order.ZhouOrder => $"一新两旧 · 已验修 {order.TrialProgress}/3 张",
         WorkshopOrder.Phase.Production when order.PaperLesson => "跟艾琳当面完成教学",
-        WorkshopOrder.Phase.Production => $"制作中 · 待交 {order.AvailableOrderCurtains} 张",
+        WorkshopOrder.Phase.Production => $"正在做第 {order.CurrentSheetNumber} 张 · {order.NextSheetStyle.Name}",
         _ => "等待接单"
     };
+
+    void Accept()
+    {
+        var order = WorkshopOrder.Current;
+        if (order == null || order != displayedOrder || order.CurrentPhase != WorkshopOrder.Phase.NewOrder) return;
+        order.ReadOrder();
+        screen.RequestClose();
+    }
 
     public void Submit()
     {
@@ -269,10 +342,10 @@ public sealed class ComputerOrderView : MonoBehaviour
         Refresh(order);
         bool allDelivered = order.DeliveredCount == order.RequiredSheets;
         settlementTitle.text = allDelivered ? "今日订单已全部交付" : $"第 {order.DeliveredCount} 张已交付";
-        settlementText.text = WorkshopStoryUI.SheetDetails(order.LastDelivery.Value, order.DeliveredCount) +
+        settlementText.text = WorkshopStoryUI.SheetDetails(order.LastDelivery.Value, order.DeliveredCount, order.BasePrice) +
             $"\n\n今日已交 {order.DeliveredCount}/{order.RequiredSheets} 张，当日净收入 {order.TodayIncome:+0;-0;0} 元" +
             (order.BatchBonus > 0 ? $"\n整批验收奖励 +{order.BatchBonus} 元" : "") +
-            (allDelivered ? "\n还可以去集市交易，收工时点屏幕左上角。" : "");
+            (allDelivered ? "\n这单交齐了。点时钟收工，或去街上逛逛。" : "\n接下来 · " + WorkshopJourney.Resolve(order).Line);
         if (order.SignedIndex >= 0) settlementText.text += "\n制帘人　" + order.Signature;
         settlement.SetActive(true);
     }

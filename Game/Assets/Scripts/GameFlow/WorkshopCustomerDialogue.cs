@@ -1,16 +1,10 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogueEntryPoint, IDialogueAvailability
 {
-    static readonly int[] StitchRoute = { 0, 1, 3, 2 };
-    static readonly string[] Corners = { "左上", "右上", "左下", "右下" };
-
     VillageActivityView view;
-    int stitchCount;
-    int clamps;
-    bool frameTurned;
+    RepairDiagram repair;
     Action closed;
     CursorLockMode previousLock;
     bool previousVisibility;
@@ -77,25 +71,25 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
 
     void ShowStitchRepair(WorkshopOrder order, string feedback = "")
     {
-        view.SetContent("返修 · 补断线",
-            "<color=#FFD589>左上起针</color>，再穿右上、右下、左下，收线。" +
-            $"\n已接 {stitchCount}/{StitchRoute.Length} 孔。" + feedback);
-        for (int i = 0; i < Corners.Length; i++)
+        view.SetContent("返修 · 补断线", "沿断口补回原来的龟纹。" + feedback);
+        StartMending(order, true);
+    }
+
+    void StartMending(WorkshopOrder order, bool thread)
+    {
+        if (order.MinutesUntilClose <= 10)
         {
-            int corner = i;
-            view.SetOption(i, Corners[i] + "孔", () =>
-            {
-                if (stitchCount == StitchRoute.Length || corner != StitchRoute[stitchCount])
-                    ShowStitchRepair(order, "　针脚偏了，检查下一孔。");
-                else
-                {
-                    stitchCount++;
-                    ShowStitchRepair(order);
-                }
-            });
+            view.SetBody("天快黑了，今天来不及修这张帘了。");
+            return;
         }
-        view.SetClear(() => { stitchCount--; ShowStitchRepair(order); }, stitchCount > 0, "退回一针");
-        view.SetPrimary("收线并检查", () => FinishThread(order), stitchCount == StitchRoute.Length);
+        if (!repair)
+            repair = RepairDiagram.Create(view.Root.transform);
+        repair.Show(order, thread, view.SetBody, () =>
+        {
+            if (order != WorkshopOrder.Current || closed == null) return;
+            if (thread) FinishThread(order);
+            else FinishWarp(order);
+        });
     }
 
     void FinishThread(WorkshopOrder order)
@@ -105,46 +99,14 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
             ShowStitchRepair(order, "\n今天剩下的时间不够补线了。");
             return;
         }
-        stitchCount = 0;
-        if (order.ZhouOrder) { ShowClampRepair(order, "\n断线接好了，这是第二张旧帘。"); return; }
+        if (order.ZhouOrder) { ShowClampRepair(order); return; }
         view.SetContent("断线补上了", "老周：线顺着原来的龟纹接回去了。拿到纹样台，把这张改成扎花，再交到电脑上。");
     }
 
     void ShowClampRepair(WorkshopOrder order, string feedback = "")
     {
-        int raised = frameTurned ? (1 << 1) | (1 << 3) : (1 << 0) | (1 << 2);
-        bool ready = frameTurned && clamps == raised;
-        string where = frameTurned ? "右上和右下" : "左上和左下";
-        string body = ready
-            ? $"翘边跟着帘走到了{where}，夹子也在这两角上。是帘松了，把松边拉平。"
-            : frameTurned
-                ? $"转过来以后，翘边在{where}。夹子要跟着帘一起走。取下夹子，只夹现在翘着的两角。"
-                : "左上和左下翘着。先夹住这两个角，再转半圈，看翘边跟不跟着帘走。";
-        view.SetContent("返修 · 压平翘边", body + feedback);
-        for (int i = 0; i < Corners.Length; i++)
-        {
-            int corner = i;
-            bool up = (raised & (1 << corner)) != 0;
-            bool held = (clamps & (1 << corner)) != 0;
-            view.SetOption(corner, Corners[corner] + (up ? " · 翘" : " · 平") + (held ? " · 已夹住" : " · 放夹子"), () =>
-            {
-                clamps ^= 1 << corner;
-                ShowClampRepair(order);
-            });
-        }
-        view.SetOption(4, "转半圈", () =>
-        {
-            int rotated = 0;
-            for (int i = 0; i < Corners.Length; i++)
-                if ((clamps & (1 << i)) != 0)
-                    rotated |= 1 << (3 - i);
-            clamps = rotated;
-            frameTurned = !frameTurned;
-            ShowClampRepair(order);
-        });
-        view.SetClear(() => { clamps = 0; ShowClampRepair(order); }, clamps != 0, "取下夹子");
-        if (ready)
-            view.SetPrimary("把松边拉平", () => FinishWarp(order));
+        view.SetContent("返修 · 压平翘边", "把第二张旧帘铺平。" + feedback);
+        StartMending(order, false);
     }
 
     void FinishWarp(WorkshopOrder order)
@@ -154,8 +116,6 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
             ShowClampRepair(order, "\n今天剩下的时间不够收边了。");
             return;
         }
-        clamps = 0;
-        frameTurned = false;
         if (order.ZhouOrder) { Zhou(order, "翘边压平了。"); return; }
         view.SetContent("翘边压平了", "老周：松边拉平了。拿到上漆边台，收一圈朱边青，再交到电脑上。");
     }
@@ -211,11 +171,13 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
     void FinishLesson(WorkshopOrder.PaperDestination destination)
     {
         var order = WorkshopOrder.Current;
+        int before = order.Funds;
         if (!order.TryFinishLesson(destination))
         {
             Close();
             return;
         }
+        if (order.Funds > before) WorkshopReceipt.Show("授艺礼", order.Funds - before);
         if (order.PaperLesson)
         {
             view.SetContent("一纸留念", order.PaperDestinationText + "\n回院找舅舅结算五天的账吧。");
@@ -231,8 +193,6 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
         if (closed == null)
             return;
         UpdatePull();
-        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
-            Close();
     }
 
     void OnDisable() => Close();
@@ -241,7 +201,9 @@ internal sealed partial class WorkshopCustomerDialogue : MonoBehaviour, IDialogu
     {
         if (closed == null)
             return;
-        pulling = peeling = false;
+        pulling = peeling = gripping = false;
+        if (repair) repair.gameObject.SetActive(false);
+        if (vat) vat.gameObject.SetActive(false);
         if (sampleImage) sampleImage.gameObject.SetActive(false);
         if (sheet) sheet.gameObject.SetActive(false);
         view.Root.SetActive(false);

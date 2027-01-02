@@ -62,6 +62,13 @@ public sealed partial class BambooCraftProgress
     public bool DangerWarning => dangerPhase == 1;
     public bool DangerActive => dangerPhase == 2;
     public const float MaximumSafeTension = .94f;
+    public const float QuickPullMin = .18f, QuickPullMax = .50f;
+    const float PullTensionPerSecond = .3f;
+    // The difference is zero on a single uninterrupted pull. Taking up slack after
+    // yielding the wrist enables a quicker pull. Both inputs survive old saves.
+    public bool HasYielded => DrawProgress * DrawingSeconds * PullTensionPerSecond - Tension >= .12f;
+    public bool QuickPull => Stage == Step.Drawing && !DrawNeedsRelease && HasYielded &&
+        Tension >= QuickPullMin && Tension <= QuickPullMax;
     const float FraySeconds = .35f;
     public float FrayProgress => Mathf.Clamp01(unsafePullTime / FraySeconds);
     public bool DrawNeedsRelease { get; private set; }
@@ -139,7 +146,7 @@ public sealed partial class BambooCraftProgress
         DrawErrors = 0;
         DrawNeedsRelease = false;
         Array.Clear(goodRodOutputs, 0, goodRodOutputs.Length);
-        BeginFlight();
+        BeginFeed();
         return true;
     }
 
@@ -167,25 +174,25 @@ public sealed partial class BambooCraftProgress
         return true;
     }
 
-    public void TickFinishing(float deltaTime, bool tap, bool pulling)
+    public void TickFinishing(float deltaTime, bool feed, bool pulling)
     {
         if (!IsGateStage && Stage != Step.Drawing) return;
         if (deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
-        // A press is an impulse, even when one input frame needs many physics steps.
         if (Stage == Step.GatePassing)
         {
-            if (tap) LiftTip();
-            if (!InFlight) return;
+            if (HitAge < 1) HitAge += deltaTime;
+            if (feed) FeedStrip(Mathf.Min(deltaTime,.25f) / (WideBlade ? 1.45f : 1.85f),0);
+            else PauseFeed();
+            return;
         }
         float remaining = Mathf.Min(deltaTime, .25f);
         while (remaining > .00001f)
         {
             float dt = Mathf.Min(remaining, 1f / 120f);
             remaining -= dt;
-            if (Stage == Step.GatePassing) TickGate(dt);
-            else if (Stage == Step.GateResult)
+            if (Stage == Step.GateResult)
             {
-                flightTime += dt;
+                HitAge += dt;
                 if (HitAge >= .42f) Stage = Step.DrawingReady;
             }
             else if (Stage == Step.Drawing) TickDrawing(dt, pulling);
@@ -219,7 +226,7 @@ public sealed partial class BambooCraftProgress
             return;
         }
         if (DrawNeedsRelease) return;
-        Tension = Mathf.Min(1, Tension + dt * .30f);
+        Tension = Mathf.Min(1, Tension + dt * PullTensionPerSecond);
         bool unsafePull = Tension >= MaximumSafeTension || (DangerActive && Tension >= DangerMin && Tension <= DangerMax);
         unsafePullTime = unsafePull ? unsafePullTime + dt : Mathf.Max(0, unsafePullTime - dt * 2);
         if (unsafePullTime >= FraySeconds)
@@ -229,7 +236,7 @@ public sealed partial class BambooCraftProgress
             Say("张力过高，纤维受损！松开空格，等张力降到 24% 以下再继续");
             return;
         }
-        DrawProgress = Mathf.Min(1, DrawProgress + dt / DrawingSeconds);
+        DrawProgress = Mathf.Min(1, DrawProgress + dt * (QuickPull ? 1.6f : 1f) / DrawingSeconds);
         if (DrawProgress < 1) return;
         int defective = Mathf.Min(DrawingYield, drawingDefectiveInput + DrawErrors * 5);
         BatchRejects += defective;
@@ -255,19 +262,27 @@ public sealed partial class BambooCraftProgress
     {
         usedDefective = false;
         usedSpotted = false;
+        if (!TrySelectThreads(count, out var batch))
+            return false;
+        usedDefective = batch.flawed;
+        usedSpotted = batch.spotted == count;
+        RemoveThreads(batch.plainGood, count - batch.spotted - batch.plainGood,
+            batch.spottedGood, batch.spotted - batch.spottedGood);
+        return true;
+    }
+
+    // Share the actual bill of materials between the loom prompt and the debit.
+    internal bool TrySelectThreads(int count, out (int plainGood, int spottedGood, int spotted, bool flawed) batch)
+    {
+        batch = default;
         if (count <= 0 || TotalThreads < count)
             return false;
-
         // A full spotted batch is used first. Incomplete batches can be combined.
         int spotted = SpottedThreads >= count ? count : Mathf.Max(0, count - (TotalThreads - SpottedThreads));
         int plain = count - spotted;
         int spottedGood = Mathf.Min(spotted, spottedGoodThreads);
         int plainGood = Mathf.Min(plain, ThreadCount - spottedGoodThreads);
-        int spottedDefective = spotted - spottedGood;
-        int plainDefective = plain - plainGood;
-        usedDefective = spottedDefective + plainDefective > 0;
-        usedSpotted = spotted == count;
-        RemoveThreads(plainGood, plainDefective, spottedGood, spottedDefective);
+        batch = (plainGood, spottedGood, spotted, plainGood + spottedGood < count);
         return true;
     }
 
@@ -303,5 +318,36 @@ public sealed partial class BambooCraftProgress
             DismissResult();
         else
             Revision++;
+    }
+}
+
+public sealed partial class WorkshopOrder
+{
+    internal int DefectiveRatePercent => Mathf.RoundToInt(settings.defectiveMaterialMultiplier * 100);
+}
+
+public static partial class WorkshopInventory
+{
+    // The prompt can be queried every frame. Cache only immutable text, never a craft or order.
+    static int lastThreadMix, lastThreadRate;
+    static string cachedWeavingHint;
+
+    public static string WeavingCostHint()
+    {
+        const int count = BambooCraftProgress.ThreadsPerBatch;
+        if (TrackedCraft == null || !TrackedCraft.TrySelectThreads(count, out var batch))
+            return "竹丝不足100根，先去篾竹台";
+        int mix = batch.spotted == count ? 2 : batch.spotted > 0 ? 1 : 0;
+        int rate = batch.flawed ? WorkshopOrder.Current?.DefectiveRatePercent ?? 80 : -1;
+        if (cachedWeavingHint != null && mix == lastThreadMix && rate == lastThreadRate)
+            return cachedWeavingHint;
+
+        lastThreadMix = mix;
+        lastThreadRate = rate;
+        string cost = mix == 2 ? $"消耗{count}斑竹丝 · 订单基准价翻倍"
+            : mix == 1 ? $"消耗{count}竹丝 · 混用不翻倍" : $"消耗{count}竹丝";
+        cachedWeavingHint = !batch.flawed ? cost : cost +
+            (rate == 80 ? " · 含残丝，八折" : $" · 含残丝，按{rate}%结算");
+        return cachedWeavingHint;
     }
 }

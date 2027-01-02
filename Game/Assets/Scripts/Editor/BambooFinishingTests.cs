@@ -41,7 +41,7 @@ public class BambooFinishingTests
         view.SetFlowPresentation(0, 1, false);
         view.Refresh();
         Assert.That(action.isActiveAndEnabled, Is.True);
-        Assert.That(action.text, Does.Contain("空格"));
+        Assert.That(action.text, Does.Contain("左键").And.Contain("向右").And.Not.Contain("空格"));
         Assert.That(action.fontStyle, Is.EqualTo(FontStyle.Bold));
         PassGates(model);
         Assert.That(model.Stage, Is.EqualTo(BambooCraftProgress.Step.DrawingReady));
@@ -73,23 +73,18 @@ public class BambooFinishingTests
     }
 
     [Test]
-    public void FirstGateCueLeadsToCleanCrossing()
+    public void FirstPushStopsOnReleaseAndKeepsCutStock()
     {
         var model = Ready();
         Assert.IsTrue(model.Advance());
-        var cue = typeof(BambooCraftProgress).GetProperty("NeedsGuideLift",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        int lifts = 0;
-        for (int i = 0; i < 200 && model.GatesCompleted == 0; i++)
-        {
-            bool tap = !model.InFlight || (bool)cue.GetValue(model);
-            if (tap) lifts++;
-            model.TickFinishing(.016f, tap, false);
-        }
-        Assert.Greater(lifts, 1);
-        Assert.AreEqual(1, model.GatesCompleted);
-        Assert.IsFalse(model.GateDamaged);
-        Assert.IsFalse((bool)cue.GetValue(model));
+        model.FeedStrip(.19f,0);
+        Assert.That(model.GatesCompleted, Is.EqualTo(1));
+        Assert.That(model.GateDamaged, Is.False);
+        model.TickFinishing(.2f,false,false);
+        Assert.IsFalse(model.Feeding);
+        model.FeedStrip(-.1f,0);
+        Assert.That(model.FeedProgress,Is.EqualTo(.19f));
+        Assert.That(model.RodCount,Is.EqualTo(16));
     }
 
     [Test]
@@ -119,7 +114,7 @@ public class BambooFinishingTests
             ? (pieceRoll++ < defectivePieces ? 0f : .99f) : .5f, () => bambooStock > 0 && bambooStock-- > 0);
         PrepareFine(model, defectivePieces);
         Assert.That(bambooStock, Is.Zero);
-        Assert.That(model.Advance(), Is.True, "Space must enter the gates after all four pieces are scraped.");
+        Assert.That(model.Advance(), Is.True, "Work must advance to the blade after all four pieces are scraped.");
         Assert.That(model.Stage, Is.EqualTo(BambooCraftProgress.Step.GatePassing));
         Assert.That(model.InheritedDefectivePieces, Is.EqualTo(defectivePieces));
         Assert.That(model.ProcessedPieceCount, Is.Zero);
@@ -139,7 +134,7 @@ public class BambooFinishingTests
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(3)]
-    public void UpgradedKnifeUsesOneScrapeAndFiveWiderGatesThenConservesBothDrawingGroups(int defectivePieces)
+    public void UpgradedKnifeUsesOneScrapeAndWiderGuideThenConservesBothDrawingGroups(int defectivePieces)
     {
         int pieceRoll = 0;
         var model = new BambooCraftProgress(() => pieceRoll < BambooCraftProgress.PiecesPerBatch
@@ -150,7 +145,7 @@ public class BambooFinishingTests
         Assert.That(model.ScrapingPiecesThisRound, Is.EqualTo(4));
         Assert.That(model.BeginGates(), Is.True);
         Assert.That(model.GatePassCount, Is.EqualTo(5));
-        Assert.That(model.OpeningRadius(0), Is.GreaterThan(.205f));
+        Assert.That(model.GuideClearance, Is.GreaterThan(.2f));
         PassGates(model);
         Assert.That(model.GatesCompleted, Is.EqualTo(5));
         Assert.That(model.RodCount + model.DefectiveRodCount, Is.EqualTo(100));
@@ -161,72 +156,54 @@ public class BambooFinishingTests
     }
 
     [Test]
-    public void TapStartsFlightOnceAndSliverFallsWithoutAnotherPress()
+    public void OnlyFeedDistanceAdvancesTheBlade()
     {
         var model = Ready(); model.BeginGates();
-        for (int i = 0; i < 15; i++) model.TickFinishing(.1f, false, false);
-        Assert.That(model.FlightTime, Is.Zero);
-        model.TickFinishing(.2f, true, true);
-        Assert.That(model.PieceY, Is.EqualTo(.621f).Within(.001f));
-        model.TickFinishing(.25f, false, true);
-        Assert.That(model.VerticalSpeed, Is.LessThan(0));
-        float falling = model.PieceY;
-        model.TickFinishing(.1f, false, true);
-        Assert.That(model.PieceY, Is.LessThan(falling));
-        model.TickFinishing(.1f, true, true);
-        Assert.That(model.PieceY, Is.GreaterThan(falling));
+        for (int i=0;i<20;++i) model.TickFinishing(.1f,false,true);
+        Assert.That(model.FeedProgress,Is.Zero);
+        model.TickFinishing(.1f,true,false);
+        float start = model.FeedProgress;
+        Assert.That(start,Is.GreaterThan(0));
+        for (int i=0;i<40;++i) model.TickFinishing(.1f,false,false);
+        Assert.AreEqual(start,model.FeedProgress);
+        Assert.AreEqual(.5f,model.PieceY);
+        Assert.IsFalse(model.Feeding);
     }
 
-    [Test]
-    public void ContinuousCourseTightensAndAcceleratesWithoutIntermediateStops()
+    [TestCase(1)]
+    [TestCase(60)]
+    [TestCase(300)]
+    public void OneLevelStrokeSplitsTheFullBatchRegardlessOfSampleRate(int samples)
     {
         var model = Ready(); model.BeginGates();
-        Assert.That(model.GatePassCount, Is.EqualTo(6));
-        float last = model.GateHeight, previous = 0, interval = 2f;
-        int done = 0;
-        for (int i = 0; i < 1500 && model.IsGateStage; i++)
-        {
-            model.TickFinishing(1f/120, TapForOpening(model), false);
-            if (model.GatesCompleted == done) continue;
-            Assert.That(model.FlightTime - previous, Is.LessThan(interval));
-            interval = model.FlightTime - previous;
-            previous = model.FlightTime;
-            done++;
-            if (done == model.GatePassCount) continue;
-            Assert.That(model.Stage, Is.EqualTo(BambooCraftProgress.Step.GatePassing));
-            Assert.That(Mathf.Abs(model.GateHeight-last), Is.GreaterThan(.12f));
-            Assert.That(model.OpeningRadius(done), Is.LessThan(model.OpeningRadius(done-1)));
-            last = model.GateHeight;
-        }
-        Assert.That(model.FlightTime, Is.InRange(8f, 10f));
-        Assert.That(model.PerfectGates, Is.EqualTo(6));
-        Assert.That(model.RodCount, Is.EqualTo(100));
-        Assert.That(model.DefectiveRodCount, Is.Zero);
-        Assert.That(model.Stage, Is.EqualTo(BambooCraftProgress.Step.DrawingReady));
+        for (int i=0;i<samples;i++) model.FeedStrip(1f/samples,.04f);
+        Assert.That(model.Stage, Is.EqualTo(BambooCraftProgress.Step.GateResult));
+        Assert.AreEqual(6,model.CenterHits);
+        Assert.AreEqual(100,model.RodCount);
+        Assert.AreEqual(0,model.DefectiveRodCount);
+        model.FeedStrip(1,0);
+        Assert.AreEqual(100,model.RodCount);
+        PassGates(model);
     }
 
     [Test]
     public void GrazingAfterReloadCostsOnlyThreeRods()
     {
         var model = Ready(); model.BeginGates();
-        model.TickFinishing(.1f, true, false);
-        for (int i = 0; i < 240 && model.OpeningX(0) > BambooCraftProgress.TipX + .004f; i++)
-            model.TickFinishing(.01f, false, false);
-        var data = model.CaptureSnapshot();
-        data.PieceY = model.GateHeight + model.OpeningRadius(0);
-        data.Flight.Velocity = 0;
-        model = BambooCraftProgress.RestoreSnapshot(data);
-        model.TickFinishing(.05f, false, false);
+        model.FeedStrip(.12f,0);
+        model = BambooCraftProgress.RestoreSnapshot(model.CaptureSnapshot());
+        Assert.That(model.FeedProgress,Is.EqualTo(.12f).Within(.0001f));
+        Assert.IsFalse(model.Feeding);
+        model.FeedStrip(.06f, .18f);
         Assert.That(model.LastHit, Is.EqualTo(BambooCraftProgress.GateHit.Graze));
-        Assert.That(model.DefectiveRodCount, Is.EqualTo(3));
-        Assert.That(model.GatesCompleted, Is.EqualTo(1));
+        Assert.AreEqual(3,model.DefectiveRodCount);
+        Assert.AreEqual(1,model.GatesCompleted);
         var resumed = BambooCraftProgress.RestoreSnapshot(model.CaptureSnapshot());
-        Assert.That(resumed.VerticalSpeed, Is.EqualTo(model.VerticalSpeed));
-        Assert.That(resumed.OpeningX(1), Is.EqualTo(model.OpeningX(1)));
+        Assert.That(resumed.FeedProgress, Is.EqualTo(model.FeedProgress).Within(.0001f));
         PassGates(resumed);
         FinishDrawing(resumed);
-        Assert.That(resumed.ThreadCount, Is.EqualTo(97));
-        Assert.That(resumed.DefectiveThreadCount, Is.EqualTo(3));
+        Assert.AreEqual(97,resumed.ThreadCount);
+        Assert.AreEqual(3,resumed.DefectiveThreadCount);
     }
 
     [Test]
@@ -354,7 +331,7 @@ public class BambooFinishingTests
     }
 
     [UnityTest]
-    public IEnumerator SpaceTapsAndHoldsCompleteSixGatesAndTwoGroupsWithStableResources()
+    public IEnumerator MouseFeedAndRightArrowCompleteTwoDrawingGroupsWithStableResources()
     {
         EditorSceneManager.OpenScene(SceneTransitionState.WorkshopScenePath);
         yield return new EnterPlayMode();
@@ -373,7 +350,7 @@ public class BambooFinishingTests
         var station = Object.FindFirstObjectByType<BambooWorkbench>();
         MoveToStation();
         yield return Frames(3);
-        // This case deliberately misses all gates, as a returning player.
+        // Replay without the tutorial. A returning player can still resume a partial push.
         TutorialProgress.MarkCompleted("bamboo.firstGate");
         yield return Press(keyboard, Key.E);
         Assert.That(station.IsOpen, Is.True);
@@ -391,24 +368,37 @@ public class BambooFinishingTests
         int materials = Resources.FindObjectsOfTypeAll<Material>().Length;
         int clips = Resources.FindObjectsOfTypeAll<AudioClip>().Length;
         double deadline = EditorApplication.timeSinceStartup + 100;
-        // One long keypress is a single lift. Consecutive misses must not consume
-        // a second batch or flow directly into a draw while Space is held.
-        yield return PullSpace(keyboard, true);
-        Assert.That(station.Progress.InFlight, Is.True);
-        while (station.Progress.IsGateStage)
+        // Space belongs to drawing. Feed halfway with a real drag, regrip
+        // with the keyboard and check that neither leaks into the next station.
+        yield return PullSpace(keyboard,true);
+        yield return Frames(3);
+        Assert.That(station.Progress.FeedProgress,Is.Zero);
+        yield return PullSpace(keyboard,false);
+        var field = station.View.GetComponentInChildren<BambooFinishingGraphic>().rectTransform;
+        yield return Grip(mouse,field,.12f,true);
+        yield return Grip(mouse,field,.31f,true);
+        yield return Grip(mouse,field,.31f,false);
+        float stop = station.Progress.FeedProgress;
+        Assert.That(stop,Is.InRange(.49f,.55f));
+        yield return Frames(3);
+        Assert.AreEqual(stop,station.Progress.FeedProgress);
+        NightPaperCapture.Save("Logs/BambooHarvest/atlas-feed.png",1600,900,new[]{station.View.GetComponent<Canvas>()},Camera.main);
+        yield return Frames(2);
+        yield return FeedKey(keyboard,true);
+        while (station.Progress.Stage == BambooCraftProgress.Step.GatePassing)
         {
-            Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(deadline),
-                $"open={station.IsOpen}, stage={station.Progress.Stage}, time={station.Progress.FlightTime}, scale={Time.timeScale}");
+            Assert.Less(EditorApplication.timeSinceStartup,deadline);
             yield return null;
         }
-        Assert.That(station.Progress.GatesCompleted, Is.EqualTo(6));
-        Assert.That(station.Progress.RodCount, Is.Zero);
-        Assert.That(station.Progress.DefectiveRodCount, Is.EqualTo(100));
-        Assert.That(station.Progress.FinishingFeedbackSerial, Is.EqualTo(6));
+        Assert.AreEqual(BambooCraftProgress.Step.GateResult,station.Progress.Stage);
+        Assert.AreEqual(6,station.Progress.GatesCompleted);
+        Assert.AreEqual(50,station.Progress.RodCount);
+        Assert.AreEqual(50,station.Progress.DefectiveRodCount);
+        Assert.That(station.Progress.FinishingFeedbackSerial,Is.Zero);
+        yield return FeedKey(keyboard,false);
         yield return WaitForWork(station, BambooCraftProgress.Step.Drawing);
         yield return Frames(3);
         Assert.That(station.Progress.DrawProgress, Is.Zero);
-        yield return PullSpace(keyboard, false);
         yield return RightButtonFrame(mouse, true);
         yield return Frames(2);
         Assert.That(station.Progress.DrawProgress, Is.Zero);
@@ -466,8 +456,8 @@ public class BambooFinishingTests
         yield return PullSpace(keyboard, false);
         Assert.That(sawWarning && sawDanger && testedPause, Is.True);
         Assert.That(station.Progress.DrawingGroupsCompleted, Is.EqualTo(2));
-        Assert.That(station.Progress.ThreadCount, Is.Zero);
-        Assert.That(station.Progress.DefectiveThreadCount, Is.EqualTo(100));
+        Assert.That(station.Progress.ThreadCount, Is.EqualTo(50));
+        Assert.That(station.Progress.DefectiveThreadCount, Is.EqualTo(50));
         Assert.That(station.Progress.RodCount + station.Progress.DefectiveRodCount, Is.Zero);
         ScreenCapture.CaptureScreenshot("Logs/BambooHarvest/finishing-complete.png");
         yield return Frames(4);
@@ -560,17 +550,14 @@ public class BambooFinishingTests
         finally { UnityEngine.Random.state = oldRandom; }
     }
     // Average of the rising and falling arc lies close to the center of the opening.
-    internal static bool TapForOpening(BambooCraftProgress model) =>
-        model.Stage == BambooCraftProgress.Step.GatePassing &&
-        (!model.InFlight || (model.PieceY < model.GateHeight - .063f && model.VerticalSpeed < .12f));
-
     internal static void PassGates(BambooCraftProgress model, bool damageFirst = false, bool missAll = false)
     {
         for (int i = 0; i < 1600 && model.IsGateStage; i++)
         {
             bool miss = missAll || (damageFirst && model.GatesCompleted == 0);
-            bool tap = miss ? model.FlightTime == 0 : TapForOpening(model);
-            model.TickFinishing(1f / 120f, tap, false);
+            if (miss && model.Stage == BambooCraftProgress.Step.GatePassing)
+                model.FeedStrip(1f / model.GatePassCount + .00001f,.36f);
+            else model.TickFinishing(1f/120f,true,false);
         }
         Assert.That(model.Stage, Is.EqualTo(BambooCraftProgress.Step.DrawingReady));
     }
@@ -609,6 +596,17 @@ public class BambooFinishingTests
         yield return InputFrame(() => InputSystem.QueueStateEvent(mouse, new MouseState { position = point }.WithButton(MouseButton.Left, true)));
         yield return InputFrame(() => InputSystem.QueueStateEvent(mouse, new MouseState { position = point }));
     }
+
+    static IEnumerator Grip(Mouse mouse,RectTransform field,float x,bool down)
+    {
+        Vector2 p = RectTransformUtility.WorldToScreenPoint(null, field.TransformPoint(
+            new Vector3((x-.5f)*field.rect.width,0,0)));
+        return InputFrame(() => InputSystem.QueueStateEvent(mouse,
+            new MouseState {position=p}.WithButton(MouseButton.Left,down)));
+    }
+
+    static IEnumerator FeedKey(Keyboard keyboard,bool down) => InputFrame(() =>
+        InputSystem.QueueStateEvent(keyboard,down?new KeyboardState(Key.RightArrow):new KeyboardState()));
 
     static IEnumerator RightButtonFrame(Mouse mouse, bool held) => InputFrame(() =>
         InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right, held)));

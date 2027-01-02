@@ -61,7 +61,9 @@ public class NatureBambooForestTests
         gate.Open();
         Assert.That(blocked(new Vector3(7,.7f,-2.6f),new Vector3(4,.7f,-2.6f)),Is.False);
         Assert.That(gate.TickVisit(grove.TransformPoint(new Vector3(4,0,-2.6f))),Is.False);
-        Assert.That(gate.TickVisit(grove.TransformPoint(new Vector3(7,0,-2.6f))),Is.True);
+        // The new threshold is beyond the old fence. Do not swing the door through a player in the arch.
+        Assert.That(gate.TickVisit(grove.TransformPoint(new Vector3(7,0,-2.6f))),Is.False);
+        Assert.That(gate.TickVisit(grove.TransformPoint(new Vector3(8,0,-3.35f))),Is.True);
         Assert.That(gate.IsOpen,Is.False);
         for(float z=-4.5f;z<5.8f;z+=.5f)
         {

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using Bench = BambooBenchArt;
 
 /// <summary>Renders a curtain in swatches, pattern work and edge binding.</summary>
 [RequireComponent(typeof(CanvasRenderer))]
@@ -23,12 +24,18 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
     CurtainPatternDesign design;
     CurtainPatternDraft draft;
     VermilionTrimDraft trim;
+    internal bool OnDesk { get; set; }
     internal bool AlbumView { get; set; }
     internal WorkshopOrder.Surface Finish { get; set; } = WorkshopOrder.Surface.Dry;
     bool sample;
     bool guide;
     bool shuttleUnder;
     CurtainEdgeStyle edgeStyle;
+    Vector2 contact;
+    float contactLife;
+    bool contactMiss;
+    AudioSource foley;
+    AudioClip press, lift, snag, seal;
 
     protected override void Awake()
     {
@@ -40,6 +47,7 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
     public void Show(CurtainPatternKind pattern, CurtainPatternDraft work = null, bool isSample = false,
         bool showGuide = true, CurtainEdgeStyle finish = CurtainEdgeStyle.None, VermilionTrimDraft edgeWork = null)
     {
+        if (draft != work || trim != edgeWork || !showGuide && edgeWork == null) contactLife = 0f;
         design = CurtainPatternDesign.Get(pattern);
         draft = work;
         trim = edgeWork;
@@ -47,6 +55,38 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
         guide = showGuide;
         shuttleUnder = false;
         edgeStyle = edgeWork?.Style ?? finish;
+        if (Application.isPlaying && (work != null || edgeWork != null) && foley == null)
+        {
+            foley = gameObject.AddComponent<AudioSource>();
+            foley.playOnAwake = false;
+            foley.spatialBlend = 0f;
+            foley.ignoreListenerPause = true;
+            const string path = "Audio/Lacquer/Foley/";
+            press = Resources.Load<AudioClip>(path + "Press0");
+            lift = Resources.Load<AudioClip>(path + "Lift1");
+            snag = Resources.Load<AudioClip>(path + "Dry0");
+            seal = Resources.Load<AudioClip>(path + "Seal1");
+        }
+        SetVerticesDirty();
+    }
+
+    // Only the live board owns a voice. Swatches and journal thumbnails stay silent.
+    internal void Touch(Vector2 point, bool wrong = false, bool finish = false)
+    {
+        contact = point;
+        contactMiss = wrong;
+        contactLife = 1f;
+        SetVerticesDirty();
+        AudioClip clip = wrong ? snag : finish ? seal : shuttleUnder ? press : lift;
+        if (foley == null || clip == null || !isActiveAndEnabled) return;
+        foley.panStereo = (point.x - .5f) * .34f;
+        foley.PlayOneShot(clip, finish ? .32f : wrong ? .19f : .22f);
+    }
+
+    internal void TickContact()
+    {
+        if (contactLife <= 0f) return;
+        contactLife = Mathf.Max(0f, contactLife - Time.unscaledDeltaTime * 3.4f);
         SetVerticesDirty();
     }
 
@@ -83,14 +123,38 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
         CurtainEdgePalette palette = CurtainEdgePalette.Get(edgeStyle);
         if (AlbumView)
             DrawAlbumFrame(mesh, panel, cloth, palette);
+        else if (OnDesk)
+            DrawCraftFrame(mesh, panel, cloth, palette);
         else
         {
             Box(mesh, panel, palette.Frame);
+            float rim = cloth.xMin - panel.xMin;
+            Box(mesh, new Rect(panel.xMin + rim * .5f, panel.yMax - rim * .46f, panel.width - rim, rim * .22f),
+                new Color32(252, 217, 159, 147));
+            Box(mesh, new Rect(panel.xMin + rim * .5f, panel.yMin + rim * .29f, panel.width - rim, rim * .22f),
+                new Color32(244, 201, 140, 102));
             Box(mesh, cloth, palette.Face);
             float grainPitch = cloth.height / 57f;
             for (int i = 1; i < 57; i++)
-                Box(mesh, new Rect(cloth.xMin, cloth.yMin + i * grainPitch, cloth.width, grainPitch * (i % 4 == 0 ? .28f : .14f)),
-                    Grain);
+            {
+                float y = cloth.yMin + i * grainPitch;
+                Box(mesh, new Rect(cloth.xMin, y, cloth.width, grainPitch * (i % 4 == 0 ? .28f : .14f)), Grain);
+                if (draft == null && trim == null) continue;
+                Box(mesh, new Rect(cloth.xMin, y + grainPitch * .24f, cloth.width, grainPitch * .16f),
+                    new Color32(255, 249, 203, (byte)(27 + i * 17 % 34)));
+                float start = cloth.xMin + cloth.width * (.08f + (i * 29 % 66) * .01f);
+                Box(mesh, new Rect(start, y + grainPitch * .53f, cloth.width * (.06f + (i * 17 % 11) * .01f),
+                    grainPitch * .09f), new Color32(90, 74, 41, 28));
+            }
+            if (draft != null || trim != null)
+            {
+                for (int i = 0; i < 4; ++i)
+                {
+                    Vector2 nail = new((i & 1) == 0 ? cloth.xMin - rim * .5f : cloth.xMax + rim * .5f,
+                        i < 2 ? cloth.yMin - rim * .5f : cloth.yMax + rim * .5f);
+                    Mark(mesh, nail, rim * .39f, Bamboo);
+                }
+            }
         }
         if (design != null)
             DrawPattern(mesh, cloth);
@@ -101,6 +165,100 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             if (guide && !draft.CanConfirm)
                 DrawShuttleGuide(mesh, cloth);
             DrawMisplacedKnots(mesh, cloth);
+        }
+        if (contactLife > 0f)
+        {
+            float size = cloth.height * .042f;
+            Vector2 center = At(cloth, contact);
+            var tint = contactMiss ? Vermilion : new Color32(255, 242, 177, 255);
+            tint.a = (byte)(255f * contactLife);
+            Vector2 offset = new Vector2(.87f, .5f);
+            for (int i = 0; i < 4; ++i)
+            {
+                Vector2 tip = center + offset * (size * (2.05f - contactLife));
+                Line(mesh, tip - offset * (size * .58f * contactLife), tip, size * .16f, tint);
+                offset = new Vector2(-offset.y, offset.x);
+            }
+        }
+    }
+
+    // Work under raking light. Each reed has a narrow shadow, a split glint
+    // and a slightly different tone. Leave the small inventory drawings alone.
+    void DrawCraftFrame(VertexHelper mesh,Rect r,Rect cloth,CurtainEdgePalette palette)
+    {
+        float rim=cloth.xMin-r.xMin;
+        var cast=r;
+        cast.position+=new Vector2(rim*.29f,-rim*.53f);
+        Box(mesh,cast,new Color32(58,36,15,71));
+        Bench.Wash(mesh,r,Bench.Walnut,Color.Lerp(palette.Frame,Bench.BronzeWood,.48f));
+        var gold=new Color32(255,213,135,138);
+        var deep=new Color32(52,28,13,135);
+        for(int side=0;side<2;side++)
+        {
+            float y=side==0?r.yMin:r.yMax-rim;
+            float x=side==0?r.xMin:r.xMax-rim;
+            Bench.Wash(mesh,new Rect(r.xMin,y,r.width,rim),palette.Frame,
+                Color.Lerp(palette.Frame,Bench.Honey,.31f));
+            Box(mesh,new Rect(r.xMin,y+rim*.76f,r.width,rim*.14f),gold);
+            Box(mesh,new Rect(r.xMin,y,r.width,rim*.17f),deep);
+            Box(mesh,new Rect(x+rim*.22f,cloth.yMin,rim*.13f,cloth.height),gold);
+            Box(mesh,new Rect(x+rim*.83f,cloth.yMin,rim*.17f,cloth.height),deep);
+            for(int i=0;i<34;i++)
+            {
+                float stem=Bench.Noise(i+57*side);
+                var start=new Vector2(r.xMin+stem*.88f*r.width,y+(.24f+.34f*Bench.Noise(i*3))*rim);
+                Line(mesh,start,start+Vector2.right*r.width*(.039f+Bench.Noise(i+18)*.07f),rim*.064f,
+                    i%3==0?gold:deep);
+            }
+            for(int j=0;j<2;j++)
+            {
+                Vector2 p=new(x+rim*.5f,j==0 ? r.yMin+rim*.5f:r.yMax-rim*.5f);
+                Bench.Pin(mesh,p,rim*.35f);
+            }
+        }
+        bool close=trim!=null || draft!=null;
+        int strips=close ? 58 : 33;
+        float pitch=cloth.height/strips;
+        Color face=design==null ? palette.Face : new Color32(225,192,135,255);
+        for(int i=0;i<strips;i++)
+        {
+            float y=cloth.yMin+pitch*i;
+            Color baseTint=Color.Lerp(face,Bench.Walnut,Bench.Noise(14+i)*.078f);
+            var reed=new Rect(cloth.xMin,y,cloth.width,pitch);
+            Bench.Wash(mesh,reed,baseTint,Color.Lerp(baseTint,Bench.Flax,.25f));
+            Box(mesh,new Rect(reed.xMin,y,reed.width,pitch*.145f),new Color32(70,53,26,75));
+            Box(mesh,new Rect(reed.xMin,y+pitch*.72f,reed.width,pitch*.14f),new Color32(255,246,210,102));
+            float x=reed.xMin+reed.width*Bench.Noise(i+200)*.78f;
+            Box(mesh,new Rect(x,y+pitch*.43f,reed.width*(.08f+.12f*Bench.Noise(i+735)),pitch*.107f),
+                new Color32(97,64,35,40));
+        }
+        if (design==null)
+        {
+            // Cotton bindings running across the bamboo strips.
+            int ties=close ? 13 : 9;
+            for(int col=1;col<=ties;col++)
+            {
+                float x=cloth.xMin+cloth.width*col/(ties+1);
+                float top=cloth.yMax-cloth.height*.071f;
+                float bottom=cloth.yMin+cloth.height*.071f;
+                Box(mesh,new Rect(x-pitch*.18f,bottom,pitch*.62f,top-bottom),new Color32(78,47,27,68));
+                Box(mesh,new Rect(x-pitch*.16f,bottom,pitch*.30f,top-bottom),new Color32(255,246,217,221));
+                for(int j=5;j<strips-4 && close;j+=2)
+                {
+                    float y=cloth.yMin+pitch*j;
+                    Line(mesh,new Vector2(x-pitch*.29f,y-pitch*.19f),
+                        new Vector2(x+pitch*.30f,y+pitch*.26f),pitch*.2f,new Color32(255,253,231,205));
+                }
+            }
+        }
+        Bench.Wash(mesh,new Rect(cloth.xMin,cloth.yMax-rim,cloth.width,rim),Color.clear,Bench.Cast);
+        for(int i=0;i<3;i++)
+        {
+            float x=cloth.xMin+cloth.width*(.08f+i*.132f);
+            var a=new Vector2(x,cloth.yMin);
+            var b=new Vector2(x+cloth.width*.24f,cloth.yMax);
+            var beam=Vector2.right*(cloth.width*.107f);
+            Bench.Facet(mesh,a,b,b+beam,a+beam,new Color32(255,246,192,14),new Color32(255,245,188,39));
         }
     }
 
@@ -167,7 +325,7 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
 
     void DrawPattern(VertexHelper mesh, Rect cloth)
     {
-        float width = Mathf.Max(.8f, Mathf.Min(cloth.width, cloth.height) * .006f);
+        float width = Mathf.Max(.8f, Mathf.Min(cloth.width, cloth.height) * (OnDesk ? .0074f : .006f));
         for (int row = 0; row < design.Bands.Length; row++)
         {
             float fraction = sample ? 1f : draft?.WorkedFraction(row) ?? 0f;
@@ -185,16 +343,30 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
                 Color32 color = stroke.Fine ? Facet : Seam;
                 if (fraction >= 1f || (fraction > 0f && left >= worked.xMin && right <= worked.xMax))
                 {
-                    Line(mesh, At(cloth, start), At(cloth, end), thickness, color);
+                    Weft(mesh,At(cloth,start),At(cloth,end),thickness,color,stroke.Fine);
                     continue;
                 }
                 if (guide && draft != null)
                     Line(mesh, At(cloth, start), At(cloth, end), thickness, stroke.Fine ? GuideFacet : GuideSeam);
                 if (fraction > 0f && left < worked.xMax && right > worked.xMin &&
                     CurtainPatternDesign.Clip(ref start, ref end, worked))
-                    Line(mesh, At(cloth, start), At(cloth, end), thickness, color);
+                    Weft(mesh,At(cloth,start),At(cloth,end),thickness,color,stroke.Fine);
             }
         }
+    }
+
+    void Weft(VertexHelper m,Vector2 a,Vector2 b,float width,Color32 tint,bool fine)
+    {
+        if (OnDesk)
+        {
+            if (!fine)
+            {
+                var cast=new Vector2(.34f,-.55f)*width;
+                Line(m,a+cast,b+cast,width*1.22f,new Color32(94,59,27,98));
+            }
+            tint=fine ? new Color32(104,82,50,160) : new Color32(50,78,65,244);
+        }
+        Line(m,a,b,width,tint);
     }
 
     void DrawShuttleGuide(VertexHelper mesh, Rect cloth)
@@ -212,9 +384,11 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             Rail(mesh, end, next, inner, PrecisionTrack);
             end = next;
         }
-        float marker = rowHeight * .058f;
+        float marker = rowHeight * .072f;
         Mark(mesh, start, marker, Bamboo);
         Mark(mesh, end, marker * 1.1f, Gold);
+        Vector2 heading = Vector2.right * (draft.Forward * marker);
+        Chevron(mesh, start - heading * 4.4f, heading, Thread);
 
         int nextCrossing = draft.CheckedCrossings(row);
         for (int crossing = 0; crossing < CurtainPatternDraft.CrossingsPerRow; crossing++)
@@ -223,8 +397,9 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             Vector2 center = ShuttleLocalPosition(row, draft.GuidePosition(row, progress));
             var result = draft.ResultAt(row, crossing);
             bool active = crossing == nextCrossing;
+            bool targetUnder = draft.GoesUnder(row, crossing);
             Color32 fiber = active ? Gold : Bamboo;
-            bool under = result == CurtainPatternDraft.CrossingResult.Pending ? active && shuttleUnder :
+            bool under = result == CurtainPatternDraft.CrossingResult.Pending ? targetUnder :
                 (result == CurtainPatternDraft.CrossingResult.Correct) == draft.GoesUnder(row, crossing);
             Vector2 warp = Vector2.up * (inner * (under ? 1.9f : 1.45f));
             Vector2 weft = Vector2.right * (marker * 1.24f);
@@ -234,18 +409,50 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             Line(mesh, center - warp, center + warp, line, fiber);
             if (!under)
                 Line(mesh, center - weft, center + weft, line, Thread);
+            if (result == CurtainPatternDraft.CrossingResult.Pending)
+            {
+                // The arrow belongs to the sample. The moving shuttle alone changes
+                // height with Space, so the required layer never flips under input.
+                Vector2 direction = Vector2.up * (under ? -1 : 1);
+                Vector2 cue = center + direction * inner * 1.8f;
+                if (active)
+                {
+                    Mark(mesh, cue, marker * 1.57f, under == shuttleUnder ? Thread : Gold);
+                    Chevron(mesh, cue, direction * marker * .74f, under == shuttleUnder ? Paper : DarkWood);
+                }
+                else Chevron(mesh, cue, direction * marker * .72f, DarkWood);
+            }
         }
 
         Vector2 shuttle = ShuttleLocalPosition(row, draft.Shuttle);
         // Raise/lower the wood visibly without moving the path used by the scorer.
         shuttle.y += rowHeight * (shuttleUnder ? -.105f : .105f);
-        Vector2 shaft = Vector2.right * (rowHeight * .23f);
-        Vector2 halfHeight = Vector2.up * (rowHeight * .082f);
+        Vector2 shaft = Vector2.right * (rowHeight * .26f);
+        Vector2 halfHeight = Vector2.up * (rowHeight * .085f);
+        var cast = shuttle-halfHeight*(shuttleUnder ? .61f : 1.02f);
+        Bench.Oval(mesh,cast,shaft.x,halfHeight.y*.73f,Bench.Cast);
+        Quad(mesh,shuttle-shaft*1.1f,shuttle+halfHeight*1.33f,shuttle+shaft*1.1f,shuttle-halfHeight*1.33f,DarkWood);
         Quad(mesh, shuttle - shaft, shuttle - shaft * .55f + halfHeight, shuttle + shaft * .55f + halfHeight,
             shuttle + shaft, ShuttleWood);
         Quad(mesh, shuttle - shaft, shuttle + shaft, shuttle + shaft * .55f - halfHeight,
             shuttle - shaft * .55f - halfHeight, DarkWood);
+        Line(mesh,shuttle-shaft*.56f+halfHeight*.83f,shuttle+shaft*.56f+halfHeight*.83f,marker*.22f,Gold);
+        Line(mesh,shuttle-shaft*.6f,shuttle+shaft*.6f,marker*.69f,Bench.Umber);
         Line(mesh, shuttle - shaft * .45f, shuttle + shaft * .45f, marker * .57f, shuttleUnder ? Gold : Paper);
+        for (int i = -2; i <= 2; ++i)
+        {
+            Vector2 thread = shuttle + shaft * (i * .13f);
+            Line(mesh, thread + halfHeight * .75f, thread - halfHeight * .75f, marker * .27f, Paper);
+        }
+    }
+
+    static void Chevron(VertexHelper mesh, Vector2 center, Vector2 heading, Color32 color)
+    {
+        Vector2 normal = new(-heading.y, heading.x);
+        Vector2 tip = center + heading * .44f, tail = center - heading * .37f;
+        float width = heading.magnitude * .43f;
+        Line(mesh, tail - normal * .78f, tip, width, color);
+        Line(mesh, tail + normal * .78f, tip, width, color);
     }
 
     void DrawMisplacedKnots(VertexHelper mesh, Rect cloth)
@@ -271,15 +478,49 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
         Quad(mesh, start - up, start + up, end + up, end - up, color);
     }
 
+    static Vector2 RibbonNormal(Rect cloth,int step)
+    {
+        const int count=VermilionTrimDraft.TotalSteps;
+        Vector2 before=At(cloth,VermilionTrimDraft.GuidePoint((step+count-1)%count));
+        Vector2 point=At(cloth,VermilionTrimDraft.GuidePoint(step));
+        Vector2 after=At(cloth,VermilionTrimDraft.GuidePoint((step+1)%count));
+        return Vector2.Perpendicular(((point-before).normalized+(after-point).normalized).normalized);
+    }
+
+    // Shared mitres at each fold keep the silk continuous on the tight turns.
+    static void LayRibbon(VertexHelper m,Vector2 a,Vector2 b,Vector2 u,Vector2 v,CurtainEdgePalette palette)
+    {
+        Quad(m,a-u*.58f,a+u*.58f,b+v*.58f,b-v*.58f,palette.Frame);
+        Bench.Facet(m,a-u*.49f,a+u*.49f,b+v*.49f,b-v*.49f,
+            palette.Edge,Color.Lerp(palette.Edge,palette.Highlight,.52f));
+        Quad(m,a+u*.22f,a+u*.32f,b+v*.32f,b+v*.22f,palette.Highlight);
+        Quad(m,a-u*.39f,a-u*.31f,b-v*.31f,b-v*.39f,palette.Frame);
+        int stitches=Mathf.Clamp(Mathf.FloorToInt(Vector2.Distance(a,b)/Mathf.Max(.001f,u.magnitude)),1,12);
+        for(int i=0;i<stitches;i++)
+        {
+            float t=(i+.25f)/stitches;
+            float end=(i+.68f)/stitches;
+            Line(m,Vector2.Lerp(a-u*.17f,b-v*.17f,t),Vector2.Lerp(a-u*.17f,b-v*.17f,end),
+                u.magnitude*.065f,palette.Highlight);
+        }
+    }
+
     void DrawEdge(VertexHelper mesh, Rect cloth, CurtainEdgePalette palette)
     {
-        float width = Mathf.Min(cloth.width, cloth.height) * .036f;
+        float width = Mathf.Min(cloth.width, cloth.height) * (OnDesk ? .049f : .036f);
         int placed = trim?.LaidSteps ?? VermilionTrimDraft.TotalSteps;
         Vector2 start = At(cloth, VermilionTrimDraft.GuidePoint(0));
+        Vector2 normal = OnDesk ? RibbonNormal(cloth,0)*width : default;
         for (int step = 1; step <= VermilionTrimDraft.TotalSteps; step++)
         {
             Vector2 end = At(cloth, VermilionTrimDraft.GuidePoint(step));
-            if (step <= placed)
+            if (OnDesk && step <= placed)
+            {
+                Vector2 next=RibbonNormal(cloth,step)*width;
+                LayRibbon(mesh,start,end,normal,next,palette);
+                normal=next;
+            }
+            else if (step <= placed)
             {
                 Line(mesh, start, end, width * 1.18f, palette.Frame);
                 Line(mesh, start, end, width, palette.Edge);
@@ -289,6 +530,11 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             else
             {
                 Line(mesh, start, end, width * .72f, new Color32(112, 89, 65, 126));
+                if (trim.Turning && (step - 1) / VermilionTrimDraft.StepsPerSide == trim.ActiveSide)
+                {
+                    Line(mesh, start, end, width * .84f, new Color32(248, 190, 74, 169));
+                    Line(mesh, start, end, width * .24f, Paper);
+                }
                 if (step <= placed + 3)
                     Mark(mesh, end, width * .38f, Gold);
             }
@@ -298,22 +544,51 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
             return;
 
         Vector2 front = At(cloth, trim.Front);
-        Mark(mesh, front, width * .70f, Gold);
-        Vector2 cursor = trim.Pointer;
-        if (!trim.Held || cursor.x < 0 || cursor.x > 1 || cursor.y < 0 || cursor.y > 1)
-            return;
-        Vector2 roller = At(cloth, cursor);
+        Vector2 roller = At(cloth, trim.Roller);
         Vector2 tangent = (At(cloth, VermilionTrimDraft.GuidePoint(placed + 1)) - front).normalized;
         Vector2 grip = new(-tangent.y, tangent.x);
-        Line(mesh, roller - grip * width * .87f, roller + grip * width * 1.3f, width * .54f, DarkWood);
-        Line(mesh, roller - grip * width * .74f, roller + grip * width * .70f, width * .95f, palette.Edge);
-        Line(mesh, roller - grip * width * .62f, roller + grip * width * .56f, width * .30f, palette.Highlight);
+        if (front != roller)
+            LayRibbon(mesh,front,roller,OnDesk ? normal : grip*width,grip*width,palette);
+        if (trim.Pressing)
+        {
+            Vector2 stationary = At(cloth, trim.Pointer);
+            Line(mesh, stationary, roller, width * .18f, Paper);
+            Mark(mesh, stationary, width * .62f, Gold);
+        }
+        else if (trim.OffTrack)
+        {
+            Vector2 hand = At(cloth, trim.Pointer);
+            Line(mesh, roller, hand, width * .18f, Vermilion);
+            Mark(mesh, hand, width * .48f, Vermilion);
+        }
+        if (!trim.Turning)
+        {
+            Vector2 arrow = roller + tangent * width * 2.1f;
+            Chevron(mesh, arrow, tangent * width * .77f, DarkWood);
+            Chevron(mesh, arrow, tangent * width * .54f, Gold);
+        }
+        // The handle points inward so that it stays over the mat at every edge.
+        Vector2 shaft=grip*width,tip=roller-shaft*2.8f;
+        Vector2 shade=new Vector2(.16f,-.24f)*width;
+        Line(mesh,tip+shade,roller+shade+shaft*.78f,width*.68f,Bench.Cast);
+        Line(mesh,roller-shaft*.8f+shade,roller+shaft*.72f+shade,width*1.12f,Bench.Cast);
+        Line(mesh,tip,roller+shaft*.94f,width*.48f,Bench.Umber);
+        Line(mesh,tip+shaft*.04f,roller-shaft*1.16f,width*.33f,ShuttleWood);
+        Line(mesh,tip+shaft*.11f+tangent*width*.083f,roller-shaft*1.29f+tangent*width*.083f,width*.09f,Bench.Honey);
+        Line(mesh,roller-shaft*1.26f,roller-shaft*.96f,width*.5f,Bench.BronzeWood);
+        Line(mesh,roller-shaft*.94f,roller+shaft*.94f,width*1.15f,DarkWood);
+        Line(mesh,roller-shaft*.82f,roller+shaft*.82f,width,palette.Edge);
+        Line(mesh,roller-shaft*.8f+tangent*width*.27f,roller+shaft*.8f+tangent*width*.27f,width*.18f,palette.Highlight);
+        if (trim.Held)
+            Bench.Oval(mesh,roller,width*.92f,width*.92f,new Color32(255,196,68,72));
+        Mark(mesh,roller,width*.72f,Gold);
+        Diamond(mesh,roller,width*.21f,Bench.Flax);
     }
 
     Rect ClothRect()
     {
         Rect board = rectTransform.rect;
-        float inset = Mathf.Min(board.width, board.height) * (AlbumView && board.height < 120 ? .065f : .028f);
+        float inset = Mathf.Min(board.width, board.height) * (OnDesk ? .039f : AlbumView && board.height < 120 ? .065f : .028f);
         return Rect.MinMaxRect(board.xMin + inset, board.yMin + inset, board.xMax - inset, board.yMax - inset);
     }
 
@@ -334,7 +609,7 @@ public sealed class CurtainPatternGraphic : MaskableGraphic
         Quad(mesh, center + Vector2.left * size, center + Vector2.up * size,
             center + Vector2.right * size, center + Vector2.down * size, tint);
 
-    static void Line(VertexHelper mesh, Vector2 start, Vector2 end, float width, Color32 tint)
+    internal static void Line(VertexHelper mesh, Vector2 start, Vector2 end, float width, Color32 tint)
     {
         Vector2 delta = end - start;
         Vector2 normal = new Vector2(-delta.y, delta.x).normalized * (width * .5f);

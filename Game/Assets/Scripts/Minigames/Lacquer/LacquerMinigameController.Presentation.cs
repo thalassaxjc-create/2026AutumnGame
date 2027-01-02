@@ -17,11 +17,23 @@ public sealed partial class LacquerMinigameController
     Text progressText;
     Text scoreText;
     Text comboText;
-    Text feedbackText;
-    CanvasGroup feedbackGroup;
+    enum Impact { Ordinary, Perfect, Miss }
+    const float FeedbackDuration = .52f;
+
+    // Simultaneous strokes need two independent verdicts. Reuse the same pair of labels for the round.
+    sealed class StrokeFeedback
+    {
+        public Text label;
+        public CanvasGroup group;
+        public Impact impact;
+        public Vector2 anchor;
+        public float remaining;
+    }
+    readonly StrokeFeedback[] feedback = new StrokeFeedback[2];
     Text countdownText, guideText;
-    Text resultGrade;
-    Text resultCombo, earlyExit;
+    Text resultGrade, resultRates;
+    bool receiptArmed;
+    Text resultCombo, leaveLabel, gesture;
     GameObject introPanel;
     GameObject countdownPanel;
     GameObject resultPanel;
@@ -67,9 +79,8 @@ public sealed partial class LacquerMinigameController
 
         Label(layout, "Craft", "宣纸帘", 23, MutedInk, -676f, 478f, 315f, 38f, TextAnchor.MiddleLeft);
         Label(layout, "Title", "刷大漆", 84, Ink, -620f, 418f, 427f, 103f, TextAnchor.MiddleLeft, true);
-        earlyExit = Label(layout, "EarlyExit", "再按 Esc 提前收笔，余下的算作漏漆", 28, Stamp,
-            0, -408, 690, 50, TextAnchor.MiddleCenter, true);
-        earlyExit.enabled = false;
+        leaveLabel = Label(layout, "Leave", "", 21, MutedInk, 726, -451, 210, 44, TextAnchor.MiddleRight);
+        leaveLabel.enabled = false;
         RectTransform header = CreateRect(layout, "ScoreCard", new Vector2(613f, 427f), new Vector2(420f, 96f));
         scoreText = Metric(header, "Score", "落漆", -105f, 0f);
         comboText = Metric(header, "Combo", "连笔", 105f, 0f);
@@ -99,13 +110,18 @@ public sealed partial class LacquerMinigameController
         var pots = CreateRect(layout, "PaletteTools", new Vector2(-415, 426), new Vector2(293, 94));
         pots.localScale = Vector3.one * .72f;
         pots.gameObject.AddComponent<LacquerToolsGraphic>().SetPaintColors(RedLacquer, GreenLacquer);
-        feedbackText = Label(playArea, "Feedback", "", 52, Ivory, 0, 0, 290, 112, TextAnchor.MiddleCenter, true);
-        var feedbackOutline = feedbackText.gameObject.AddComponent<Outline>();
-        feedbackOutline.effectColor = new Color32(43, 22, 12, 250);
-        feedbackOutline.effectDistance = new Vector2(3, -3);
-        feedbackGroup = feedbackText.gameObject.AddComponent<CanvasGroup>();
-        feedbackGroup.alpha = 0;
-        feedbackGroup.blocksRaycasts = false;
+        for (int i = 0; i < feedback.Length; ++i)
+        {
+            Text label = Label(playArea, i == 0 ? "Feedback" : "FeedbackJ", "", 50, Ivory, 0, 0,
+                374, 98, TextAnchor.MiddleCenter, true);
+            var border = label.gameObject.AddComponent<Outline>();
+            border.effectColor = new Color32(43, 22, 12, 250);
+            border.effectDistance = new Vector2(3, -3);
+            var group = label.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0;
+            group.blocksRaycasts = false;
+            feedback[i] = new StrokeFeedback { label = label, group = group };
+        }
 
         Label(layout, "Coverage", "刷漆进度", 24, MutedInk, -505f, -410f, 278f, 40f, TextAnchor.MiddleLeft);
         progressText = Label(layout, "Progress", "", 39, Ink, 450f, -408f, 388f, 53f, TextAnchor.MiddleRight, true);
@@ -120,16 +136,17 @@ public sealed partial class LacquerMinigameController
             Flat(rail, "Measure", (i / 10f - .5f) * 1288f, -9f, 1f, 5f, PaperRule);
         RectTransform intro = PaperCard(layout, "IntroPanel", 0f, -294f, 820f, 207f);
         introPanel = intro.gameObject;
-        Label(intro, "Red", $"红漆  {RedKey}", 22, new Color32(157, 46, 34, 255), -206, 54, 198, 52, TextAnchor.MiddleCenter, true);
-        Label(intro, "Green", $"绿漆  {GreenKey}", 22, new Color32(31, 100, 65, 255), 0, 54, 198, 52, TextAnchor.MiddleCenter, true);
+        Label(intro, "Red", $"左侧红漆  {RedKey}", 22, new Color32(157, 46, 34, 255), -206, 54, 198, 52, TextAnchor.MiddleCenter, true);
+        Label(intro, "Green", $"右侧绿漆  {GreenKey}", 22, new Color32(31, 100, 65, 255), 0, 54, 198, 52, TextAnchor.MiddleCenter, true);
         Label(intro, "Pair", "双色齐按", 22, Ink, 206, 54, 198, 52, TextAnchor.MiddleCenter);
-        Label(intro, "Gesture", "白线扫到时，圆点轻按，长条按至末端", 20, Ink,
+        gesture = Label(intro, "Gesture", "", 22, Ink,
             0f, 3f, 766f, 44f, TextAnchor.MiddleCenter);
         RectTransform begin = Surface(intro, "Start", 0f, -51f, 390f, 72f,
             new Color32(65, 44, 31, 255), new Color32(106, 71, 45, 255), Brass, 8f);
         Label(begin, "Label", "按空格开始", 52, Ivory, 0f, 0f, 360f, 68f, TextAnchor.MiddleCenter, true);
         Label(intro, "Exit", "Esc  返回工位", 20, MutedInk, 645f, -157f, 320f, 41f, TextAnchor.MiddleRight);
 
+        BuildTrial(intro);
         BuildCalibration(layout, intro);
 
         RectTransform count = PaperCard(playArea, "Countdown", 0f, 12f, 302f, 173f);
@@ -137,35 +154,101 @@ public sealed partial class LacquerMinigameController
         countdownText = Label(count, "Value", "", 91, Ink, 0f, 0f, 282f, 144f, TextAnchor.MiddleCenter, true);
         countdownPanel.SetActive(false);
 
-        RectTransform result = PaperCard(playArea, "ResultPanel", 0f, 9f, 514f, 488f);
+        RectTransform result = CraftDeskGraphic.Note(playArea, "ResultPanel", new Rect(.202f,.047f,.596f,.906f));
         resultPanel = result.gameObject;
         resultOpacity = resultPanel.AddComponent<CanvasGroup>();
-        Label(result, "Title", "刷漆完成", 36, Ink, 0f, 187f, 447f, 62f, TextAnchor.MiddleCenter, true);
-        Rule(result, "ResultRule", 0f, 146f, 386f);
-        RectTransform seal = Surface(result, "GradeSeal", 0f, 26f, 181f, 193f,
+        Label(result, "Title", "收  笔", 36, Ink, 0f, 215f, 447f, 62f, TextAnchor.MiddleCenter, true);
+        Rule(result, "ResultRule", 0f, 175f, 460f);
+        RectTransform seal = Surface(result, "GradeSeal", 0f, 58f, 181f, 193f,
             new Color32(222, 195, 166, 255), new Color32(242, 221, 194, 255), Stamp, 10f);
         gradeSeal = seal;
         sealOpacity = seal.gameObject.AddComponent<CanvasGroup>();
         Label(seal, "GradeLabel", "品相", 22, Stamp, 0f, 60f, 135f, 33f, TextAnchor.MiddleCenter);
         resultGrade = Label(seal, "Grade", "", 115, Stamp, 0f, -17f, 171f, 143f, TextAnchor.MiddleCenter, true);
-        resultCombo = Label(result, "ResultCombo", "", 22, MutedInk, 0f, -108f, 386f, 39f, TextAnchor.MiddleCenter);
-        Rule(result, "ActionRule", 0f, -146f, 386f);
-        Label(result, "Confirm", "空格 / Enter    返回工位", 24, Ink, 0f, -189f, 450f, 44f, TextAnchor.MiddleCenter, true);
+        resultCombo = Label(result, "ResultCombo", "", 23, MutedInk, 0f, -67f, 610f, 39f, TextAnchor.MiddleCenter);
+        Rule(result, "ActionRule", 0f, -97f, 572f);
+        resultRates = WorkshopStoryUI.Label(result,"帘价", "", new Rect(.033f,.195f,.934f,.129f), 23, Ink);
+        resultRates.lineSpacing = 1.22f;
+        var tag = Surface(result, "回签", 0f, -218f, 392f, 58f,
+            new Color32(36,67,57,255), new Color32(53,89,74,255), Brass, 8f);
+        Label(tag, "Confirm", "点击返回工位", 25, Ivory, 0f, 0f, 367f, 47f, TextAnchor.MiddleCenter, true);
         resultPanel.SetActive(false);
+        pause = new CraftPause(layout, false);
+    }
+
+    void ShowFeedback(MarkSpec spec, Vector2 point, string message, Color color, Impact impact = Impact.Ordinary)
+    {
+        var state = feedback[(int)spec.color];
+        float side = spec.color == PaintColor.Red ? -1 : 1;
+        float x = Mathf.Clamp(Mathf.Abs(point.x), 174, 448);
+        float y = point.y > 112 ? point.y - 110 : point.y + 90;
+        foreach (var next in activeMarks)
+        {
+            if (next.spec.color != spec.color || next.holding) continue;
+            if (Mathf.Abs(next.spec.start.y - y) < 118 && Mathf.Abs(next.spec.start.x - x * side) < 214)
+                x = Mathf.Abs(next.spec.start.x) < 315 ? 448 : 174;
+            break;
+        }
+        state.anchor = new Vector2(x * side, y);
+        state.impact = impact;
+        state.label.text = message;
+        state.label.color = color;
+        state.group.alpha = 1f;
+        state.remaining = FeedbackDuration;
+        state.label.rectTransform.anchoredPosition = state.anchor;
+        state.label.rectTransform.localScale = HandbookInk.ReduceMotion ? Vector3.one :
+            Vector3.one * (impact == Impact.Perfect ? 1.36f : impact == Impact.Miss ? 1.1f : .94f);
+    }
+
+    void ClearFeedback()
+    {
+        foreach (var state in feedback)
+        {
+            state.remaining = 0f;
+            state.group.alpha = 0f;
+            state.label.text = "";
+        }
+    }
+
+    void UpdateFeedbackFade()
+    {
+        foreach (var state in feedback)
+        {
+            if (state.remaining <= 0f) continue;
+            state.remaining = Mathf.Max(0f, state.remaining - Time.unscaledDeltaTime);
+            if (!HandbookInk.ReduceMotion)
+            {
+                float t = 1f - state.remaining / FeedbackDuration;
+                bool miss = state.impact == Impact.Miss;
+                bool perfect = state.impact == Impact.Perfect;
+                float settle = Mathf.Clamp01((FeedbackDuration - state.remaining) / .115f);
+                float kick = 1f - settle;
+                float shake = miss ? 10f * kick * Mathf.Sin(4f * Mathf.PI * settle) : 0;
+                float rise = miss ? -21f * t * t : (perfect ? 29f : 22f) * (1f - (1f - t) * (1f - t));
+                state.label.rectTransform.anchoredPosition = state.anchor + new Vector2(shake, rise);
+                float scale = perfect ? 1.08f + .28f * kick * Mathf.Cos(settle * 5f) : 1f + (miss ? .1f : -.06f) * kick;
+                state.label.rectTransform.localScale = Vector3.one * scale;
+            }
+            state.group.alpha = Mathf.SmoothStep(0, 1, state.remaining / .17f);
+            if (state.remaining <= 0f) state.label.text = "";
+        }
     }
 
     void ShowResultDetails(LacquerResult result)
     {
         // Allow the final judgement to fade while the finished curtain catches the light.
+        resultRates.text = ResultConfirmed != null && WorkshopOrder.Current != null
+            ? WorkshopOrder.Current.PricingHint() : "本次练习不计工钱";
         resultGrade.text = result.grade.ToString();
-        resultCombo.text = $"最长连笔   {result.maxCombo}";
-        earlyExit.enabled = false;
+        resultCombo.text = $"最长连笔   {result.maxCombo}" + (mended > 0 ? $"　·　补匀 {mended} 笔" : "");
+        leaveLabel.enabled = false;
         resultPanel.SetActive(true);
     }
 
     void ResetPresentation()
     {
         foley?.Stop();
+        if (leaveLabel != null) leaveLabel.enabled = false;
         calibrating = measuring = false;
         if (calibrationCard != null) calibrationCard.SetActive(false);
         if (brush != null) brush.ResetBrush();
@@ -188,7 +271,7 @@ public sealed partial class LacquerMinigameController
     void UpdateFinish()
     {
         if (revealTime >= 1.25f) return;
-        revealTime += Time.unscaledDeltaTime;
+        revealTime = HandbookInk.ReduceMotion ? 1.25f : revealTime + Time.unscaledDeltaTime;
         float tilt = Mathf.Sin(Mathf.PI * Mathf.Clamp01(revealTime / .8f));
         playArea.localRotation = revealTime < .8f
             ? Quaternion.Euler(-6f * tilt, 4.5f * tilt, -.65f * tilt) : Quaternion.identity;

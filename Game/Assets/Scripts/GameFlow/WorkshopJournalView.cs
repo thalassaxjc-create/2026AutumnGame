@@ -18,6 +18,9 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
     int textPage=1;
     RectTransform entryPage;
     RawImage photo;
+    RawImage portrait;
+    RectTransform photoArea;
+    string lastPortrait;
     GameObject pressedSheet;
     AspectRatioFitter aspect;
     Button previous;
@@ -42,7 +45,8 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
 
     void LateUpdate()
     {
-        if (FeatureTutorialOverlay.ConsumesInput) return;
+        if (WorkshopHudV2.DismissedThisFrame || GamePersistence.SaveMenuUI.ConsumesInput ||
+            GamePersistence.GameSessionBootstrap.IsSwitching || FeatureTutorialOverlay.ConsumesInput) return;
         if (journal == null || SceneTransitionState.IsLoading)
             return;
         if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -51,7 +55,7 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
             capture = StartCoroutine(CaptureEventFrame());
 
         bool available = !SceneTransitionState.IsLoading && !GameFlowModalState.IsModalOpen &&
-            WorkshopOrder.Current?.CurrentPhase != WorkshopOrder.Phase.Opening;
+            WorkshopOrder.Current != null && WorkshopOrder.Current.CurrentPhase != WorkshopOrder.Phase.Opening;
         Keyboard keyboard = Keyboard.current;
         if (modal.IsSettlementActive && Time.frameCount != openedFrame &&
             (keyboard?.escapeKey.wasPressedThisFrame == true || keyboard?.nKey.wasPressedThisFrame == true ||
@@ -60,9 +64,20 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
             CloseBook();
             return;
         }
-        if (!available || capture != null)
+        if (modal.IsSettlementActive)
+        {
+            if (Time.frameCount != openedFrame && keyboard != null) ReadBookKeys(keyboard);
+            if (Application.isFocused)
+            {
+                float elapsed = Mathf.Min(.10f, Time.unscaledDeltaTime);
+                AdvanceHonor(elapsed);
+                AdvanceSkills(elapsed);
+            }
             return;
+        }
+        if (!available) return;
         if (keyboard != null && keyboard.nKey.wasPressedThisFrame) OpenBook();
+        else if (capture != null) return;
         else if (HasNewPending(journal.Unread, journal.RestoredUnread)) OpenBook(true);
     }
 
@@ -125,6 +140,24 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
         }
     }
 
+    // Opening the events tab manually must consume the entry actually shown.
+    // Otherwise a simultaneous new seal can cause the same story to reopen on closing the book.
+    void ReadNextEntry(bool newOnly)
+    {
+        if (!newOnly && HasNewPending(journal.Unread, journal.RestoredUnread)) newOnly = true;
+        WorkshopJournal.Entry selected = null;
+        int count = journal.Unread.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var entry = journal.Unread.Dequeue();
+            if (selected == null && (!newOnly || !journal.RestoredUnread.Contains(entry))) selected = entry;
+            else journal.Unread.Enqueue(entry);
+        }
+        if (selected == null) return;
+        journal.RestoredUnread.Remove(selected);
+        index = Mathf.Max(0, journal.Events.IndexOf(selected));
+    }
+
     internal void OpenBook() => OpenBook(false);
 
     void OpenBook(bool newOnly)
@@ -134,23 +167,30 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
         if (page == null)
             BuildPage();
 
-        if (journal.Unread.Count > 0)
+        var order = WorkshopOrder.Current;
+        // When the player follows a notification, jump to the new impression.
+        // A scripted opening still belongs to its own story entry.
+        if (!newOnly && order?.NewIn(WorkshopOrder.BookMark.Honors) == true)
+        {
+            section = Section.Honors;
+            selectedHonor = FirstHonor(order);
+        }
+        else if (journal.Unread.Count > 0)
         {
             section = Section.Events;
-            WorkshopJournal.Entry selected = null;
-            int count = journal.Unread.Count;
-            for (int i = 0; i < count; i++)
-            {
-                var entry = journal.Unread.Dequeue();
-                if (selected == null && (!newOnly || !journal.RestoredUnread.Contains(entry))) selected = entry;
-                else journal.Unread.Enqueue(entry);
-            }
-            journal.RestoredUnread.Remove(selected);
-            index = Mathf.Max(0, journal.Events.IndexOf(selected));
+            ReadNextEntry(newOnly);
         }
+        else if (order?.NewIn(WorkshopOrder.BookMark.Works) == true)
+        {
+            section = Section.Works;
+            workIndex = LatestAlbumPage(order);
+        }
+        else if (order?.NewIn(WorkshopOrder.BookMark.Skills) == true)
+            section = Section.Skills;
         else if (section is Section.People or Section.Events)
             index = Mathf.Max(0, Entries.Count - 1);
         openedFrame = Time.frameCount;
+        eventBookmark = personBookmark = default;
         page.SetActive(true); textPage=1; RenderPage();
         modal.BeginSettlement(page);
     }
@@ -162,13 +202,16 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
         sheet = PaperUI.Art(page.transform,"手册素材",new Rect(.22f,.035f,.56f,.92f)).rectTransform;
         BuildBookmarks(sheet);
         entryPage = PaperUI.Region(sheet, "见闻内页", new Rect(0,0,1,1));
-        var photoArea=PaperUI.Region(entryPage,"截图区域",new Rect(.29f,.53f,.48f,.29f));
+        photoArea=PaperUI.Region(entryPage,"截图区域",new Rect(.26f,.53f,.48f,.29f));
         photo=PaperUI.Region(photoArea,"事件截图",new Rect(0,0,1,1)).gameObject.AddComponent<RawImage>();photo.raycastTarget=false;
         aspect=photo.gameObject.AddComponent<AspectRatioFitter>();aspect.aspectMode=AspectRatioFitter.AspectMode.FitInParent;
         var inset = WorkshopStoryUI.Panel(photoArea, "夹入的宣纸", new Rect(.15f,.04f,.70f,.92f),
             new Color32(255,249,225,255)).rectTransform;
         pressedSheet = inset.gameObject;
-        WorkshopStoryUI.Label(inset, "题字", "河 湾 初 纸", new Rect(.08f,.42f,.84f,.32f),
+        insertedLight = BindSheet(inset.GetComponent<Image>());
+        insertedAction = WorkshopStoryUI.Label(inset, "夹纸迎光","迎光看  L",new Rect(.04f,.04f,.61f,.18f),
+            21, WorkshopStoryUI.Wood);
+        insertedTitle = WorkshopStoryUI.Label(inset, "题字", "河 湾 初 纸", new Rect(.08f,.42f,.84f,.32f),
             52, WorkshopStoryUI.Ink);
         WorkshopStoryUI.Label(inset, "落款", "艾琳  ·  手捞", new Rect(.12f,.26f,.76f,.16f),
             25, WorkshopStoryUI.Wood);
@@ -177,12 +220,14 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
         WorkshopStoryUI.Label(stamp.transform, "印文", "河湾\n村印", new Rect(0,0,1,1),
             32, WorkshopStoryUI.Paper, bold:true);
         inset.localRotation = Quaternion.Euler(0,0,-3);
-        title=PaperUI.Text(entryPage,"条目标题","",new Rect(.2f,.44f,.62f,.08f),30);
-        notes=PaperUI.Text(entryPage,"记录","",new Rect(.23f,.16f,.50f,.27f),24);notes.alignment=TextAlignmentOptions.TopLeft;
+        title=Letter(entryPage,"条目标题",new Rect(.21f,.44f,.58f,.08f),30);
+        notes=PaperUI.Text(entryPage,"记录","",new Rect(.24f,.18f,.52f,.25f),24);
+        notes.alignment=TextAlignmentOptions.Top;
         notes.overflowMode=TextOverflowModes.Page;notes.lineSpacing=5;
         position=PaperUI.Text(sheet,"页码","",new Rect(.33f,.124f,.34f,.05f),18);
         previous=PaperUI.Arrow(sheet,"上一页",new Rect(.207f,.122f,.072f,.054f),90,()=>Turn(-1));
         next=PaperUI.Arrow(sheet,"下一页",new Rect(.721f,.122f,.072f,.054f),-90,()=>Turn(1));
+        previous.navigation = next.navigation = new Navigation { mode = Navigation.Mode.None };
         page.SetActive(false);
     }
 
@@ -216,17 +261,34 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
 
     void RenderPage()
     {
+        if (section == Section.Events && index>=0 && index<journal.Events.Count && journal.Unread.Count!=0)
+        {
+            var visible=journal.Events[index];
+            int queued=journal.Unread.Count;
+            for (int i=0;i<queued;i++)
+            {
+                var item=journal.Unread.Dequeue();
+                if (item!=visible) journal.Unread.Enqueue(item);
+                else journal.RestoredUnread.Remove(item);
+            }
+        }
         if (RenderHandbook()) return;
         int count = Entries.Count;
         var entry = count == 0 ? null : Entries[index];
         bool inserted = entry?.Title == "第五天 · 艾琳的第一张纸" &&
             WorkshopOrder.Current?.FirstPaperDestination == WorkshopOrder.PaperDestination.Journal;
         pressedSheet.SetActive(inserted);
+        if (inserted)
+        {
+            insertedLight.Prepare(WorkshopOrder.SampleAt(WorkshopOrder.Current.SelectedSample).Pattern,WorkshopOrder.Current.HasPawPrint);
+            RefreshPaper();
+        }
         var image = inserted ? null : entry?.Photo;
         if (!object.ReferenceEquals(loadedPhoto, image)) ReleasePhoto();
         title.text = entry?.Title ?? (people ? "人物" : "事件");
-        notes.text = entry?.Notes ?? (people ? "和村镇的人交谈后，名字会记在这里。" : "完成订单或重要事件后，会在这里留下一页。");
-        position.text = $"{(people ? "人物" : "事件")} · {(count == 0 ? 0 : index + 1)}/{count}";
+        var text = people ? WorkshopJournal.PersonNotes(entry, WorkshopOrder.Current) : entry?.Notes;
+        notes.text = text ?? (people ? "和村里人聊聊，记下初见的故事。" : "交了订单，便会在这里留下一页。");
+        position.text = count == 0 ? "" : $"{(people ? "人物" : "事件")} · {index+1}/{count}";
 
         if (image != null && display == null)
         {
@@ -238,12 +300,20 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
                 photo.texture = display;
             }
         }
-        bool hasPhoto = inserted || photo.texture != null;
+        string face = people && entry != null && photo.texture == null ? DialoguePanelV2.PortraitFor(entry.Title) : null;
+        if (face != null && face != lastPortrait)
+        {
+            if (portrait == null) portrait = HudArtwork.Art(photoArea, face, new Rect(0,0,1,1));
+            else HudArtwork.SetArt(portrait, face);
+            lastPortrait = face;
+        }
+        if (portrait != null) portrait.gameObject.SetActive(face != null && portrait.texture != null);
+        bool hasPhoto = inserted || photo.texture != null || portrait != null && portrait.gameObject.activeSelf;
         photo.gameObject.SetActive(photo.texture != null);
-        notes.rectTransform.anchorMin = new Vector2(.23f,.16f);
-        notes.rectTransform.anchorMax = new Vector2(.73f,hasPhoto?.43f:.75f);
-        if(!hasPhoto) {title.rectTransform.anchorMin=new Vector2(.2f,.75f);title.rectTransform.anchorMax=new Vector2(.82f,.83f);}
-        else {title.rectTransform.anchorMin=new Vector2(.2f,.44f);title.rectTransform.anchorMax=new Vector2(.82f,.52f);}
+        float headingBottom = hasPhoto ? .44f : .75f;
+        notes.rectTransform.anchorMax = new Vector2(.76f, headingBottom-.01f);
+        title.rectTransform.anchorMin = new Vector2(.21f,headingBottom);
+        title.rectTransform.anchorMax = new Vector2(.79f,headingBottom+.08f);
         Canvas.ForceUpdateCanvases();notes.ForceMeshUpdate();
         textPage=Mathf.Clamp(textPage,1,Mathf.Max(1,notes.textInfo.pageCount));notes.pageToDisplay=textPage;
         previous.gameObject.SetActive(textPage>1||index>0||!people&&journal.People.Count>0);
@@ -252,6 +322,12 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
 
     void CloseBook()
     {
+        // Closing on a new seal means "let me go back to the village". Keep
+        // the unread story dot but don't reopen the book during a scene change.
+        journal.RestoredUnread.UnionWith(journal.Unread);
+        WorkshopHudV2.ConsumeDismissal();
+        EndSkillGlint();
+        EndHonor();
         modal.CloseAndResume();
         if (WorkshopOrder.Current?.DeliveredCount > 0) FeatureTutorialOverlay.Request(FeatureTutorialOverlay.Handbook);
         ReleasePhoto();
@@ -268,6 +344,8 @@ internal sealed partial class WorkshopJournalView : MonoBehaviour
 
     void OnDisable()
     {
+        EndSkillGlint();
+        EndHonor();
         if (capture != null)
             StopCoroutine(capture);
         capture = null;

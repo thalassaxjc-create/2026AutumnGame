@@ -81,7 +81,14 @@ public partial class ChopableBamboo : MonoBehaviour
     Transform visualRoot;
     Material bambooMaterial;
     AudioSource audioSource;
+    ChopPop chopFeedback;
     GameObject mark;
+    Renderer markRenderer;
+    Material inkRing;
+    const float RingLift = .175f;
+    bool selected;
+    string cachedPrompt;
+    int promptedChops = -1;
     GameObject drop;
     Transform dropLabel;
 
@@ -92,6 +99,7 @@ public partial class ChopableBamboo : MonoBehaviour
     public bool CanChop => isActiveAndEnabled && stage == Stage.Standing;
     public bool CanPickup => isActiveAndEnabled && stage == Stage.Dropped && drop != null;
     public bool IsInteractable => CanChop || CanPickup;
+    public Transform InteractionAnchor => CanPickup ? drop.transform : transform;
 
     public Vector3 InteractPoint
     {
@@ -111,7 +119,12 @@ public partial class ChopableBamboo : MonoBehaviour
                 return "按空格键拾取完整青竹";
             if (chops <= 0)
                 return "按空格键砍伐";
-            return "按空格键砍伐（" + chops + "/" + chopsToFell + "）";
+            if (promptedChops != chops)
+            {
+                promptedChops = chops;
+                cachedPrompt = $"按空格键砍伐（{chops}/{chopsToFell}）";
+            }
+            return cachedPrompt;
         }
     }
 
@@ -168,12 +181,16 @@ public partial class ChopableBamboo : MonoBehaviour
         // Input is edge-triggered by BambooHarvest: each new press is exactly one chop.
         chops++;
         punch = 0.16f;
+        Vector3 away = transform.position - playerPosition;
+        away.y = 0;
+        fallDirection = away.sqrMagnitude < .04f ? Vector3.forward : away.normalized;
         bool breaking = chops >= chopsToFell;
         PlayChopSound(breaking);
-        ChopPop.Spawn(PopPosition(), "咔", breaking ? 1.35f : 1f);
+        if (chopFeedback == null) chopFeedback = ChopPop.CreateReusable(transform);
+        chopFeedback.Strike(PopPosition(), breaking ? "喀嚓" : "咔", breaking ? .92f : .61f + .18f * chops / chopsToFell);
 
         if (breaking)
-            BeginFall(playerPosition);
+            BeginFall();
         RememberSnapshot();
 
         return true;
@@ -188,12 +205,14 @@ public partial class ChopableBamboo : MonoBehaviour
 
     public void SetHighlighted(bool highlighted)
     {
+        selected = highlighted;
+        if (dropLabel != null) dropLabel.gameObject.SetActive(!highlighted);
         if (mark == null)
             return;
         float diameter = highlighted ? 1.80f : 1.39f;
         mark.transform.localScale = new Vector3(diameter, 1f, diameter);
-        Tint(mark.GetComponent<Renderer>(), highlighted
-            ? new Color(2.55f, 1.73f, .12f) : new Color(1.85f, 1.14f, .056f));
+        if (inkRing != null) inkRing.SetFloat("_Held", highlighted ? 1 : 0);
+        else Tint(markRenderer,highlighted ? new Color(2.55f,1.73f,.12f) : new Color(1.85f,1.14f,.056f));
     }
 
     public bool TryPickup(Vector3 playerPosition)
@@ -208,6 +227,7 @@ public partial class ChopableBamboo : MonoBehaviour
 
         dropLabel = null;
         drop = null;
+        if (mark != null) mark.SetActive(false);
         stage = Stage.Collected;
         WorkshopOrder.Current?.HarvestedStalks.Add(PersistenceId);
         RememberSnapshot();
@@ -225,24 +245,15 @@ public partial class ChopableBamboo : MonoBehaviour
         return true;
     }
 
-    void BeginFall(Vector3 playerPosition)
+    void BeginFall()
     {
         stage = Stage.Falling;
         fallT = 0f;
         punch = 0f;
-        if (visualRoot != null)
-            visualRoot.localRotation = Quaternion.identity;
-
-        Vector3 away = transform.position - playerPosition;
-        away.y = 0f;
-        if (away.sqrMagnitude < 0.04f)
-            away = Vector3.forward;
-        fallDirection = away.normalized;
-
         fallFrom = visualRoot != null ? visualRoot.rotation : transform.rotation;
         // Rotate the upper stem around the cut, away from the player (positive tilt).
         Vector3 fallAxis = Vector3.Cross(Vector3.up, fallDirection);
-        fallTo = Quaternion.AngleAxis(86f, fallAxis) * fallFrom;
+        fallTo = Quaternion.AngleAxis(86f, fallAxis) * transform.rotation;
 
         if (mark != null)
             mark.SetActive(false);
@@ -283,16 +294,19 @@ public partial class ChopableBamboo : MonoBehaviour
         if (visualRoot == null || stage != Stage.Standing)
             return;
 
-        if (punch <= 0f)
-        {
-            visualRoot.localRotation = Quaternion.identity;
-            return;
-        }
-
-        punch -= Time.deltaTime;
+        if (punch <= 0f) return;
+        punch = Mathf.Max(0, punch - Time.deltaTime);
         float k = Mathf.Clamp01(punch / 0.16f);
-        float swing = Mathf.Sin(k * Mathf.PI) * 8f;
-        visualRoot.localRotation = Quaternion.Euler(swing, 0f, swing * 0.3f);
+        float hit = Mathf.Sin(k * Mathf.PI);
+        float fraction = chops / (float)chopsToFell;
+        // The cut gradually opens away from the player, indicating where the drop will land.
+        float swing = 3.6f * fraction * fraction + hit * (2.8f + 4.2f * fraction);
+        visualRoot.rotation = Quaternion.AngleAxis(swing, Vector3.Cross(Vector3.up, fallDirection)) * transform.rotation;
+        if (selected && mark != null)
+        {
+            float diameter = 1.8f + hit * .19f;
+            mark.transform.localScale = new Vector3(diameter, 1, diameter);
+        }
     }
 
     void SpawnDrop()
@@ -301,9 +315,7 @@ public partial class ChopableBamboo : MonoBehaviour
         if (visualRoot != null)
             visualRoot.gameObject.SetActive(false);
 
-        float height = stalk != null ? stalk.localScale.y * 2f : 4f;
-        Vector3 pos = transform.position + fallDirection * Mathf.Clamp(height * 0.42f, 1.1f, 2.4f);
-        pos.y = transform.position.y + 0.18f;
+        Vector3 pos = ExpectedDropPosition();
 
         drop = MakeCylinder(GreenBambooBag.ItemName, transform, Vector3.zero, new Vector3(0.22f, 0.85f, 0.22f));
         drop.transform.SetPositionAndRotation(
@@ -321,6 +333,15 @@ public partial class ChopableBamboo : MonoBehaviour
         }
 
         dropLabel = CreateLabel(transform, "完整青竹", pos + Vector3.up * 0.85f);
+        PlacePickupMark(pos);
+    }
+
+    void PlacePickupMark(Vector3 pos)
+    {
+        if (mark == null) return;
+        mark.transform.position = pos - Vector3.up * .065f;
+        mark.SetActive(true);
+        SetHighlighted(selected);
     }
 
     void BuildPlayVisuals()
@@ -354,10 +375,16 @@ public partial class ChopableBamboo : MonoBehaviour
         // One shared annulus follows the harvest root, never the falling mesh.
         mark = new GameObject("HarvestMark", typeof(MeshFilter), typeof(MeshRenderer));
         mark.transform.SetParent(transform, false);
-        mark.transform.localPosition = Vector3.up * .115f;
+        mark.transform.localPosition = Vector3.up * RingLift;
         mark.GetComponent<MeshFilter>().sharedMesh = Resources.Load<Mesh>("Rendering/CaneHalo");
-        var ring = mark.GetComponent<MeshRenderer>();
-        ring.sharedMaterial = bambooMaterial;
+        var ring = markRenderer = mark.GetComponent<MeshRenderer>();
+        var paint = Resources.Load<Shader>("Rendering/BambooInkRing");
+        if (paint && paint.isSupported)
+        {
+            inkRing = new Material(paint) { hideFlags = HideFlags.DontSave };
+            ring.sharedMaterial = inkRing;
+        }
+        else ring.sharedMaterial = bambooMaterial;
         ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         ring.receiveShadows = false;
         SetHighlighted(false);
@@ -385,6 +412,7 @@ public partial class ChopableBamboo : MonoBehaviour
 
     void EnsureSource()
     {
+        if (audioSource != null) return;
         audioSource = GetComponent<AudioSource>();
         if (audioSource == null)
             audioSource = gameObject.AddComponent<AudioSource>();
@@ -554,11 +582,18 @@ public class ChopPop : MonoBehaviour
     Text text;
     Color color = Color.white;
     Vector3 baseScale;
+    bool reusable;
 
     public static void Spawn(Vector3 position, string message, float punchScale)
     {
+        var pop = CreateReusable(null);
+        pop.Strike(position, message, punchScale);
+    }
+
+    internal static ChopPop CreateReusable(Transform owner)
+    {
         var root = new GameObject("KaPop");
-        root.transform.position = position;
+        if (owner != null) root.transform.SetParent(owner, false);
         Canvas canvas = root.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
         RectTransform rect = root.GetComponent<RectTransform>();
@@ -577,7 +612,6 @@ public class ChopPop : MonoBehaviour
         label.fontSize = 72;
         label.color = Color.white;
         label.raycastTarget = false;
-        label.text = message;
         InteractionPromptUI.EnsureChineseFont(label);
 
         Outline outline = textGo.AddComponent<Outline>();
@@ -587,8 +621,20 @@ public class ChopPop : MonoBehaviour
         ChopPop pop = root.AddComponent<ChopPop>();
         pop.text = label;
         pop.color = label.color;
-        pop.punch = Mathf.Max(0.5f, punchScale);
+        pop.reusable = owner != null;
         pop.baseScale = rect.localScale;
+        return pop;
+    }
+
+    internal void Strike(Vector3 position, string message, float punchScale)
+    {
+        age = 0;
+        transform.position = position;
+        text.text = message;
+        color = message == "喀嚓" ? new Color32(255, 222, 147, 255) : Color.white;
+        text.color = color;
+        punch = Mathf.Max(.5f, punchScale);
+        gameObject.SetActive(true);
     }
 
     void LateUpdate()
@@ -601,7 +647,7 @@ public class ChopPop : MonoBehaviour
         if (cam != null)
             transform.rotation = Quaternion.LookRotation(transform.position - cam.transform.position, Vector3.up);
 
-        float scale = Mathf.Lerp(1.35f * punch, 1f, t);
+        float scale = reusable ? Mathf.Lerp(1.25f, .75f, t) * punch : Mathf.Lerp(1.35f * punch, 1f, t);
         transform.localScale = baseScale * scale;
 
         if (text != null)
@@ -611,6 +657,9 @@ public class ChopPop : MonoBehaviour
         }
 
         if (age >= Life)
-            Destroy(gameObject);
+        {
+            if (reusable) gameObject.SetActive(false);
+            else Destroy(gameObject);
+        }
     }
 }

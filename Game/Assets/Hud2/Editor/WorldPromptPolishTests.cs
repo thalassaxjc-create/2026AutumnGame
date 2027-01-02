@@ -25,11 +25,11 @@ public sealed class WorldPromptPolishTests
   var root=new GameObject("局部对话",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler));root.GetComponent<Canvas>().renderMode=RenderMode.ScreenSpaceOverlay;
   var panel=new GameObject("面板",typeof(RectTransform),typeof(Image));panel.transform.SetParent(root.transform,false);((RectTransform)panel.transform).sizeDelta=Vector2.zero;
   var text=new GameObject("正文",typeof(RectTransform),typeof(Text)).GetComponent<Text>();text.transform.SetParent(panel.transform,false);text.font=GameUIFontSettings.Current.regular;
-  var view=root.AddComponent<DialoguePanelV2>();view.Build(panel.GetComponent<Image>(),text);view.ResetSpeaker("舅舅");
-  view.Display(new[]{"【主线任务开启：继承权争夺战】\n第一天订单"},0,false,new string[0],0,"E 继续",null);
+  var view=root.AddComponent<DialoguePanelV2>();view.Build(panel.GetComponent<Image>(),text,null);view.ResetSpeaker("舅舅");
+  view.Display(new[]{"【主线任务开启：继承权争夺战】\n第一天订单"},0,false,new string[0],null);
   Assert.That(root.transform.Find("面板/头像背景显示区域").gameObject.activeSelf,Is.False);
   Assert.That(root.GetComponentInChildren<ScrollRect>().viewport.anchorMin.x,Is.LessThan(.1f));Assert.That(text.text,Is.EqualTo("第一天订单"));
-  view.Display(new[]{"舅舅：你好"},0,false,new string[0],0,"E 继续",null);
+  view.Display(new[]{"舅舅：你好"},0,false,new string[0],null);
   Assert.That(root.transform.Find("面板/头像背景显示区域").gameObject.activeSelf,Is.True);Assert.That(root.GetComponentInChildren<ScrollRect>().viewport.anchorMin.x,Is.GreaterThan(.15f));Assert.That(text.text,Is.EqualTo("你好"));
   var npc=new GameObject("支线验证");var type=typeof(WorkshopOrder).Assembly.GetType("VillageActivityView");
   var side=Activator.CreateInstance(type,BindingFlags.Instance|BindingFlags.NonPublic,null,new object[]{npc.transform,(UnityAction)Close},null);

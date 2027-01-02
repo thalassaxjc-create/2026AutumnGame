@@ -291,7 +291,7 @@ internal sealed class CourtyardOcclusion : IDisposable
         }
         if (!groups.TryGetValue(frame, out var g))
             groups.Add(frame, g = new Group { tree = trunk || crown || camellia, hall = hall, bounds = r.bounds });
-        var part = new Part { renderer = r, original = original, transparent = transparent, leaves = crown };
+        var part = new Part { renderer = r, original = original, transparent = transparent, leaves = crown || camellia };
         if (r.HasPropertyBlock())
         {
             part.saved = new MaterialPropertyBlock();
@@ -318,7 +318,7 @@ internal sealed class CourtyardOcclusion : IDisposable
                 pair.Key && pair.Key.gameObject.activeInHierarchy && g.Covers(eye, player, view);
             g.obscuring = hit;
             HallObstructsView |= hit && g.hall;
-            float duration = hit ? FadeOutSeconds : FadeInSeconds;
+            float duration = hit ? (g.tree ? .31f : FadeOutSeconds) : FadeInSeconds;
             float next = Mathf.MoveTowards(g.fade, hit ? 1 : 0, Mathf.Max(0, seconds) / duration);
             Fading |= next > 0;
             if (next == g.fade) continue;
@@ -330,15 +330,33 @@ internal sealed class CourtyardOcclusion : IDisposable
                     part.renderer.sharedMaterials = next > 0 ? part.transparent : part.original;
                 }
             g.fade = next;
-            float progress = Mathf.SmoothStep(0, 1, next);
-            float solid = Mathf.Lerp(1, g.tree ? .52f : .46f, progress);
-            float foliage = Mathf.Lerp(1, .40f, progress);
+            TintGroup(g,next);
+        }
+    }
+
+    internal void AtlasView(bool overhead)
+    {
+        if (!Fading) return;
+        foreach (var g in groups.Values)
+        {
+            if (g.fade<=0) continue;
             foreach (var part in g.parts)
-            {
-                if (!part.renderer) continue;
-                if (next == 0) RestoreBlock(part);
-                else Apply(part, part.leaves ? foliage : solid);
-            }
+                if (part.renderer) part.renderer.sharedMaterials = overhead ? part.original : part.transparent;
+            TintGroup(g, overhead ? 0 : g.fade);
+        }
+    }
+
+    void TintGroup(Group g,float next)
+    {
+        float progress = Mathf.SmoothStep(0, 1, next);
+        float solid = Mathf.Lerp(1, g.tree ? .28f : .46f, progress);
+        // Several overlapping leaf cards can obscure a whole face even at 40% each.
+        float foliage = Mathf.Lerp(1, .095f, progress);
+        foreach (var part in g.parts)
+        {
+            if (!part.renderer) continue;
+            if (next == 0) RestoreBlock(part);
+            else Apply(part, part.leaves ? foliage : solid);
         }
     }
 

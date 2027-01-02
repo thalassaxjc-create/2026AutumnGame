@@ -11,6 +11,7 @@ public sealed class LacquerStationTrigger : MonoBehaviour
     [SerializeField] GameObject minigameCanvas;
     [SerializeField] LacquerMinigameController minigameController;
     [SerializeField] string promptText = "按 E 开始刷大漆";
+    string shortage;
 
     PlayerController playerInRange;
     PlayerController activePlayer;
@@ -38,8 +39,13 @@ public sealed class LacquerStationTrigger : MonoBehaviour
         // trigger bounds before letting a stale registration consume Interact.
         if (playerInRange != null && !ContainsPlayer())
             ClearPlayer();
-        if (minigameOpen || playerInRange == null || !IsAvailable || GameFlowModalState.IsInteractionBlocked)
+        if (minigameOpen || playerInRange == null || GameFlowModalState.IsInteractionBlocked)
             return;
+        if (!IsAvailable)
+        {
+            CraftStationHint.ShowShortage(transform, ref shortage, true);
+            return;
+        }
 
         InteractionPromptUI.ShowAt(promptText, transform);
         if (SceneTransitionManager.TryConsumeInteractPress())
@@ -76,8 +82,9 @@ public sealed class LacquerStationTrigger : MonoBehaviour
             CloseMinigame(false);
         playerInRange = null;
         playerBody = null;
-        if (InteractionPromptUI.CurrentMessage == promptText)
+        if (InteractionPromptUI.CurrentMessage == promptText || InteractionPromptUI.CurrentMessage == shortage)
             InteractionPromptUI.Hide();
+        shortage = null;
     }
 
     public void OpenMinigame()

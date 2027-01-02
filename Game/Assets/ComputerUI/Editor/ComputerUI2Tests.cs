@@ -93,11 +93,19 @@ public sealed class ComputerUI2Tests
             var view = root.GetComponent<ComputerOrderView>();
             screen.ShowOrders();
             view.Refresh(order);
-            Assert.That(Label(root, "当日订单名称").text, Is.EqualTo($"{order.OrderName} × {WorkshopOrder.SheetsPerDay}"));
+            Assert.That(Label(root, "当日订单名称").text, Does.Contain(order.OrderName)
+                .And.Contain(day == 1 ? "两张" : "各一张"));
             Assert.That(Label(root, "订单基础要求").text, Does.Contain(order.BasePrice.ToString()));
             Assert.That(Label(root, "进度数值").text, Does.EndWith("0%"));
-            Assert.That(Find(root, "订单样稿").activeSelf, Is.EqualTo(day != 1));
-            Assert.That(Find(root, "无样稿状态").activeSelf, Is.EqualTo(day == 1));
+            Assert.That(Find(root, "订单样稿").activeSelf, Is.True);
+            Assert.That(Find(root, "第二张样稿").activeSelf, Is.True);
+            Assert.That(Find(root, "无样稿状态").activeSelf, Is.False);
+            for (int i = 0; i < 2; ++i)
+            {
+                string caption = Label(root, $"样稿 {i + 1} 进度").text;
+                Assert.That(caption, Does.Contain(day == 1 ? i == 0 ? "第一张素帘" : "第二张素帘" : order.RequestedSheet(i).Name));
+                Assert.That(caption, Does.Contain("待制作"));
+            }
             Assert.That(root.GetComponentsInChildren<TMP_Text>().Count(label => label.name == "工序文字"),
                 Is.EqualTo(day == 1 ? 6 : 7));
             foreach (var label in root.GetComponentsInChildren<TMP_Text>())

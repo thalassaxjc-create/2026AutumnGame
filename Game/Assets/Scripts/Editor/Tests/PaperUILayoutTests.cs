@@ -17,6 +17,12 @@ public sealed class PaperUILayoutTests {
  static object Field(object o,string n)=>o.GetType().GetField(n,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(o);
  [UnityTest] public IEnumerator LocalViewsAndComputerToggle() {
  EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);yield return new EnterPlayMode();
+ // EnterPlayMode reloads the scripting domain. Build the captured UI references
+ // only afterwards so the iterator's PressTab closure survives the reload.
+ yield return ExerciseLocalViews();
+ yield return new ExitPlayMode();
+}
+IEnumerator ExerciseLocalViews() {
  var order=new WorkshopOrder(Resources.Load<WorkshopOrderSettings>("WorkshopOrderSettings"));
  typeof(WorkshopOrder).GetProperty("Current").SetValue(null,order);
  GreenBambooBag.RestoreSnapshot(3);
@@ -52,6 +58,8 @@ public sealed class PaperUILayoutTests {
  Assert.That(shown.GetComponentsInChildren<CurtainPatternGraphic>().Length,Is.EqualTo(3));
  Assert.That(shown.GetComponentsInChildren<TMP_Text>().Where(t=>t.name=="品相").Select(t=>t.text),Is.EqualTo(new[]{"S+","A","B"}));
  Capture("backpack-grades.png");
+ typeof(InventoryPaperView).GetMethod("Focus",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(shown,new object[]{1,0});
+ CaptureLandscape("backpack-woven");
  typeof(WorkshopOrder).GetProperty("Current").SetValue(null,order);
  Assert.IsFalse(root.GetComponentsInChildren<Button>().Any(x=>x.name=="关闭"));
  var oldBackground=InputSystem.settings.backgroundBehavior;var oldInput=InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -78,7 +86,9 @@ public sealed class PaperUILayoutTests {
  computer.SetActive(true);yield return null;var ui=computer.GetComponentInChildren<ComputerUI>(true);ui.gameObject.SetActive(true);yield return null;
  ui.ShowOrders();Assert.IsTrue(((GameObject)Field(ui,"orderPage")).activeSelf);ui.ShowOrders();Assert.IsFalse(((GameObject)Field(ui,"orderPage")).activeSelf);
  ui.ShowShop();Assert.IsTrue(((GameObject)Field(ui,"shopPage")).activeSelf);
- var shop=ui.GetComponentInChildren<OnlineShopPaperView>();Assert.IsNotNull(shop);shop.Select(2);Assert.AreEqual(2,shop.Category);shop.Select(0);
+ var shop=ui.GetComponentInChildren<OnlineShopPaperView>();Assert.IsNotNull(shop);shop.Select(2);Assert.AreEqual(2,shop.Category);
+ CaptureLandscape("market-curtains");
+ shop.Select(1);Capture("market-tools-1280x720.png",1280,720);shop.Select(0);
  int funds=order.Funds;Capture("paper-shop.png");ui.ShowShop();Assert.IsFalse(((GameObject)Field(ui,"shopPage")).activeSelf);Assert.AreEqual(funds,order.Funds);
  computer.SetActive(false);
  var journal=new WorkshopJournal();journal.RestoreSnapshot(new WorkshopJournal.Snapshot {Events=new System.Collections.Generic.List<WorkshopJournal.EntrySnapshot>{new WorkshopJournal.EntrySnapshot{Id="long",Title="长正文局部排版",Notes=string.Concat(Enumerable.Repeat("这是一段用于验证正文连续分页的文字。",200))}},People=new System.Collections.Generic.List<WorkshopJournal.EntrySnapshot>{new WorkshopJournal.EntrySnapshot{Id="person",Title="人物局部测试",Notes="人物正文"}},Unphotographed=Array.Empty<string>(),Unread=Array.Empty<string>(),KnownPeople=Array.Empty<string>()});
@@ -94,6 +104,10 @@ public sealed class PaperUILayoutTests {
  Assert.AreEqual("人物正文",text.text);
  type.GetMethod("Turn",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,new object[]{1});Assert.AreEqual(journal.CaptureSnapshot().Events[0].Notes,text.text);
  type.GetMethod("Turn",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,new object[]{-1});Assert.AreEqual("人物正文",text.text);
+ typeof(WorkshopJournal).GetMethod("Meet",BindingFlags.Instance|BindingFlags.NonPublic)
+     .Invoke(journal,new object[]{"小皮",order.DayName,SceneTransitionState.WorkshopSceneName});
+ type.GetMethod("Turn",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,new object[]{1});
+ Capture("handbook-villager-1280x720.png",1280,720);
  Assert.IsFalse(root.GetComponentsInChildren<Button>(true).Any(x=>x.name=="关闭手册"));
  var preview=order.CaptureSnapshot();
  preview.Learning.Skill=new[]{100,66,43,34,0,0,0};preview.Festival.Titles=3;
@@ -111,6 +125,7 @@ public sealed class PaperUILayoutTests {
  Capture("handbook-works.png");
  PressTab("上一页");yield return null;
  Assert.AreEqual("朱边青",root.GetComponentsInChildren<TMP_Text>().Single(x=>x.name=="作品名").text);
+ Capture("handbook-vermilion-1680x720.png",1680,720);
  PressTab("下一页");yield return null;
  Assert.AreEqual("普通宣纸帘",root.GetComponentsInChildren<TMP_Text>().Single(x=>x.name=="作品名").text);
  PressTab("称号书签");yield return null;
@@ -119,6 +134,7 @@ public sealed class PaperUILayoutTests {
  Capture("handbook-seals.png");
  PressTab("下一页");PressTab("上一页");PressTab("印章落款");
  Assert.AreEqual(-1,bookOrder.CaptureSnapshot().Learning.Signed);
+ CaptureFreshSeal(bookOrder,view,PressTab);
  PressTab("事件书签");
  Assert.AreEqual(journal.CaptureSnapshot().Events[0].Notes,text.text);
  typeof(WorkshopOrder).GetProperty("Current").SetValue(null,order);
@@ -146,7 +162,6 @@ public sealed class PaperUILayoutTests {
  Assert.IsNull(Field(hud,"activePage"));
  InputSystem.RemoveDevice(mouse);
  InputSystem.RemoveDevice(keyboard);InputSystem.settings.backgroundBehavior=oldBackground;InputSystem.settings.editorInputBehaviorInPlayMode=oldInput;
- yield return new ExitPlayMode();
  }
  static IEnumerator Tap(Keyboard keyboard, Key key) {
      InputSystem.QueueStateEvent(keyboard,new KeyboardState(key));yield return null;yield return null;
@@ -156,13 +171,41 @@ public sealed class PaperUILayoutTests {
      InputSystem.QueueStateEvent(mouse,new MouseState{position=point}.WithButton(MouseButton.Left,true));yield return null;yield return null;
      InputSystem.QueueStateEvent(mouse,new MouseState{position=point});yield return null;yield return null;
  }
- static void Capture(string filename) {
- var go=new GameObject("截图相机");var camera=go.AddComponent<Camera>();camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.gray;
- var canvases=Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c=>c.isRootCanvas&&c.renderMode==RenderMode.ScreenSpaceOverlay).ToArray();
- var rt=new RenderTexture(1920,1080,24);Texture2D image=null;var previous=RenderTexture.active;
- try{rt.Create();camera.targetTexture=rt;foreach(var c in canvases){c.renderMode=RenderMode.ScreenSpaceCamera;c.worldCamera=camera;c.planeDistance=1;}
- Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=rt;image=new Texture2D(1920,1080,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,1920,1080),0,0);image.Apply();File.WriteAllBytes("Logs/BambooHarvest/"+filename,image.EncodeToPNG());}
- finally{foreach(var c in canvases){c.renderMode=RenderMode.ScreenSpaceOverlay;c.worldCamera=null;}RenderTexture.active=previous;camera.targetTexture=null;if(image!=null)Object.Destroy(image);rt.Release();Object.Destroy(rt);Object.Destroy(go);}
+ static void CaptureFreshSeal(WorkshopOrder book,Component view,Action<string> press) {
+     var snapshot=book.CaptureSnapshot();
+     snapshot.Festival.Titles |= 1 << 13;
+     snapshot.Learning.Signed=0;
+     snapshot.Learning.Notices.Honors.AddRange(new[]{1,13});
+     snapshot.Learning.Unread |= 4;
+     var order=WorkshopOrder.RestoreSnapshot(snapshot,Resources.Load<WorkshopOrderSettings>("WorkshopOrderSettings"));
+     var current=typeof(WorkshopOrder).GetProperty("Current");
+     var fields=BindingFlags.Instance|BindingFlags.NonPublic;
+     var sound=(AudioSource)view.GetType().GetField("sealSound",fields).GetValue(view);
+     var clip=sound.clip;
+     try {
+         current.SetValue(null,order);
+         sound.clip=null;
+         press("称号书签");
+         var tick=view.GetType().GetMethod("AdvanceHonor",fields);
+         tick.Invoke(view,new object[]{.21f});
+         CaptureLandscape("handbook-new-seal");
+         tick.Invoke(view,new object[]{.61f});
+         CollectionAssert.AreEqual(new[]{1},order.CaptureSnapshot().Learning.Notices.Honors);
+         Assert.AreEqual(0,order.CaptureSnapshot().Learning.Signed);
+         Capture("handbook-settled-1280x720.png",1280,720);
+     }
+     finally { sound.clip=clip;current.SetValue(null,book); }
+ }
+
+ static void CaptureLandscape(string stem) {
+     Capture(stem+"-1280x720.png",1280,720);
+     Capture(stem+"-1680x720.png",1680,720);
+ }
+
+ static void Capture(string filename,int width=1920,int height=1080) {
+     var roots=Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)
+         .Where(c=>c.isRootCanvas&&c.renderMode==RenderMode.ScreenSpaceOverlay).ToArray();
+     NightPaperCapture.Save(Path.Combine("Logs/BambooHarvest",filename),width,height,roots);
  }
  [UnityTearDown] public IEnumerator Cleanup(){if(Application.isPlaying)yield return new ExitPlayMode();GameFlowModalState.NotifyInteractReleased();}
 }

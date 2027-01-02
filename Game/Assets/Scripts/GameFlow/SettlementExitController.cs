@@ -150,6 +150,14 @@ public sealed class SettlementExitController : MonoBehaviour
             controlledPlayer.enabled = false;
     }
 
+    // A map owns all interactions, but can leave the existing movement
+    // controller running. Never enable a player another owner had disabled.
+    internal void AllowMapWalking(bool walking)
+    {
+        if (settlementActive && playerStateStored && playerWasEnabled && controlledPlayer)
+            controlledPlayer.enabled = walking;
+    }
+
     void RestorePlayer()
     {
         if (playerStateStored && controlledPlayer != null)

@@ -57,9 +57,9 @@ internal sealed class LacquerFoley
     internal void Touch(int hand, bool hold, bool paired)
     {
         float gain = paired ? .78f : 1f;
-        Play(contact[hand], hand == 0 ? Sound.Red : Sound.Green, gain * (hold ? .30f : .43f));
+        Play(contact[hand], hand == 0 ? Sound.Red : Sound.Green, gain * (hold ? .4f : .49f));
         if (!hold) return;
-        Play(contact[hand], Sound.Press, gain * .27f);
+        Play(contact[hand], Sound.Press, gain * .36f);
         var source = bristles[hand];
         source.clip = Take(Sound.Drag);
         source.volume = 0f;
@@ -72,20 +72,31 @@ internal sealed class LacquerFoley
         var source = bristles[hand];
         float step = Time.unscaledDeltaTime;
         source.pitch = Mathf.MoveTowards(source.pitch, .77f + .47f * speed, step * 3.8f);
-        float gain = (.043f + .092f * speed) * (paired ? .7f : 1f);
+        float gain = (.063f + .12f * speed) * (paired ? .7f : 1f);
         source.volume = Mathf.MoveTowards(source.volume, gain, step * 2.9f);
     }
 
     internal void EndMark(int hand, bool held, bool missed, bool perfect)
     {
         if (held) bristles[hand].Stop();
-        if (missed) Play(contact[hand], Sound.Dry, .21f);
-        else if (held) Play(contact[hand], Sound.Lift, .32f);
+        if (missed) Play(contact[hand], Sound.Dry, .46f);
+        else if (held) Play(contact[hand], Sound.Lift, .37f);
+        if (!held && perfect) Accent();
+    }
+
+    internal void LiftBrushes()
+    {
+        // Let the last tap or dry brush sound ring into the reveal.
+        for (int i = 0; i < bristles.Length; i++) bristles[i].Stop();
+    }
+
+    internal void Accent()
+    {
         // One shared overtone for a chord, even if the two presses are a frame apart.
-        if (perfect && AudioSettings.dspTime - lastChime > .095)
+        if (AudioSettings.dspTime - lastChime > .095)
         {
             lastChime = AudioSettings.dspTime;
-            Play(accents, Sound.Chime, .16f);
+            Play(accents, Sound.Chime, .34f);
         }
     }
 
@@ -97,6 +108,22 @@ internal sealed class LacquerFoley
         accents.volume = .55f;
         accents.clip = clips[(int)Sound.Green, 0];
         if (accents.clip != null) accents.PlayScheduled(when);
+    }
+
+    internal void Pause()
+    {
+        // Keep the drag phase but never replay a percussive touch after a pause.
+        accents.Stop();
+        for (int i = 0; i < 2; i++)
+        {
+            contact[i].Stop();
+            bristles[i].Pause();
+        }
+    }
+
+    internal void Resume()
+    {
+        for (int i = 0; i < 2; i++) bristles[i].UnPause();
     }
 
     internal void Stop()

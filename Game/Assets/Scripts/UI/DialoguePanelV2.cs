@@ -1,8 +1,9 @@
 ﻿using System;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
-public sealed class DialoguePanelV2 : MonoBehaviour
+public sealed class DialoguePanelV2 : MonoBehaviour, IPointerClickHandler
 {
     const int ChoiceCount = 8;
     readonly Button[] choices = new Button[ChoiceCount];
@@ -18,8 +19,18 @@ public sealed class DialoguePanelV2 : MonoBehaviour
     string shownPortrait;
     Action<int> choose;
 
-    public void Build(Image panel, Text existing)
+    Action advance;
+
+    public void OnPointerClick(PointerEventData data)
     {
+        if (data.button == PointerEventData.InputButton.Left && !data.dragging && choose == null &&
+            RectTransformUtility.RectangleContainsScreenPoint(strip, data.position, data.pressEventCamera))
+            advance?.Invoke();
+    }
+
+    public void Build(Image panel, Text existing, Action next)
+    {
+        advance = next;
         strip = panel.rectTransform;
         strip.anchorMin = new Vector2(.095f, .042f);
         strip.anchorMax = new Vector2(.905f, .31f);
@@ -75,8 +86,7 @@ public sealed class DialoguePanelV2 : MonoBehaviour
 
     public void ResetSpeaker(string value) => fallback = value;
 
-    public void Display(string[] lines, int index, bool selecting, string[] options, int selected,
-        string closeHint, Action<int> confirmChoice)
+    public void Display(string[] lines, int index, bool selecting, string[] options, Action<int> confirmChoice)
     {
         choose = selecting ? confirmChoice : null;
         index = Mathf.Clamp(index, 0, lines.Length - 1);
@@ -115,10 +125,9 @@ public sealed class DialoguePanelV2 : MonoBehaviour
             float x = left + i % columns * .38f;
             rect.anchorMin = new Vector2(x, top - spacing + .018f);
             rect.anchorMax = new Vector2(x + (columns == 2 ? .365f : .735f), top);
-            choiceLabels[i].color = i == selected ? DialogueInk.Gold : DialogueInk.Ivory;
-            choiceLabels[i].text = $"　{(i == selected ? "◆" : "◇")}   {options[i]}";
+            choiceLabels[i].text = "　" + options[i];
         }
-        hint.text = selecting ? "↑ ↓ 选择    E 确认" : index + 1 < lines.Length ? "E  继续" : "E  结束";
+        hint.text = selecting ? "" : (index + 1 < lines.Length || options?.Length > 0) ? "点击继续" : "点击结束";
         if (selecting)
         {
             body.text = "";

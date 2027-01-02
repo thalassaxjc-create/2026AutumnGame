@@ -1,11 +1,11 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>Small ink plaques and a gold folded chevron, drawn in the existing HUD atlas.</summary>
+/// <summary>Small ink plaques, drawn in the existing HUD atlas.</summary>
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class VillageGuideGraphic : MaskableGraphic
 {
-    bool isArrow;
+
 
     protected override void Awake()
     {
@@ -22,14 +22,6 @@ public sealed class VillageGuideGraphic : MaskableGraphic
         g.rectTransform.SetAsFirstSibling();
         g.rectTransform.sizeDelta = new Vector2(width, height);
         return g;
-    }
-
-    public static RectTransform Arrow(RectTransform hud)
-    {
-        var g = Create(hud, "主线方向", 50, 42);
-        g.isArrow = true;
-        g.SetVerticesDirty();
-        return g.rectTransform;
     }
 
     public static RectTransform Plaque(RectTransform hud, string title)
@@ -59,21 +51,7 @@ public sealed class VillageGuideGraphic : MaskableGraphic
             vh.AddVert(c, tint, new Vector2(.5f,.5f));
             vh.AddTriangle(i, i+1, i+2);
         }
-        void Fold(float w, float bottom, float top, float notch, Color32 lit, Color32 shade)
-        {
-            Tri(new(-w,bottom),new(0,top),new(0,notch),lit);
-            Tri(new(w,bottom),new(0,notch),new(0,top),shade);
-        }
         Color32 ink = new(35,43,34,245), gold = new(241,198,113,255);
-        if (isArrow)
-        {
-            Color32 rim = new(78,45,22,244);
-            Fold(24,-17,20,-5,rim,rim);
-            Fold(20,-12,16,-2,new(255,251,202,255),new(255,235,160,255));
-            Fold(15,-8,12,1,new(255,198,59,255),new(251,128,27,255));
-            return;
-        }
-
         void Frame(float w, float h, Color32 color)
         {
             Tri(new(-w,-h),new(-w,h),new(w,h),color);

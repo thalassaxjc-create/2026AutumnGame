@@ -226,7 +226,7 @@ public static class NatureBambooForestSetup
         Material wood = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/WhiteboxShop.mat")
             ?? AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/WhiteboxHouse.mat");
         Vector3 entrance = Vector3.one * 10000f;
-        grove.Find("斑竹地入口").localPosition = new Vector3(6.5f, .08f, -2.6f);
+        grove.Find("斑竹地入口").localPosition = new Vector3(6.7f, .08f, -2.6f);
         const float xMin = -5.7f, xMax = 5.7f, zMin = -4.9f, zMax = 6f;
         PlaceFenceRun(fence, wood, new Vector3(xMin, 0f, zMin), new Vector3(xMin, 0f, zMax), entrance);
         PlaceFenceRun(fence, wood, new Vector3(xMax, 0f, -1.4f), new Vector3(xMax, 0f, zMax), entrance);
@@ -255,7 +255,7 @@ public static class NatureBambooForestSetup
         padlock.GetComponent<Renderer>().sharedMaterial = wood;
         fence.gameObject.AddComponent<SpottedGroveGate>().Configure(pivot,padlock,barrier,grove);
         var sign = grove.Find("李婶的斑竹地招牌");
-        if(sign != null) sign.localPosition = new Vector3(6.1f,1.78f,-4.35f);
+        if(sign != null) sign.localPosition = new Vector3(6.7f,4.08f,-2.6f);
         foreach(string oldName in new[]{"斑竹地土路","斑竹小径"})
         { var old = grove.Find(oldName); if(old != null) old.gameObject.SetActive(false); }
     }

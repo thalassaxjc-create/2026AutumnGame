@@ -456,6 +456,7 @@ public sealed partial class WorkshopOrder
         int price = BasePrice * (curtain.UsedSpotted ? 2 : 1);
         int reward = ValueCurtain(price, quality, material);
         curtainStock.Remove(curtain);
+        ForgetCurtainNotice(curtain.Id);
         CurtainRevision++;
         deliveries.Add(new SheetDelivery(curtain.Style, curtain.Weaving, curtain.Lacquer, curtain.PatternGrade, grade,
             quality, material, curtain.UsedSpotted, reward, curtain.Id));
@@ -473,7 +474,7 @@ public sealed partial class WorkshopOrder
         else
             UpdateOrderPhase();
         Journal.AddEvent($"{DayName} · {OrderName}",
-            WorkshopStoryUI.SheetDetails(deliveries[deliveries.Count - 1], deliveries.Count) +
+            WorkshopStoryUI.SheetDetails(deliveries[deliveries.Count - 1], deliveries.Count, BasePrice) +
             (BatchBonus > 0 ? $"\n整批通过验收，另获 {BatchBonus} 元。" : ""),
             announce: deliveries.Count == 1 && !settlements.Exists(day => day.DeliveredCount > 0));
         return true;
@@ -519,7 +520,7 @@ public sealed partial class WorkshopOrder
         var (pi, dog) = RivalIncome();
         message = stage == 1
             ? $"北街快报　小皮首批订单 {pi/2} 元，七坨跑腿 {dog/2} 元"
-            : $"收工预报　小皮今日 {pi} 元，七坨 {dog} 元　·　你净赚 {TodayIncome} 元";
+            : $"收工预报　小皮今日 {pi + partnerIncome} 元，七坨 {dog} 元　·　你净赚 {TodayIncome} 元";
         return true;
     }
 
@@ -599,6 +600,19 @@ public sealed partial class WorkshopOrder
 
     static int ValueCurtain(int price, decimal quality, decimal material) =>
         (int)Math.Round(price * quality * material, MidpointRounding.AwayFromZero);
+
+    internal string PricingHint()
+    {
+        if (ZhouOrder) return $"全达 B 级或以上　+{SampleBatchBonus} 元";
+        string Rate(QualityGrade grade)
+        {
+            decimal percent = (Coefficient(grade) - 1m) * 100m;
+            return GradeText(grade) + (percent == 0 ? " 原价" : $" {percent:+0.#;-0.#}%");
+        }
+        return "综合评级影响售价\n" +
+            $"{Rate(QualityGrade.SPlus)}   {Rate(QualityGrade.S)}   {Rate(QualityGrade.A)}   " +
+            $"{Rate(QualityGrade.B)}   {Rate(QualityGrade.C)}   {Rate(QualityGrade.D)}";
+    }
 
     decimal Coefficient(QualityGrade grade) => (decimal)(grade switch
     {

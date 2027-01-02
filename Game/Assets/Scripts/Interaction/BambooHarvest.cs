@@ -60,7 +60,7 @@ public static partial class GreenBambooBag
     {
         // The story flow owns a unified backpack HUD. Standalone harvesting
         // previews keep the original compact bamboo counter.
-        if (label != null || WorkshopOrder.Current != null)
+        if (!Application.isPlaying || label != null || WorkshopOrder.Current != null)
             return;
 
         var canvasGo = new GameObject("GreenBambooBagHud");
@@ -109,11 +109,15 @@ public class BambooHarvest : MonoBehaviour
 
     ChopableBamboo locked;
     ChopableBamboo target;
+    ChopableBamboo followThrough;
     ChopableBamboo[] stalks = System.Array.Empty<ChopableBamboo>();
     float obtainUntil;
+    string pickupLine;
     PlayerController player;
 
     public ChopableBamboo CurrentTarget => target;
+    public Transform ActionTarget => followThrough != null ? followThrough.InteractionAnchor :
+        target != null ? target.InteractionAnchor : null;
 
     public static int EnsureHarvestStalks(Transform forest, int count) => EnsureHarvestStalks(forest, count, 1);
 
@@ -197,7 +201,7 @@ public class BambooHarvest : MonoBehaviour
 
     void OnDisable()
     {
-        locked = null;
+        locked = followThrough = null;
         SetTarget(null);
         InteractionPromptUI.HideImmediate();
     }
@@ -236,14 +240,15 @@ public class BambooHarvest : MonoBehaviour
         Vector3 pos = player.transform.position;
         if (order != null && !order.CanHarvest)
         {
-            locked = null;
+            locked = followThrough = null;
             SetTarget(null);
             // A side quest can finish before the introductions. Explain the gate near a real stalk.
             string hint = order.IntroductionHint;
-            if (!order.DayEnded && hint != null && FindNearest(pos) != null)
+            var nearby = !order.DayEnded && hint != null ? FindNearest(pos) : null;
+            if (nearby != null)
             {
                 shownPrompt = hint;
-                InteractionPromptUI.ShowAt(hint, FindNearest(pos).transform);
+                InteractionPromptUI.ShowAt(hint, nearby.InteractionAnchor);
             }
             else ClearPrompt();
             return;
@@ -251,30 +256,72 @@ public class BambooHarvest : MonoBehaviour
         if (locked != null && (!locked.CanChop || !locked.IsInRange(pos)))
             locked = null;
 
-        SetTarget(locked != null ? locked : FindNearest(pos));
+        // Keep the eye on the falling cane. A late tap must not cut a neighbouring stalk,
+        // and the player still has to move to the drop and press Space to collect it.
+        if (followThrough != null)
+        {
+            bool close = FlatDistance(pos, followThrough.transform.position) <= followThrough.InteractRadius;
+            if (followThrough.CurrentStage == ChopableBamboo.Stage.Falling && close)
+            {
+                SetTarget(null);
+                ClearPrompt();
+                return;
+            }
+            if (followThrough.CanPickup && !followThrough.IsInRange(pos) && close)
+            {
+                SetTarget(null);
+                shownPrompt = "走近倒下的青竹，按空格拾取";
+                InteractionPromptUI.ShowAt(shownPrompt, followThrough.InteractionAnchor);
+                return;
+            }
+            if (!followThrough.CanPickup || !followThrough.IsInRange(pos)) followThrough = null;
+        }
+        SetTarget(followThrough != null ? followThrough : locked != null ? locked : FindNearest(pos));
         bool space = SpacePressed();
 
         if (space && target != null && target.CanPickup)
         {
+            bool firstSheet = order != null && order.NeedsBamboo && order.Days <= 3 && order.DeliveredCount == 0;
             if (target.TryPickup(pos))
             {
-                obtainUntil = Time.time + 1.35f;
+                followThrough = null;
+                bool spare = false;
+                if (firstSheet)
+                    foreach (var stalk in stalks)
+                        if (stalk && stalk != target && stalk.isActiveAndEnabled && stalk.IsInteractable)
+                        {
+                            spare = true;
+                            break;
+                        }
+                pickupLine = spare ? "青竹 +1　再捎一根就够做两张" : "获得1根完整青竹";
+                obtainUntil = Time.time + (spare ? 2.2f : 1.35f);
                 order?.PickUpBamboo();
             }
         }
         else if (space && target != null && target.CanChop)
         {
             if (target.TryChop(pos))
+            {
+                obtainUntil = 0;
                 locked = target.CanChop ? target : null;
+                if (!target.CanChop)
+                {
+                    followThrough = target;
+                    SetTarget(null);
+                    ClearPrompt();
+                    return;
+                }
+            }
         }
 
         // Refresh after the action to avoid displaying a felled/collected target's old prompt.
-        SetTarget(locked != null ? locked : FindNearest(pos));
-        string prompt = Time.time < obtainUntil ? "获得1根完整青竹" : target?.PromptText;
+        SetTarget(followThrough != null ? followThrough : locked != null ? locked : FindNearest(pos));
+        bool justCollected = Time.time < obtainUntil;
+        string prompt = justCollected ? pickupLine : target?.PromptText;
         if (prompt != null)
         {
             shownPrompt = prompt;
-            InteractionPromptUI.ShowAt(prompt, (target != null ? target.transform : player.transform));
+            InteractionPromptUI.ShowAt(prompt, justCollected ? player.transform : target.InteractionAnchor);
         }
         else
             ClearPrompt();

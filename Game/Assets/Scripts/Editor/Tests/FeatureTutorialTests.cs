@@ -79,7 +79,10 @@ public sealed class FeatureTutorialTests
         InputSystem.EnableDevice(keyboard); keyboard.MakeCurrent();
         yield return null; yield return null;
         InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape)); yield return new WaitForSecondsRealtime(.15f);
-        Assert.IsFalse(FeatureTutorialOverlay.IsShowing, $"guide open; current={Keyboard.current == keyboard}, pressed={keyboard.escapeKey.isPressed}, update={InputSystem.settings.updateMode}");
+        Assert.IsTrue(FeatureTutorialOverlay.IsShowing, "退出引导要用鼠标点击");
+        InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+        yield return WorkshopOrderSceneTests.PointerTap("退出引导");
+        Assert.IsFalse(FeatureTutorialOverlay.IsShowing);
         Assert.AreEqual(expanded, clock.ClockExpanded, "Clock expansion was not restored");
         Assert.IsTrue(TutorialProgress.IsCompleted(FeatureTutorialOverlay.TimeControl));
         InputSystem.RemoveDevice(keyboard); InputSystem.settings.backgroundBehavior = oldBackground; InputSystem.settings.editorInputBehaviorInPlayMode = oldInput;

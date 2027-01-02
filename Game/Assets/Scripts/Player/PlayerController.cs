@@ -32,6 +32,7 @@ public partial class PlayerController : MonoBehaviour
     static readonly int IdleState = Animator.StringToHash("Base Layer.Standing Idle");
 
     public Camera GameplayCamera => gameplayCamera;
+    internal Vector3 WalkIntent { get; private set; }
 
     void Awake()
     {
@@ -48,6 +49,7 @@ public partial class PlayerController : MonoBehaviour
 
     void OnDisable()
     {
+        WalkIntent = Vector3.zero;
         stride = groundGrace = 0;
         wasSprinting = false;
         if (steps) steps.Stop();
@@ -59,6 +61,7 @@ public partial class PlayerController : MonoBehaviour
 
     void Update()
     {
+        WalkIntent = Vector3.zero;
         if (characterController == null)
             return;
 
@@ -73,6 +76,7 @@ public partial class PlayerController : MonoBehaviour
         }
 
         Vector3 move = CameraRelativeDirection(ReadMoveInput());
+        WalkIntent = move;
         bool sprinting = sprintAction?.IsPressed() ?? (Keyboard.current?.shiftKey.isPressed == true);
         if (move.sqrMagnitude > 0.0001f)
         {

@@ -40,10 +40,7 @@ public sealed class OpeningSequence : MonoBehaviour
         illustration.SetColorAmount(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.1f, 3.6f, elapsed)));
         group.alpha = elapsed < 5.2f ? 1f : Mathf.Clamp01(1f - (elapsed - 5.2f) / .65f);
 
-        Keyboard keyboard = Keyboard.current;
-        bool skip = keyboard != null && (keyboard.spaceKey.wasPressedThisFrame ||
-            keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame ||
-            keyboard.escapeKey.wasPressedThisFrame);
+        bool skip = Mouse.current?.leftButton.wasReleasedThisFrame == true;
         if (skip || elapsed >= 5.85f)
             CompleteImmediately();
     }
@@ -105,7 +102,7 @@ public sealed class OpeningSequence : MonoBehaviour
         text.fontSize = 38;
         text.fontStyle = FontStyle.Bold;
         text.color = new Color32(255, 244, 218, 255);
-        text.text = "“不知道去哪，不知道喜欢什么，那就先回家吧。”\n<size=24>空格 / Enter 跳过</size>";
+        text.text = "“不知道去哪，不知道喜欢什么，那就先回家吧。”\n<size=24>点击跳过</size>";
         text.raycastTarget = false;
         InteractionPromptUI.EnsureChineseFont(text);
     }
@@ -130,6 +127,7 @@ public sealed class OpeningSequence : MonoBehaviour
     }
 }
 
+[RequireComponent(typeof(CanvasRenderer))]
 public sealed class OpeningIllustrationGraphic : MaskableGraphic
 {
     float colorAmount;

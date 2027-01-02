@@ -23,6 +23,10 @@ public sealed class VillageSpottedGrove : MonoBehaviour
     SettlementExitController timingLock;
     VillageActivityView timingView;
     Text sneakHint;
+    RectTransform alertLevel;
+    float alert;
+    internal float Suspicion => alert;
+    internal bool ChopAvailable { get; private set; }
     int waypoint;
     int presses;
     float deadline;
@@ -117,23 +121,28 @@ public sealed class VillageSpottedGrove : MonoBehaviour
             return;
         }
 
+        ChopAvailable = false;
         if (keyboard?.escapeKey.wasPressedThisFrame == true || FlatDistance(position, entrance.position) > 19f)
         {
             StopSneaking();
             if (gate != null && !gate.IsInside(position)) gate.Close();
             return;
         }
-        if (patrolDog != null && SeesPlayer(patrolDog.position, patrolDog.forward, position))
+        bool spotted = patrolDog != null && SeesPlayer(patrolDog.position, patrolDog.forward, position);
+        alert = AdvanceAlert(alert, spotted, spotted ? FlatDistance(patrolDog.position, position) : SightRange, Time.deltaTime);
+        alertLevel.anchorMax = new Vector2(.04f + .92f * alert, .092f);
+        if (alert >= 1)
         {
             Resolve(order, caught: true);
             return;
         }
         bool nearBamboo = FlatDistance(position, bamboo.position) <= 2.15f;
-        string message = nearBamboo ? "按空格砍斑竹   ·   Esc 放弃" :
+        string message = spotted ? "黄狗正看这边，快躲开！" : alert >= .35f ? "先等等，让黄狗放松警惕" : nearBamboo ? "按空格砍斑竹   ·   Esc 放弃" :
             "避开黄狗，靠近<color=#FFD589>紫色斑竹</color>    ·    Esc 放弃";
         if (sneakHint.text != message)
             sneakHint.text = message;
-        if (nearBamboo && keyboard?.spaceKey.wasPressedThisFrame == true)
+        ChopAvailable = nearBamboo && !spotted && alert < .35f;
+        if (ChopAvailable && keyboard?.spaceKey.wasPressedThisFrame == true)
             BeginChop();
     }
 
@@ -207,6 +216,8 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         timingLock.CloseAndResume();
         if (gate != null) gate.Open();
         active = this;
+        alert = 0;
+        ChopAvailable = false;
         HideEntrancePrompt();
         if (sneakHint == null)
             BuildSneakHint();
@@ -233,6 +244,15 @@ public sealed class VillageSpottedGrove : MonoBehaviour
             new Vector3(target.x, patrolDog.position.y, target.z), Time.deltaTime * 1.9f);
     }
 
+    // A passing glance gives the player time to react. Close contact still
+    // catches them. Briefly stepping out does not reset suspicion.
+    internal static float AdvanceAlert(float value, bool spotted, float distance, float dt)
+    {
+        if (spotted && distance < .55f) return 1f;
+        float duration = Mathf.Lerp(.34f, .86f, Mathf.InverseLerp(.8f, SightRange, distance));
+        return Mathf.Clamp01(value + Mathf.Clamp(dt, 0, .1f) * (spotted ? 1f / duration : -1.55f));
+    }
+
     public static bool SeesPlayer(Vector3 dogPosition, Vector3 facing, Vector3 playerPosition)
     {
         Vector3 offset = playerPosition - dogPosition;
@@ -254,6 +274,8 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920, 1080);
         var bg = WorkshopStoryUI.Region(root.transform, "潜行", new Rect(.29f, .19f, .42f, .073f));
         DialogueInk.Back(bg, "潜行墨底", true);
+        alertLevel = WorkshopStoryUI.Panel(bg, "黄狗警觉", new Rect(.04f,.044f,0,.048f),
+            new Color32(248,129,73,255)).rectTransform;
         sneakHint = WorkshopStoryUI.Label(bg.transform, "潜行操作", "", new Rect(.03f, .08f, .94f, .84f),
             27, WorkshopStoryUI.Paper, bold: true);
     }
@@ -320,12 +342,10 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         if (caught) sounds.PlayOneShot(alarmClip);
         else if (WorldInteractionAudio.Pickup != null)
             sounds.PlayOneShot(WorldInteractionAudio.Pickup);
-        string resultMessage = caught
-            ? $"黄狗叫醒了李婶。赔礼扣了 {WorkshopOrder.SpottedBambooPenalty} 元。"
-            : "带回了两根斑竹。整张帘用斑竹，订单底价翻倍。";
-        timingView.SetContent(caught ? "被李婶逮住了" : "邻居李婶的斑竹 · 得手", resultMessage);
-        timingView.SetExpandedBody();
-        timingView.SetPrimary("回到村里", CloseTimingView);
+        timingView.ShowReceipt(caught ? "被李婶逮住了" : "斑竹到手",
+            caught ? "黄狗一叫，李婶就提着灯出来了。" : "带回了两根斑竹。整张帘都用斑竹，订单基价翻倍。",
+            caught ? $"赔礼  −{WorkshopOrder.SpottedBambooPenalty} 元" : "斑竹  +2 根",
+            WorkshopOrder.Honor.BambooSuspect, "回到村里", CloseTimingView);
         if (!timingLock.IsSettlementActive)
             timingLock.BeginSettlement(timingView.Root);
     }

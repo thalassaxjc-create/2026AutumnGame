@@ -12,11 +12,11 @@ internal sealed class WeavingMinigameView
     static readonly Color Miss = new Color32(255, 154, 123, 255);
     readonly WeavingTablePreview table;
     readonly WeavingTableGraphic loom;
-    readonly Text chain, count, feedback, mode, upgrade, exit, early;
-    readonly Text grade, confirm;
+    readonly Text chain, count, feedback, mode, upgrade, exit;
+    readonly Text grade, mending, rates, confirm, tryKeys, helpOption;
     readonly RectTransform bar;
     readonly GameObject intro, summary;
-    float feedbackTime;
+    float feedbackTime, reveal;
 
     internal WeavingMinigameView(WeavingTablePreview table, out Text hint)
     {
@@ -50,8 +50,9 @@ internal sealed class WeavingMinigameView
         Text Label(string title, string value, float x, float y, int size, Color color, float width = 370, bool bold = false)
         {
             var t = Rect(panel, title, x, y, width, size * 1.65f).gameObject.AddComponent<Text>();
-            InteractionPromptUI.EnsureChineseFont(t);
             t.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            InteractionPromptUI.EnsureChineseFont(t);
+            t.fontStyle = FontStyle.Normal;
             t.fontSize = size;
             t.text = value;
             t.color = color;
@@ -73,7 +74,7 @@ internal sealed class WeavingMinigameView
         Label("连击", "连  梭", right, 452, 23, Gold);
         chain = Label("连击数", "", right, 377, 60, Silk, 330, true);
         Rule(right, 307, 206);
-        feedback = Label("落梭", "", 0, 0, 60, Gold, 460, true);
+        feedback = Label("落梭", "", right, 241, 43, Gold, 321, true);
         var judgementOutline = feedback.gameObject.AddComponent<Outline>();
         judgementOutline.effectColor = new Color32(35, 19, 11, 250);
         judgementOutline.effectDistance = new Vector2(3, -3);
@@ -84,9 +85,6 @@ internal sealed class WeavingMinigameView
         bar.pivot = new Vector2(0, .5f);
         bar.gameObject.AddComponent<Image>().color = Gold;
         exit = Label("退出", "Esc   退出", -814, -466, 22, Muted, 220);
-        early = Label("提前收帘", "再按 Esc 提前收帘，余下的算作脱线", 0, -440, 29, Gold, 760, true);
-        early.gameObject.AddComponent<Outline>().effectDistance = new Vector2(2,-2);
-        early.enabled = false;
         hint = Label("浮字", "", 0, 0, 32, Silk, 660, true);
         var outline = hint.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color32(22, 12, 5, 235);
@@ -96,22 +94,29 @@ internal sealed class WeavingMinigameView
         intro = panel.gameObject;
         intro.AddComponent<WeavingSurfaceGraphic>().Configure(
             new Color32(24, 15, 11, 241), new Color32(51, 33, 19, 247), Gold, 18f);
-        Label("时机", "木梭入环时按键", 0, 62, 20, Gold, 620);
-        Label("按键", "左梭  F      右梭  J      线结  F + J", 0, 30, 22, Silk, 660, true);
-        Rule(-254, -32, 112);
-        Rule(254, -32, 112);
+        Label("时机", "木梭入环时按下，遇红条按到收尽", 0, 62, 23, Gold, 646);
+        Label("按键", "左梭  F      右梭  J      线结  F + J", 0, 27, 24, Silk, 660, true);
+        tryKeys = Label("试一下", "F / J  试手", -241, -32, 22, Silk, 180);
+        helpOption = Label("示范开关", "", 247, -32, 22, Gold, 180);
         Label("起梭", "按空格开始", 0, -32, 53, Gold, 390, true);
         upgrade = Label("木梭", "", 0, -85, 21, Muted, 630);
-        panel = Rect(stage, "收帘", 0, 12, 490, 402);
+        panel = Rect(stage, "收帘", 0, 12, 746, 512);
         summary = panel.gameObject;
         summary.AddComponent<WeavingSurfaceGraphic>().Configure(
             new Color32(24,18,15,252), new Color32(50,37,26,254), Gold, 23f);
-        Label("完成", "收  帘", 0, 139, 31, Gold);
-        Rule(-126, 135, 83);
-        Rule(126, 135, 83);
-        grade = Label("评级", "", 0, 14, 136, Silk, 410, true);
-        Rule(0, -91, 360);
-        confirm = Label("结果操作", "", 0, -139, 23, Gold, 450, true);
+        Label("完成", "收  帘", 0, 191, 34, Gold);
+        Rule(-165, 191, 148);
+        Rule(165, 191, 148);
+        CraftDeskGraphic.Seal(panel,"编",new Rect(.80f,.708f,.087f,.128f));
+        grade = Label("评级", "", 0, 87, 122, Silk, 410, true);
+        mending = Label("补线", "", 0, -7, 23, Gold, 610);
+        Rule(0, -42, 595);
+        rates = WorkshopStoryUI.Label(panel,"帘价", "", new Rect(.042f,.20f,.916f,.195f), 23, Silk);
+        rates.lineSpacing = 1.22f;
+        var tab = Rect(panel,"收起签",0,-188,470,65);
+        tab.gameObject.AddComponent<WeavingSurfaceGraphic>().Configure(
+            new Color32(39,68,54,255), new Color32(55,95,76,255), Gold, 11f);
+        confirm = Label("结果操作", "", 0, -188, 25, Silk, 450, true);
         summary.SetActive(false);
     }
 
@@ -120,30 +125,51 @@ internal sealed class WeavingMinigameView
         summary.SetActive(false);
         feedback.enabled = false;
         exit.enabled = true;
-        early.enabled = false;
+        exit.text = "Esc   退出";
         loom.SetVerticesDirty();
     }
 
-    internal void Prepare(int day, bool lesson, bool automatic)
+    internal void Prepare(int day, bool lesson, bool automatic, bool shortRound)
     {
-        mode.text = lesson ? "给艾琳示范" : "";
-        upgrade.text = automatic ? $"自动木梭已装好" : "";
+        mode.text = lesson ? "给艾琳示范" : day switch
+        {
+            2 => shortRound ? "交手收线" : "换手接线",
+            3 => shortRound ? "回梭收结" : "折返梭",
+            4 => "收边",
+            _ => shortRound ? "双梭收线" : ""
+        };
+        upgrade.text = lesson ? "先示范三组，再帮艾琳接梭" : day switch
+        {
+            2 => "换手接稳，拉直上一线",
+            3 => "回梭接稳，拉平偏线",
+            _ => "金结入环，按住 F + J 补线"
+        };
+        if (automatic && !lesson) mode.text = "自动木梭";
         var card = (RectTransform)intro.transform;
-        card.sizeDelta = new Vector2(708, automatic ? 228 : 182);
-        card.anchoredPosition = new Vector2(0, automatic ? -356 : -379);
+        card.sizeDelta = new Vector2(708, 228);
+        card.anchoredPosition = new Vector2(0, -356);
         intro.SetActive(true);
     }
 
-    internal void HideIntro() => intro.SetActive(false);
-
-    internal void Play(bool pupil)
+    internal void OfferHelp(bool active, bool teaching)
     {
-        HideIntro();
-        exit.enabled = false;
-        if (pupil) mode.text = "艾琳自己编";
+        tryKeys.enabled = helpOption.enabled = !teaching;
+        helpOption.text = HandTrial.Tip(active);
+        helpOption.color = active ? Gold : Silk;
     }
 
-    internal void EarlyExit(bool visible) => early.enabled = visible;
+    internal void RefreshTrial() => loom.SetVerticesDirty();
+
+    internal void HideIntro() => intro.SetActive(false);
+
+    internal void SetPaused(bool paused) => exit.enabled = !paused;
+
+    internal void Play(bool pupil, bool ordered)
+    {
+        HideIntro();
+        exit.text = ordered ? "Esc   暂停" : "Esc   退出";
+        if (pupil) mode.text = "轮到艾琳了";
+    }
 
     internal void End()
     {
@@ -151,21 +177,47 @@ internal sealed class WeavingMinigameView
         feedback.enabled = false;
     }
 
-    internal void ShowResult(WeavingMinigameController.WeavingResult result, bool order)
+    internal void ShowResult(WeavingMinigameController.WeavingResult result, bool order, int repairs)
     {
         grade.text = WorkshopOrder.GradeText((WorkshopOrder.QualityGrade)result.grade);
-        confirm.text = order ? "空格 / Enter    收进背包" : "空格 / Enter    返回";
-        early.enabled = exit.enabled = false;
+        mending.text = $"连梭 {result.maxCombo} 次" + (repairs > 0 ? $"    补回 {repairs} 道脱线" : "");
+        rates.text = order && WorkshopOrder.Current != null ? WorkshopOrder.Current.PricingHint() : "本次练习不计工钱";
+        confirm.text = order ? "帘坯已入包　·　点击继续" : "点击返回";
+        exit.enabled = false;
+        reveal = 0f;
+        grade.canvasRenderer.SetAlpha(0f);
+        grade.rectTransform.localScale = Vector3.one * 1.28f;
         summary.SetActive(true);
+    }
+
+    internal void UpdateReceipt()
+    {
+        if (reveal >= 1f) return;
+        reveal = HandbookInk.ReduceMotion ? 1f : Mathf.Min(1f, reveal + Time.unscaledDeltaTime / .32f);
+        float drop = Mathf.Min(1f, reveal * 2.1f);
+        float rebound = Mathf.Clamp01((reveal - .48f) / .52f);
+        grade.rectTransform.localScale = Vector3.one *
+            (Mathf.Lerp(1.28f, 1f, drop * drop) - .075f * Mathf.Sin(Mathf.PI * rebound));
+        grade.canvasRenderer.SetAlpha(Mathf.Clamp01(reveal * 3f));
     }
 
     internal void ClearFeedback() => feedback.enabled = false;
 
-    internal void Feedback(Row row, bool pulled, float clock)
+    internal void Accent(string message, float clock)
+    {
+        feedbackTime = clock;
+        feedback.text = message;
+        feedback.color = Gold;
+        feedback.canvasRenderer.SetAlpha(1f);
+        feedback.enabled = true;
+    }
+
+    internal void Feedback(Row row, bool pulled, float clock, string reason)
     {
         feedbackTime = clock;
         int value = row.points;
-        feedback.text = value < 0 ? (pulled ? "松早了" : "脱线") :
+        feedback.text = value < 0 ? reason ?? (pulled ? "松早了" : "脱线") :
+            row.laced ? (row.returning ? "回梭理线" : row.kind == WeavingTablePreview.KeySide.Both ? "压平帘边" : "交手理线") :
             pulled ? "收线" : row.finale ? "金结收帘" : row.returning ? "回梭" :
             row.sustain ? "换梭" : value == 100 ? "严丝合缝" : value == 85 ? "稳当" : "稍偏";
         feedback.color = value == 100 ? Gold : value > 0 ? Jade : Miss;

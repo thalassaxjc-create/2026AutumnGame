@@ -13,7 +13,7 @@ public sealed partial class LacquerMinigameController
     Text offsetValue, calibrationHelp;
     bool calibrating, measuring, beatUsed;
     int candidateOffset, sampleCount;
-    double clickTime;
+    double clickTime, calibrationOrigin;
 
     static int MusicLeadMs => Mathf.Clamp(PlayerPrefs.GetInt(OffsetKey, 0), -OffsetLimit, OffsetLimit);
 
@@ -28,8 +28,25 @@ public sealed partial class LacquerMinigameController
         offsetValue = Label(card, "Offset", "", 34, Stamp, 0f, -13f, 727f, 60f, TextAnchor.MiddleCenter, true);
         Label(card, "Adjust", "左右键微调 5 毫秒     R 归零     C 重新测量", 21, MutedInk,
             0f, -81f, 730f, 40f, TextAnchor.MiddleCenter);
-        Label(card, "Confirm", "Enter  保存          Esc  取消", 23, Ink, 0f, -137f, 710f, 42f, TextAnchor.MiddleCenter, true);
+        CraftDeskGraphic.Action(card,"取消","取消",new Rect(.14f,.06f,.32f,.14f),()=>FinishCalibration(false));
+        CraftDeskGraphic.Action(card,"保存","保存",new Rect(.54f,.06f,.32f,.14f),()=>FinishCalibration(true),true);
         calibrationCard.SetActive(false);
+    }
+
+    void FinishCalibration(bool save)
+    {
+        if (!calibrating) return;
+        if (save)
+        {
+            PlayerPrefs.SetInt(OffsetKey, candidateOffset);
+            PlayerPrefs.Save();
+        }
+        foley.Stop();
+        hands.Stop();
+        calibrationCard.SetActive(false);
+        introPanel.SetActive(true);
+        calibrating = measuring = false;
+        Cursor.visible = false;
     }
 
     bool HandleCalibration(Keyboard keys)
@@ -38,6 +55,7 @@ public sealed partial class LacquerMinigameController
         {
             if (keys == null || !keys.cKey.wasPressedThisFrame) return false;
             calibrating = true;
+            Cursor.visible = true;
             candidateOffset = MusicLeadMs;
             introPanel.SetActive(false);
             calibrationCard.SetActive(true);
@@ -47,20 +65,6 @@ public sealed partial class LacquerMinigameController
 
         if (keys != null)
         {
-            bool accept = keys.enterKey.wasPressedThisFrame;
-            if (accept || keys.escapeKey.wasPressedThisFrame)
-            {
-                if (accept)
-                {
-                    PlayerPrefs.SetInt(OffsetKey, candidateOffset);
-                    PlayerPrefs.Save();
-                }
-                foley.Stop();
-                calibrationCard.SetActive(false);
-                introPanel.SetActive(true);
-                calibrating = measuring = false;
-                return true;
-            }
             if (keys.cKey.wasPressedThisFrame)
             {
                 StartMeasurement();
@@ -77,26 +81,29 @@ public sealed partial class LacquerMinigameController
 
         // Only score against a click we actually scheduled. A paused editor cannot produce phantom beats.
         double now = AudioSettings.dspTime;
+        hands.Sync((float)(now - calibrationOrigin), false);
+        while (hands.TryPop(out var edge, out float stamp))
+        {
+            double offset = calibrationOrigin + stamp - clickTime;
+            if (beatUsed || edge.pressed == 0 || Math.Abs(offset) > .21) continue;
+            offsets[sampleCount++] = Mathf.RoundToInt((float)(offset * 1000.0));
+            beatUsed = true;
+            if (sampleCount == offsets.Length)
+            {
+                Array.Sort(offsets);
+                // The middle pair rejects a single very late or early response.
+                int middle = offsets.Length / 2;
+                SetCandidate(Mathf.RoundToInt((offsets[middle - 1] + offsets[middle]) * .5f));
+                return true;
+            }
+            UpdateCalibrationLabels();
+        }
         if (now > clickTime + .22)
         {
             clickTime += ClickInterval;
             if (clickTime < now + .12) clickTime = now + .35;
             foley.ScheduleClick(clickTime);
             beatUsed = false;
-        }
-        if (!beatUsed && keys != null && (keys[RedKey].wasPressedThisFrame || keys[GreenKey].wasPressedThisFrame)
-            && Math.Abs(now - clickTime) <= .21)
-        {
-            offsets[sampleCount++] = Mathf.RoundToInt((float)((now - clickTime) * 1000.0));
-            beatUsed = true;
-            if (sampleCount == offsets.Length)
-            {
-                Array.Sort(offsets);
-                // A single early or late key press should not throw off the whole song.
-                int middle = offsets.Length / 2;
-                SetCandidate(Mathf.RoundToInt((offsets[middle - 1] + offsets[middle]) * .5f));
-            }
-            else UpdateCalibrationLabels();
         }
         return true;
     }
@@ -107,7 +114,9 @@ public sealed partial class LacquerMinigameController
         measuring = true;
         beatUsed = false;
         sampleCount = 0;
-        clickTime = AudioSettings.dspTime + .48;
+        calibrationOrigin = AudioSettings.dspTime;
+        hands.Begin(0f);
+        clickTime = calibrationOrigin + .48;
         foley.ScheduleClick(clickTime);
         UpdateCalibrationLabels();
     }
@@ -116,6 +125,7 @@ public sealed partial class LacquerMinigameController
     {
         measuring = false;
         foley.Stop();
+        hands.Stop();
         candidateOffset = Mathf.Clamp(value, -OffsetLimit, OffsetLimit);
         UpdateCalibrationLabels();
     }

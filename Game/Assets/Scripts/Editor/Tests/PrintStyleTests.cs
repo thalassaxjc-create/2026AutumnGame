@@ -240,7 +240,16 @@ public sealed class PrintStyleTests
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material.shader.name == PrintStyleSettings.ShaderName ||
                 material.shader.name == SoftIllustrationSettings.ShaderName)
-                Assert.That(backups.entries.Any(entry => entry.target == material), Is.True, path);
+            {
+                if (backups.entries.Any(entry => entry.target == material)) continue;
+                // Baked copies must still refer to a backed-up source and carry their own AO.
+                Assert.IsTrue(path.StartsWith("Assets/NPRBakes/"), path);
+                var source = backups.entries.Select(entry => entry.target).FirstOrDefault(original =>
+                    path.EndsWith("_" + System.IO.Path.GetFileName(AssetDatabase.GetAssetPath(original))) &&
+                    original.shader == material.shader && original.GetTexture("_BaseMap") == material.GetTexture("_BaseMap"));
+                Assert.IsNotNull(source, path);
+                Assert.IsTrue(material.GetTexture("_TradeModelAO") || material.GetTexture("_NPRWorldMask"), path);
+            }
         }
     }
 

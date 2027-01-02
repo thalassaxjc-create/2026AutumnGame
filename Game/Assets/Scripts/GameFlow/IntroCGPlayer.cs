@@ -20,6 +20,9 @@ public sealed class IntroCGPlayer : MonoBehaviour
     IntroCGSettings settings;
     CanvasGroup pictureGroup, captionGroup, titleGroup;
     GameObject skipView;
+    TMP_Text readingKeys;
+    bool lineHeld, turnPage;
+    int captionFrame;
     UnityEngine.UI.Image ring;
     Texture2D ringTexture;
     Sprite ringSprite;
@@ -64,7 +67,9 @@ public sealed class IntroCGPlayer : MonoBehaviour
         var title = Art(titleArea, "正式标题原图", settings.title);
         titleGroup = title.gameObject.AddComponent<CanvasGroup>(); titleGroup.alpha = 0;
         skipView = WorkshopStoryUI.Region(transform, "长按跳过", new Rect(.74f, .025f, .235f, .055f)).gameObject;
-        Text(skipView.transform, "跳过提示", "长按 SPACE 跳过", new Rect(0, 0, .86f, 1), 24);
+        readingKeys = Text(skipView.transform, "翻页提示", "点击下一句　P 暂停", new Rect(-3.02f,0,1.55f,1),24);
+        readingKeys.alignment = TextAlignmentOptions.MidlineLeft;
+        Text(skipView.transform, "跳过提示", "长按空格跳过", new Rect(0, 0, .86f, 1), 24);
         var ringArea = WorkshopStoryUI.Region(skipView.transform, "长按进度", new Rect(0, 0, 1, 1));
         ringArea.anchorMin = ringArea.anchorMax = new Vector2(1, .5f);
         ringArea.sizeDelta = new Vector2(32, 32); ringArea.anchoredPosition = new Vector2(-16, 0);
@@ -141,10 +146,21 @@ public sealed class IntroCGPlayer : MonoBehaviour
                     yield return Fade(pictureGroup, 1, settings.pictureFadeSeconds);
                 }
                 if (WasSkipped) break;
+                turnPage = lineHeld = false;
+                captionFrame = Time.frameCount;
+                readingKeys.gameObject.SetActive(i < 2);
+                readingKeys.text = "点击下一句　P 暂停";
                 LineIndex = i; Caption.text = line.caption;
                 Caption.rectTransform.anchorMin = line.captionArea.min; Caption.rectTransform.anchorMax = line.captionArea.max;
                 yield return Fade(captionGroup, 1, settings.captionFadeSeconds);
-                yield return Wait(line.holdSeconds);
+                float elapsed = 0;
+                while (!WasSkipped && !turnPage && (lineHeld || elapsed < line.holdSeconds))
+                {
+                    if (!lineHeld) elapsed += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                captionFrame = 0;
+                readingKeys.gameObject.SetActive(false);
                 yield return Fade(captionGroup, 0, settings.captionFadeSeconds);
             }
             yield return Fade(pictureGroup, 0, settings.pictureFadeSeconds);
@@ -180,7 +196,19 @@ public sealed class IntroCGPlayer : MonoBehaviour
     void Update()
     {
         if (!IsPlaying || WasSkipped || ShowingTitle) return;
-        bool held = Keyboard.current != null && Keyboard.current.spaceKey.isPressed;
+        var keys = Keyboard.current;
+        bool held = keys != null && keys.spaceKey.isPressed;
+        if (captionFrame != 0 && captionFrame != Time.frameCount && !held)
+        {
+            if (keys?.pKey.wasPressedThisFrame == true)
+            {
+                lineHeld = !lineHeld;
+                readingKeys.gameObject.SetActive(true);
+                readingKeys.text = lineHeld ? "点击下一句　P 继续" : "点击下一句　P 暂停";
+            }
+            if (Mouse.current?.leftButton.wasPressedThisFrame == true)
+                turnPage = true;
+        }
         SkipProgress = held ? Mathf.Clamp01(SkipProgress + Time.unscaledDeltaTime / Mathf.Max(.01f, settings.skipHoldSeconds)) : 0;
         ring.fillAmount = SkipProgress;
         if (SkipProgress >= 1) { WasSkipped = true; pictureGroup.alpha = captionGroup.alpha = titleGroup.alpha = 0; }

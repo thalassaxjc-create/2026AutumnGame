@@ -29,12 +29,11 @@ public class CameraFollow : MonoBehaviour
     [SerializeField, Range(20f, 70f), Tooltip("透视视野。")]
     float fieldOfView = 44f;
 
-    [SerializeField, Min(4f), Tooltip("已不再使用正交。")]
-    float orthographicSize = 13f;
-
     [SerializeField, Tooltip("北街茶摊。只在这间铺子附近收近镜头。")]
     WangTeaStall teaStall;
 
+    enum Room { Street, Workshop, Home }
+    Room room;
     bool warnedMissingTarget;
     Camera lens;
     Transform dialogueFocus;
@@ -75,6 +74,12 @@ public class CameraFollow : MonoBehaviour
 
     void Awake()
     {
+        room=gameObject.scene.name switch
+        {
+            SceneTransitionState.WorkshopSceneName=>Room.Workshop,
+            SceneTransitionState.HomeSceneName=>Room.Home,
+            _=>Room.Street
+        };
         ApplyLens();
         SnapToTarget();
     }
@@ -96,7 +101,9 @@ public class CameraFollow : MonoBehaviour
         Vector3 focus = inDialogue ? dialogueFocus.position : target.position;
         Vector3 desired = LockedPosition(focus);
         Quaternion rotation = LockedRotation(focus);
-        if (inDialogue && teaStall && teaStall.Owner == dialogueFocus)
+        if (room!=Room.Street)
+            FrameRoom(focus,inDialogue,out desired,out rotation);
+        else if (inDialogue && teaStall && teaStall.Owner == dialogueFocus)
             teaStall.ConversationView(lens.aspect, out desired, out rotation);
         else if (inDialogue)
         {
@@ -124,7 +131,39 @@ public class CameraFollow : MonoBehaviour
             return;
 
         ApplyLens();
-        transform.SetPositionAndRotation(LockedPosition(target.position), LockedRotation(target.position));
+        if (room!=Room.Street)
+        {
+            FrameRoom(target.position,false,out var position,out var rotation);
+            transform.SetPositionAndRotation(position,rotation);
+        }
+        else transform.SetPositionAndRotation(LockedPosition(target.position), LockedRotation(target.position));
+    }
+
+    // At the edge of a cutaway room keep the work in view instead of looking
+    // four more metres past the wall. Continuously reduce the offset in a
+    // narrow window. No dead zone, look direction change or gameplay lag.
+    void FrameRoom(Vector3 actor, bool speaking, out Vector3 position, out Quaternion rotation)
+    {
+        bool home=room==Room.Home;
+        float range=home ? 18.2f : 23.9f;
+        float pitch=home ? 44f : 42f;
+        rotation=Quaternion.Euler(pitch,0,0);
+        float middleX=home ? -.55f : 0;
+        float middleZ=home ? -4.7f : -.95f;
+        float scroll=home ? .60f : .30f;
+        float aimZ=middleZ+(actor.z-middleZ)*scroll;
+        float depth=range+(actor.z-aimZ)*Mathf.Cos(pitch*Mathf.Deg2Rad);
+        float limit=Mathf.Max(.2f,depth*Mathf.Tan(fieldOfView*.5f*Mathf.Deg2Rad)*lens.aspect*.69f);
+        float t=(actor.x-middleX)*.82f/limit;
+        float aimX=actor.x-limit*t/Mathf.Sqrt(1f+t*t);
+        Vector3 aim=new(aimX,.46f,aimZ);
+        if (speaking)
+        {
+            // Keep the scene companion above the dialogue strip.
+            aim=new Vector3(actor.x,.7f,actor.z-2.5f);
+            range*=.84f;
+        }
+        position=aim-rotation*Vector3.forward*range;
     }
 
     void OnValidate()

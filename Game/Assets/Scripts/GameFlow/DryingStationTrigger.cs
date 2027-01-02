@@ -68,6 +68,8 @@ public sealed class DryingStationTrigger : MonoBehaviour
     {
         if (countdownPivot == null || !countdownPivot.gameObject.activeSelf || Camera.main == null)
             return;
+        // The screen overlay is translucent. Don't leave numbers behind its copy.
+        countdownLabel.enabled = !GameFlowModalState.IsModalOpen;
         countdownPivot.rotation = Quaternion.LookRotation(
             countdownPivot.position - Camera.main.transform.position, Vector3.up);
     }

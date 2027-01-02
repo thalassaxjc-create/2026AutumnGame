@@ -12,9 +12,16 @@ public sealed class LacquerCurtainGraphic : MaskableGraphic
     readonly System.Collections.Generic.List<LacquerImprint> prints = new(192);
     float progress;
 
-    internal void LeaveMark(LacquerImprint mark)
+    internal int LeaveMark(LacquerImprint mark)
     {
         prints.Add(mark);
+        SetVerticesDirty();
+        return prints.Count - 1;
+    }
+
+    internal void Cover(int index, LacquerImprint mark)
+    {
+        prints[index] = mark;
         SetVerticesDirty();
     }
 

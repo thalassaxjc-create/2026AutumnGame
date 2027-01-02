@@ -46,6 +46,22 @@ namespace GamePersistence
         public bool IsValid, UsedBackup;
         public SaveError Error, PrimaryError;
         public string Message;
+        // Display-only summary of the already validated save, never written to disk.
+        public string Place, Checkpoint;
+        public string GameTime => !IsValid ? "无法读取的存档" :
+            $"第{GameDay}天  {GameMinute / 60:00}:{GameMinute % 60:00}";
+
+        internal void Describe(GameStateSnapshot state)
+        {
+            Place = state.Location?.ScenePath switch
+            {
+                SceneTransitionState.HomeScenePath => "舅舅家",
+                SceneTransitionState.WorkshopScenePath => "工坊",
+                SceneTransitionState.WorldScenePath => "村里",
+                _ => ""
+            };
+            Checkpoint = WorkshopOrder.ResumePoint(state);
+        }
     }
 
     public sealed class SaveResult<T>

@@ -84,6 +84,51 @@ public sealed partial class CurtainPatternDraft
     public int CheckedCrossings(int row) => passes[row].CheckedCrossings;
     public float WorkedFraction(int row) => passes[row].Shuttle.x;
 
+    public int Forward => CanConfirm ? 0 : CurtainPatternDesign.IsReverse(CompletedRows) ? -1 : 1;
+    internal bool MissedLast => !CanConfirm && CheckedCrossings(CompletedRows) > 0 &&
+        ResultAt(CompletedRows, CheckedCrossings(CompletedRows) - 1) == CrossingResult.Wrong;
+    internal string RowHint => Kind switch
+    {
+        CurtainPatternKind.SingleThread => "单丝路，一上一下，隔一根就换层。",
+        CurtainPatternKind.DoubleThread => "双丝路，先跨两根，再从下面连穿两根。",
+        CurtainPatternKind.Ribbed => CompletedRows == 1
+            ? "回梭从下起，连穿两根再往上跨。" : "两上一组，两下一组。",
+        _ => GoesUnder(Mathf.Min(CompletedRows, RowCount - 1), 0)
+            ? "两头从下穿，中间两针从上跨。" : "两头从上跨，中间两针从下穿。"
+    };
+
+    internal bool PupilUnder(bool steadied, bool under)
+    {
+        if (CanConfirm || CompletedRows == 0) return under;
+        int next = Mathf.Min(CheckedCrossings(CompletedRows), CrossingsPerRow - 1);
+        bool copied = GoesUnder(0, next);
+        return steadied && copied != GoesUnder(CompletedRows, next) ? under : copied;
+    }
+
+    // A smooth pass builds momentum. Resist the shuttle just before the wrong
+    // layer would catch and briefly after a miss, so the player can back up.
+    // No new saved state: direction, knot results and progress determine speed.
+    internal float ForwardSpeed(bool under)
+    {
+        if (CanConfirm) return 0f;
+        int row = CompletedRows;
+        Pass pass = passes[row];
+        int next = pass.CheckedCrossings;
+        float x = pass.Shuttle.x;
+        int run = 0;
+        while (run < next && pass.Crossings[next - 1 - run] == CrossingResult.Correct) ++run;
+        float pace = .26f + .045f * row + .0375f * run;
+        if (next == CrossingsPerRow) pace += .10f;
+        if (MissedLast)
+            pace *= Mathf.Lerp(.42f, 1f, Mathf.InverseLerp(.025f, .09f, x - CrossingProgress(next - 1)));
+        if (next < CrossingsPerRow && under != GoesUnder(row, next))
+        {
+            float approach = Mathf.InverseLerp(.012f, row == 0 ? .12f : .08f, CrossingProgress(next) - x);
+            pace *= Mathf.Lerp(.42f, 1f, approach);
+        }
+        return pace;
+    }
+
     /// <param name="pointer">Position relative to the active row, with X in the direction of travel.</param>
     public bool TryGrip(Vector2 pointer)
     {
@@ -150,8 +195,8 @@ public sealed partial class CurtainPatternDraft
         }
         int row = CompletedRows;
         var pass = passes[row];
-        int forward = CurtainPatternDesign.IsReverse(row) ? -1 : 1;
-        float step = Mathf.Min(.04f, seconds * .32f);
+        int forward = Forward;
+        float step = Mathf.Min(.04f, seconds * (direction == forward ? ForwardSpeed(under) : .36f));
         if (direction != forward)
         {
             Release();

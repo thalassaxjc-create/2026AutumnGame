@@ -21,7 +21,7 @@ public static partial class GreenBambooBag
 
     internal static void RefreshRestoredState()
     {
-        if (label != null) label.text = ItemName + " 脳" + Count;
+        if (label != null) label.text = ItemName + " ×" + Count;
         Changed?.Invoke();
     }
 }

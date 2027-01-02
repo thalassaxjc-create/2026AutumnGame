@@ -101,16 +101,34 @@ public sealed class BambooOcclusionFade : MonoBehaviour
             if(entry.fade > 0)
             {
                 if(!entry.swapped){renderer.sharedMaterials=entry.transparent;entry.swapped=true;}
-                renderer.GetPropertyBlock(block);
-                Color color = entry.color;
-                color.a *= Mathf.SmoothStep(1, entry.canopy ? obscuredAlpha * .85f : obscuredAlpha, entry.fade);
-                block.SetColor("_BaseColor",color);block.SetColor("_Color",color);
-                renderer.SetPropertyBlock(block);
+                TintEntry(entry);
                 FadedRendererCount++;
             }
             else if(entry.swapped)Restore(entry);
         }
     }
+    void TintEntry(Entry entry)
+    {
+        var renderer=entry.renderer;
+        renderer.GetPropertyBlock(block);
+        Color color = entry.color;
+        color.a *= Mathf.SmoothStep(1, entry.canopy ? obscuredAlpha * .85f : obscuredAlpha, entry.fade);
+        block.SetColor("_BaseColor",color);block.SetColor("_Color",color);
+        renderer.SetPropertyBlock(block);
+    }
+
+    internal void AtlasView(bool overhead)
+    {
+        if (FadedRendererCount==0) return;
+        foreach (var entry in entries)
+        {
+            if (!entry.swapped || !entry.renderer) continue;
+            entry.renderer.sharedMaterials=overhead ? entry.originals : entry.transparent;
+            if (overhead) entry.renderer.SetPropertyBlock(entry.originalBlock);
+            else TintEntry(entry);
+        }
+    }
+
     static void Restore(Entry entry)
     {
         if(entry.renderer!=null && entry.swapped)

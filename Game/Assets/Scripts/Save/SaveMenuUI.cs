@@ -11,7 +11,7 @@ namespace GamePersistence
 {
     /// <summary>Shared list/confirmations for the title screen and settings. Repository and session services own all data.</summary>
     [DefaultExecutionOrder(-1000)]
-    public sealed class SaveMenuUI : MonoBehaviour
+    public sealed partial class SaveMenuUI : MonoBehaviour
     {
         static SaveMenuUI instance;
         static int escapeFrame = -1;
@@ -74,15 +74,11 @@ namespace GamePersistence
             scroll.viewport = viewport.rectTransform; scroll.content = content; scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped; scroll.scrollSensitivity = 45;
             Button(list.transform, "返回", "返回", new Rect(.72f, .055f, .20f, .08f), () => Close(true));
-            Text(list.transform, "Esc返回提示", "ESC 返回", new Rect(.07f, .055f, .5f, .08f), 22);
+            Text(list.transform, "读取提示", "点击存档查看读取选项", new Rect(.07f, .055f, .62f, .08f), 21);
 
             confirmation = SharedGameUI.Panel(overlay.transform, "确认遮罩", new Rect(0, 0, 1, 1), new Color(0, 0, 0, .28f), true).gameObject;
-            var box = confirmationBox = SharedGameUI.Region(confirmation.transform, "确认纸张", new Rect(.28f, .31f, .44f, .38f));
-            Paper(box);
-            confirmText = Text(box, "确认正文", "", new Rect(.09f, .34f, .82f, .55f), 27);
-            Button(box, "取消", "取消", new Rect(.09f, .10f, .35f, .17f), CancelConfirmation);
-            Button(box, "确认", "确认", new Rect(.56f, .10f, .35f, .17f), Confirm);
-            toast = Text(transform, "保存反馈", "", new Rect(.24f, .82f, .52f, .11f), 27);
+            BuildConfirmation();
+        toast = Text(transform, "保存反馈", "", new Rect(.24f, .82f, .52f, .11f), 27);
             toast.alignment = TextAlignmentOptions.Center; toast.color = SharedGameUI.Paper;
             toast.enableAutoSizing = true; toast.fontSizeMin = 18; toast.fontSizeMax = 27;
             toast.gameObject.SetActive(false); overlay.SetActive(false); confirmation.SetActive(false);
@@ -116,7 +112,7 @@ namespace GamePersistence
             image.canvasRenderer.cullTransparentMesh = false;
             var label = Text(image.transform, "文字", caption, new Rect(.04f, .02f, .92f, .96f), 25);
             label.color = SharedGameUI.Paper; label.alignment = TextAlignmentOptions.Center;
-            var button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
+            var button = image.gameObject.AddComponent<PointerButton>(); button.targetGraphic = image;
             button.navigation = new Navigation { mode = Navigation.Mode.None }; button.onClick.AddListener(action);
             return button;
         }
@@ -124,6 +120,7 @@ namespace GamePersistence
         void Open(Action back, bool fromGame)
         {
             if (IsOpen || IsBusy) return;
+            keyFrame = Time.frameCount;
             inGame = fromGame; returnToOwner = back;
             oldCursor = Cursor.visible; oldCursorLock = Cursor.lockState;
             Cursor.visible = true; Cursor.lockState = CursorLockMode.None;
@@ -141,7 +138,7 @@ namespace GamePersistence
         {
             if (IsOpen || IsBusy) return;
             Open(null, false);
-            Ask("开始新的周目？\n\n历史手动存档会保留。三个自动存档槽会随新周目游玩逐渐覆盖旧记录。", () => StartCoroutine(Launch(null)));
+            Ask("从第一天重新开始？\n手动存档会保留，三个自动存档会随进度依次替换。", () => StartCoroutine(Launch(null)), true);
         }
         public void AskReturnToMenu(Action action)
         {
@@ -150,13 +147,29 @@ namespace GamePersistence
             Ask("返回主菜单？\n尚未保存的进度可能丢失。", () => { Close(false); action?.Invoke(); });
         }
 
+        public string ResumeLabel()
+        {
+            var result = Repository.List();
+            if (!result.Success) return "暂时无法查看存档";
+            foreach (var entry in result.Value)
+                if (entry.IsValid) return $"继续  ·  {entry.GameTime}  ·  {entry.Checkpoint}";
+            return result.Value.Count == 0 ? "" : "存档异常，请查看存档";
+        }
+
         public void ContinueLatest()
         {
             if (IsOpen || IsBusy) return;
             Open(null, false);
             var latest = Repository.LatestValid();
             if (latest.Success) StartCoroutine(Launch(latest.Value));
-            else if (latest.Error == SaveError.NoValidSave) StartCoroutine(Launch(null));
+            else if (latest.Error == SaveError.NoValidSave)
+            {
+                // Never enter a fresh playthrough silently if the player's files are unreadable.
+                var result = Repository.List();
+                if (!result.Success) Error(result.Message);
+                else if (result.Value.Count == 0) StartCoroutine(Launch(null));
+                else Error("未找到可读取的存档。要从头开始，请返回后选择新游戏。");
+            }
             else Error(latest.Message);
         }
         void RefreshList()
@@ -171,6 +184,15 @@ namespace GamePersistence
             scroll.verticalNormalizedPosition = 1;
         }
 
+        static TMP_Text FitLine(Transform parent, string name, string value, Rect area, int size)
+        {
+            var text = Text(parent, name, value, area, size);
+            text.enableAutoSizing = true; text.fontSizeMin = 14; text.fontSizeMax = size;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Truncate;
+            return text;
+        }
+
         void AddRow(SaveListEntry entry, int index)
         {
             var image = SharedGameUI.Panel(content, "存档 " + entry.EntryId, new Rect(0, 0, 1, 1),
@@ -180,18 +202,28 @@ namespace GamePersistence
             rect.anchoredPosition = new Vector2(0, -index * 125); rect.sizeDelta = new Vector2(0, 112);
             var read = Button(image.transform, "读取存档", "", new Rect(.01f, .02f, .80f, .96f), () =>
             {
-                Ask(inGame ? "读取该存档？\n尚未保存的进度会丢失。" : "读取该存档并继续游戏？", () => Read(entry));
+                Ask($"回到{entry.GameTime}  {entry.Place}？" + (inGame ? "\n尚未保存的进度会丢失。" : ""), () => Read(entry));
             });
             read.GetComponent<Image>().color = new Color(1, 1, 1, 0);
             read.interactable = entry.IsValid;
-            Text(read.transform, "游戏日期", entry.IsValid ? $"第 {entry.GameDay:00} 天" : "无法读取的存档", new Rect(.035f, .49f, .92f, .47f), 31);
-            Text(read.transform, "保存时间", entry.SavedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "时间未知",
-                new Rect(.035f, .07f, .62f, .37f), 21);
-            var kind = Text(read.transform, "存档类型", entry.IsValid ? (entry.Kind == SaveKind.Automatic ? "自动存档" : "手动存档") : ErrorCaption(entry.Error),
-                new Rect(.65f, .07f, .32f, .37f), 20);
-            kind.alignment = TextAlignmentOptions.MidlineRight;
-            Button(image.transform, "删除存档", "删除", new Rect(.835f, .23f, .15f, .54f), () =>
-                Ask("永久删除这条存档及其备份？\n此操作无法撤销。", () => Delete(entry)));
+            var clock = entry.IsValid ? $"{entry.GameTime}   {entry.Place}   {entry.Checkpoint}" : entry.GameTime;
+            var saved = entry.SavedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "时间未知";
+            var kind = entry.IsValid ? (entry.Kind == SaveKind.Automatic ? "自动存档" : "手动存档") : ErrorCaption(entry.Error);
+            if (entry.UsedBackup) kind += " · 备份";
+            FitLine(read.transform, "游戏日期", clock, new Rect(.035f, .46f, .735f, .47f), 28);
+            FitLine(read.transform, "保存时间", saved, new Rect(.035f, .07f, .42f, .37f), 20);
+            FitLine(read.transform, "存档类型", kind, new Rect(.47f, .07f, .29f, .37f), 20);
+            if (entry.IsValid)
+            {
+                var flag = SharedGameUI.Panel(read.transform, "读取底色", new Rect(.79f, .2f, .20f, .60f), SharedGameUI.Green, false);
+                var caption = FitLine(flag.transform, "读取", "读取", new Rect(.04f, .03f, .92f, .94f), 24);
+                caption.alignment = TextAlignmentOptions.Center; caption.color = SharedGameUI.Paper;
+            }
+            var delete = Button(image.transform, "删除存档", "删除", new Rect(.835f, .23f, .15f, .54f), () =>
+                Ask($"永久删除这条存档及备份？\n{entry.GameTime}   {saved}\n此操作无法撤销。", () => Delete(entry)));
+            delete.GetComponent<Image>().color = new Color(.47f, .20f, .11f, .06f);
+            var removeCaption = delete.GetComponentInChildren<TMP_Text>();
+            removeCaption.fontSize = 21; removeCaption.color = new Color(.44f, .20f, .12f);
         }
         static string ErrorCaption(SaveError error) => error == SaveError.FutureVersion || error == SaveError.OlderVersion || error == SaveError.UnsupportedSnapshotVersion
             ? "版本不支持" : "存档损坏／不可用";
@@ -210,10 +242,13 @@ namespace GamePersistence
             confirmation.SetActive(false); confirmed = null; RefreshList();
             if (!result.Success) status.text = "删除失败：" + result.Message;
         }
-        void Ask(string message, Action yes)
+        void Ask(string message, Action yes, bool onTitle = false)
         {
             if (IsBusy) return;
-            confirmed = yes; confirmText.text = message; confirmation.SetActive(true);
+            keyFrame = Time.frameCount;
+            confirmed = yes;
+        ShowQuestion(message, onTitle);
+        confirmation.SetActive(true);
         }
         void Confirm()
         {
@@ -223,7 +258,8 @@ namespace GamePersistence
         void CancelConfirmation()
         {
             if (IsBusy) return;
-            confirmed = null; confirmation.SetActive(false);
+            ReleaseTitle();
+        confirmed = null; confirmation.SetActive(false);
             if (!list.activeSelf) Close(true);
         }
 
@@ -259,14 +295,16 @@ namespace GamePersistence
         }
         void Error(string message)
         {
-            confirmation.SetActive(false); confirmed = null; list.SetActive(true);
+            ReleaseTitle();
+        confirmation.SetActive(false); confirmed = null; list.SetActive(true);
             RefreshList(); status.text = message;
         }
         public void Close(bool returnToPrevious = true)
         {
             if (IsBusy || !IsOpen) return;
             var back = returnToOwner; returnToOwner = null;
-            overlay.SetActive(false); confirmed = null;
+            ReleaseTitle();
+        overlay.SetActive(false); confirmed = null;
             pause?.Dispose(); pause = null; GameFlowModalState.Release(this, false);
             if (!GameSessionBootstrap.IsSwitching) { Cursor.visible = oldCursor; Cursor.lockState = oldCursorLock; }
             if (returnToPrevious) back?.Invoke();
@@ -280,15 +318,17 @@ namespace GamePersistence
         void LateUpdate()
         {
             if (!IsOpen || IsBusy || escapeFrame == Time.frameCount) return;
-            var panel = ConfirmationOpen ? confirmationBox : (RectTransform)list.transform;
+            if (titleOwner) AlignWithTitle();
+        var panel = ConfirmationOpen ? confirmationBox : (RectTransform)list.transform;
             if (SharedGameUI.PressedOutside(panel)) DismissTopPanel();
         }
 
         void Update()
         {
             if (toast != null && toast.gameObject.activeSelf && Time.unscaledTime >= toastUntil) toast.gameObject.SetActive(false);
-            if (!IsOpen || IsBusy || Keyboard.current?.escapeKey.wasPressedThisFrame != true) return;
-            DismissTopPanel();
+            var keys = Keyboard.current;
+            if (!IsOpen || IsBusy || keys == null || Time.frameCount == keyFrame) return;
+            if (keys.escapeKey.wasPressedThisFrame) DismissTopPanel();
         }
 
         void DismissTopPanel()
@@ -298,7 +338,8 @@ namespace GamePersistence
         }
         void OnDestroy()
         {
-            if (activeIntro != null) Destroy(activeIntro.gameObject);
+            ReleaseTitle();
+        if (activeIntro != null) Destroy(activeIntro.gameObject);
             pause?.Dispose(); GameFlowModalState.Release(this, false);
             if (instance == this) instance = null;
         }

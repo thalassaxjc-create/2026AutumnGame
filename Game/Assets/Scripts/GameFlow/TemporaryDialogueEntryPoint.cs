@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>轻量剧情对话：支持多句、两项选择与生产阶段闲聊。</summary>
@@ -9,7 +8,6 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
 {
     [SerializeField, TextArea(2, 5)]
     string placeholderMessage = "Temporary dialogue entry point.\nThe order/dialogue system can be connected here.";
-    [SerializeField] string closeHint = "Press E, Enter, or Esc to close";
 
     GameObject dialogueRoot;
     Text messageLabel;
@@ -17,7 +15,8 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
     CursorLockMode oldCursorLock;
     bool oldCursorVisible;
     Action closedCallback;
-    InputAction interactAction;
+    Func<WorkshopOrder,string[]> storyAtMeeting;
+    Func<WorkshopOrder,string> casualAtMeeting;
     string[] storyMessages = Array.Empty<string>();
     string[] storyChoices = Array.Empty<string>();
     string[] casualMessages = Array.Empty<string>();
@@ -25,7 +24,6 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
     string[] activeMessages = Array.Empty<string>();
     bool activeCompletesStory;
     bool isOpen;
-    bool waitingForOpeningPressRelease;
     bool awaitingChoice;
     int messageIndex;
     int selectedChoice;
@@ -45,10 +43,17 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
 
     public void ConfigureStory(WorkshopOrder.Phase phase, string[] messages, string[] choices = null)
     {
+        storyAtMeeting = null;
+        casualAtMeeting = null;
         storyPhase = phase;
         storyMessages = messages ?? Array.Empty<string>();
         storyChoices = choices ?? Array.Empty<string>();
-        closeHint = "E / Enter 继续    Esc 跳过";
+    }
+
+    internal void ConfigureLiveLines(Func<WorkshopOrder,string[]> story, Func<WorkshopOrder,string> casual)
+    {
+        storyAtMeeting = story;
+        casualAtMeeting = casual;
     }
 
     public void ConfigureCasual(params string[] messages) => casualMessages = messages ?? Array.Empty<string>();
@@ -68,56 +73,6 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
     public bool HasReminderFor(WorkshopOrder.Phase phase) =>
         reminderPhase == phase && reminderMessages.Length > 0;
 
-    void Update()
-    {
-        if (!isOpen)
-            return;
-        CacheInteractAction();
-        if (waitingForOpeningPressRelease)
-        {
-            if (!IsInteractPressed())
-                waitingForOpeningPressRelease = false;
-            return;
-        }
-
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-        {
-            CloseDialogue();
-            return;
-        }
-
-        if (awaitingChoice)
-        {
-            if (keyboard != null && (keyboard.digit1Key.wasPressedThisFrame || keyboard.numpad1Key.wasPressedThisFrame))
-            {
-                selectedChoice = 0;
-                ConfirmChoice();
-                return;
-            }
-            if (keyboard != null && storyChoices.Length > 1 &&
-                (keyboard.digit2Key.wasPressedThisFrame || keyboard.numpad2Key.wasPressedThisFrame))
-            {
-                selectedChoice = 1;
-                ConfirmChoice();
-                return;
-            }
-            if (keyboard != null && (keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame ||
-                keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame))
-            {
-                selectedChoice = storyChoices.Length <= 1 ? 0 : 1 - selectedChoice;
-                RenderCurrent();
-                return;
-            }
-            if (WasContinuePressed(keyboard))
-                ConfirmChoice();
-            return;
-        }
-
-        if (WasContinuePressed(keyboard))
-            AdvanceDialogue();
-    }
-
     public bool TryBeginDialogue(NpcDialogueInteraction source, Action onDialogueClosed)
     {
         if (isOpen)
@@ -133,6 +88,14 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         bool informational = !reminder && informationalMessages.Length > 0;
         activeDebrief = !reminder && !informational && canDebriefLesson && order?.TaughtLesson.HasValue == true &&
             order.CurrentPhase == WorkshopOrder.Phase.OrderComplete;
+        // NPCs may already be in the scene when the first choice or a delivery happens.
+        if (order != null && !reminder && !informational && !activeDebrief)
+        {
+            if (storyAtMeeting != null && order.CurrentPhase == storyPhase)
+                storyMessages = storyAtMeeting(order);
+            else if (casualAtMeeting != null && order.CanExplore)
+                casualMessages = new[] { casualAtMeeting(order) };
+        }
         bool casual = !reminder && !informational && !activeDebrief && casualMessages.Length > 0 &&
             order?.CanExplore == true && order.CurrentPhase != storyPhase;
         activeMessages = reminder ? reminderMessages
@@ -148,8 +111,6 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         dialogueRoot.SetActive(true);
         isOpen = true;
         RenderCurrent();
-        CacheInteractAction();
-        waitingForOpeningPressRelease = IsInteractPressed();
         if (activeCompletesStory && storyPhase.HasValue && order?.CurrentPhase == storyPhase.Value)
             SceneBgmController.NotifyVillageStoryBeat("story." + storyPhase.Value, order);
         return true;
@@ -157,6 +118,7 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
 
     void AdvanceDialogue()
     {
+        if (!isOpen || awaitingChoice) return;
         if (messageIndex + 1 < activeMessages.Length)
         {
             messageIndex++;
@@ -176,6 +138,8 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
     {
         if (!awaitingChoice)
             return;
+        if (storyPhase == WorkshopOrder.Phase.Village && activeCompletesStory)
+            WorkshopOrder.Current?.AnswerAtBridge(selectedChoice);
         awaitingChoice = false;
         CloseDialogue();
     }
@@ -185,7 +149,7 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         if (messageLabel == null)
             return;
         presentation.Display(activeMessages.Length == 0 ? new[] { placeholderMessage } : activeMessages,
-            messageIndex, awaitingChoice, storyChoices, selectedChoice, closeHint,
+            messageIndex, awaitingChoice, activeCompletesStory ? storyChoices : Array.Empty<string>(),
             OnChoiceClicked);
     }
 
@@ -204,7 +168,6 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         isOpen = false;
         Cursor.lockState = oldCursorLock;
         Cursor.visible = oldCursorVisible;
-        waitingForOpeningPressRelease = false;
         awaitingChoice = false;
         if (dialogueRoot != null)
             dialogueRoot.SetActive(false);
@@ -220,26 +183,6 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
             else
                 WorkshopOrder.Current?.CloseIntroduction(storyPhase.Value, selectedChoice);
         }
-    }
-
-    void CacheInteractAction()
-    {
-        if (interactAction != null || InputSystem.actions == null)
-            return;
-        interactAction = InputSystem.actions.FindAction("Player/Interact", false);
-        if (interactAction != null && !interactAction.enabled)
-            interactAction.Enable();
-    }
-
-    bool IsInteractPressed() => interactAction != null ? interactAction.IsPressed() :
-        Keyboard.current != null && Keyboard.current.eKey.isPressed;
-
-    bool WasContinuePressed(Keyboard keyboard)
-    {
-        bool pressed = interactAction != null ? interactAction.WasPressedThisFrame() :
-            keyboard != null && keyboard.eKey.wasPressedThisFrame;
-        return pressed || keyboard != null && (keyboard.enterKey.wasPressedThisFrame ||
-            keyboard.numpadEnterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame);
     }
 
     void EnsureView()
@@ -260,6 +203,7 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
 
         RectTransform canvasRect = dialogueRoot.GetComponent<RectTransform>();
         Image dimmer = CreateImage(canvasRect, "Dimmer", Vector2.zero, Vector2.one, new Color(.025f, .06f, .045f, .19f));
+        dimmer.raycastTarget = true;
         dimmer.rectTransform.offsetMin = dimmer.rectTransform.offsetMax = Vector2.zero;
         Image panel = CreateImage(canvasRect, "DialoguePanel", new Vector2(.14f, .07f), new Vector2(.86f, .39f),
             new Color(.08f, .065f, .05f, .98f));
@@ -280,7 +224,8 @@ public sealed class TemporaryDialogueEntryPoint : MonoBehaviour, IDialogueEntryP
         messageLabel.supportRichText = true;
         InteractionPromptUI.EnsureChineseFont(messageLabel);
         presentation = dialogueRoot.AddComponent<DialoguePanelV2>();
-        presentation.Build(panel, messageLabel);
+        WorkshopStoryUI.EnsureEventSystem(transform);
+        presentation.Build(panel, messageLabel, AdvanceDialogue);
         dialogueRoot.SetActive(false);
     }
 

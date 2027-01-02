@@ -89,11 +89,12 @@ public sealed class SaveMenuUITests
         order.ReadOrder(); order.CloseComputer(); GameFlowModalState.NotifyInteractReleased();
         yield return Frames();
     }
-    static IEnumerator Escape()
+    static IEnumerator Escape() => TapMenu(Key.Escape);
+    static IEnumerator TapMenu(Key key)
     {
         var keyboard = InputSystem.devices.OfType<Keyboard>().FirstOrDefault(x => x.name == "SaveMenuTestKeyboard")
             ?? InputSystem.AddDevice<Keyboard>("SaveMenuTestKeyboard");
-        InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape)); yield return Frames(2);
+        InputSystem.QueueStateEvent(keyboard, new KeyboardState(key)); yield return Frames(2);
         InputSystem.QueueStateEvent(keyboard, new KeyboardState()); yield return Frames(2);
     }
     static IEnumerator Screenshot(string file)
@@ -129,9 +130,13 @@ public sealed class SaveMenuUITests
     {
         Canvas.ForceUpdateCanvases();
         var panel = (RectTransform)SaveMenuUI.Instance.transform.Find("存档遮罩/确认遮罩/确认纸张");
-        var background = panel.GetComponentInChildren<RawImage>().rectTransform;
-        var outer = new Vector3[4]; var paper = new Vector3[4]; panel.GetWorldCorners(outer); background.GetWorldCorners(paper);
-        for (int i = 0; i < 4; i++) Assert.That(Vector3.Distance(outer[i], paper[i]), Is.LessThan(1));
+        var outer = new Vector3[4];
+        panel.GetWorldCorners(outer);
+        Assert.IsFalse(GameObject.Find("新游戏"), "确认时不应叠上原来的四个菜单按钮");
+        Assert.That(panel.GetComponentsInChildren<TitleSlip>().Length, Is.EqualTo(2));
+        Assert.That(panel.GetComponentsInChildren<TitleSlip>().All(x=>x.texture), Is.True);
+        Assert.That(panel.GetComponentsInChildren<TMP_Text>().Where(x=>x.isActiveAndEnabled).All(x=>!x.isTextTruncated), Is.True);
+        Assert.That(panel.GetComponentsInChildren<Button>().Length, Is.EqualTo(2));
         foreach (var child in panel.GetComponentsInChildren<Button>())
         {
             var corners = new Vector3[4]; ((RectTransform)child.transform).GetWorldCorners(corners);
@@ -149,14 +154,39 @@ public sealed class SaveMenuUITests
         Prepare(); yield return new EnterPlayMode(); Inject(); yield return Frames();
         Assert.That(Object.FindFirstObjectByType<MainMenuController>().GetComponentsInChildren<Button>().Length, Is.EqualTo(4));
         yield return Screenshot("save-stage5-main-menu.png");
+        yield return TapMenu(Key.RightArrow);
+        var pointer = GameObject.Find("菜单选中印");
+        Assert.IsNotNull(pointer);
+        Assert.AreEqual("新游戏",pointer.transform.parent.name);
+        yield return Screenshot("night-menu-key.png");
+        yield return TapMenu(Key.Enter);
+        Assert.IsTrue(SaveMenuUI.Instance.ConfirmationOpen);
+        yield return TapMenu(Key.Enter);
+        Assert.IsTrue(SaveMenuUI.Instance.ConfirmationOpen, "第一次回车不能跨过存档确认");
+        yield return TapMenu(Key.LeftArrow);
+        yield return TapMenu(Key.Enter);
+        Assert.IsTrue(SaveMenuUI.Instance.ConfirmationOpen, "方向键和回车不能代替鼠标作决定");
+        yield return WorkshopOrderSceneTests.PointerTap("取消");
+        Assert.IsFalse(SaveMenuUI.Instance.IsOpen);
+        Assert.IsNotNull(GameObject.Find("新游戏"));
+        yield return WorkshopOrderSceneTests.PointerTap("退出游戏");
+        Assert.IsTrue(SaveMenuUI.Instance.ConfirmationOpen);
+        yield return WorkshopOrderSceneTests.PointerTap("取消");
+        Assert.IsFalse(SaveMenuUI.Instance.IsOpen);
+        Click(Find("读取游戏"));
+        Assert.IsTrue(SaveMenuUI.Instance.IsOpen);
+        yield return Escape();
         Click(Find("读取游戏")); yield return Frames();
         Assert.That(Find("返回"), Is.Not.Null);
         Assert.That(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(x => x.text.Contains("暂无存档")), Is.True);
         yield return Escape(); Assert.That(SaveMenuUI.Instance.IsOpen, Is.False);
         Click(Find("新游戏")); Assert.That(SaveMenuUI.Instance.ConfirmationOpen, Is.True);
         yield return Escape(); Assert.That(SaveMenuUI.Instance.IsOpen, Is.False);
-        Click(Find("新游戏")); yield return Frames(); AssertConfirmationBounds();
-        yield return Screenshot("save-stage5-new-game-confirm.png"); Click(Find("确认")); yield return WaitReady();
+        yield return WorkshopOrderSceneTests.PointerTap("新游戏");
+        AssertConfirmationBounds();
+        yield return Screenshot("save-stage5-new-game-confirm.png");
+        yield return WorkshopOrderSceneTests.PointerTap("确认");
+        yield return WaitReady();
         Assert.That(WorkshopOrder.Current.Days, Is.EqualTo(1));
         Assert.That(Object.FindFirstObjectByType<OpeningSequence>(), Is.Null);
         Assert.That(Object.FindFirstObjectByType<PlayerController>().enabled, Is.True);
@@ -273,6 +303,19 @@ public sealed class SaveMenuUITests
         Click(Find("读取游戏")); yield return Frames();
         var reads = SaveMenuUI.Instance.GetComponentsInChildren<Button>().Where(x => x.name == "读取存档").ToArray();
         Assert.That(reads.Count(x => !x.interactable), Is.EqualTo(1));
+        yield return TapMenu(Key.UpArrow);
+        yield return TapMenu(Key.Enter);
+        Assert.IsFalse(SaveMenuUI.Instance.ConfirmationOpen, "只点击有效存档时才确认读取");
+        Click(reads.Single(x=>x.interactable)); yield return Frames();
+        Assert.IsTrue(SaveMenuUI.Instance.ConfirmationOpen);
+        yield return TapMenu(Key.RightArrow);
+        yield return Screenshot("night-save-key.png");
+        yield return TapMenu(Key.LeftArrow);
+        yield return TapMenu(Key.Enter);
+        Assert.IsTrue(SaveMenuUI.Instance.ConfirmationOpen);
+        Click(Find("取消")); yield return Frames();
+        Assert.IsTrue(SaveMenuUI.Instance.IsOpen);
+        Assert.IsFalse(SaveMenuUI.Instance.ConfirmationOpen);
         Click(reads.Single(x => x.interactable)); yield return Frames(); Click(Find("确认")); yield return WaitReady();
         Assert.That(SaveMenuUI.Instance.IsOpen, Is.False);
         Assert.That(GameSessionBootstrap.PlaythroughId, Is.EqualTo(saved.Record.PlaythroughId));

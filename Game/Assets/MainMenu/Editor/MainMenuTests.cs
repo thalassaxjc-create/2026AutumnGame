@@ -29,6 +29,7 @@ public sealed class MainMenuTests
         EditorSceneManager.OpenScene(MainMenuSetup.ScenePath);
         yield return new EnterPlayMode();
         yield return Frames(2);
+        Assert.That(Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Length,Is.EqualTo(1));
         yield return new ClickQuitAndExit();
         Assert.That(EditorApplication.isPlaying, Is.False);
     }

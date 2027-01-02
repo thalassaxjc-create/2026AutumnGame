@@ -26,7 +26,7 @@ public sealed partial class WorkshopOrder
             if (ZhouOrder)
             {
                 PrepareZhou(ZhouPoint.Accept);
-                Check(AcceptPaperBatch(true), "昨日纸坊交单");
+                Check(AcceptPaperBatch(), "昨日纸坊交单");
             }
             else
             {
@@ -123,7 +123,7 @@ public sealed partial class WorkshopOrder
         else if (ZhouOrder)
         {
             PrepareZhou(ZhouPoint.Accept);
-            Check(AcceptPaperBatch(false), "老周验收");
+            Check(AcceptPaperBatch(), "老周验收");
         }
         else
         {

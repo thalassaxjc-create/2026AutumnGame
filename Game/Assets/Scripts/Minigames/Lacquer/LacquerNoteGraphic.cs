@@ -11,7 +11,7 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
     Vector2[] path;
     float approach;
     float strokeProgress;
-    bool strokeActive, inWindow;
+    bool strokeActive, inWindow, onBeat, late, cleanStart, releaseReady;
     float birth, contact;
     internal float Painted => strokeProgress;
     Color Glint => lacquerColor.g > lacquerColor.r ? JadeReflection : Reflection;
@@ -29,31 +29,40 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
         birth = Time.unscaledTime;
         highlighted = false;
         lacquerColor = paint;
-        strokeActive = inWindow = false;
+        strokeActive = inWindow = onBeat = late = cleanStart = releaseReady = false;
         approach = strokeProgress = 0f;
         path = track;
         SetVerticesDirty();
     }
 
-    public void SetApproach(float value, bool hittable)
+    public void SetApproach(float value, bool hittable, bool perfect = false, bool pastBeat = false)
     {
         value = Mathf.Clamp01(value);
-        if (inWindow == hittable && Mathf.Abs(approach - value) < 0.002f)
+        if (inWindow == hittable && onBeat == perfect && late == pastBeat && Mathf.Abs(approach - value) < 0.002f)
             return;
 
         inWindow = hittable;
+        onBeat = perfect;
+        late = pastBeat;
         approach = value;
         SetVerticesDirty();
     }
 
-    public void SetStrokeProgress(float value)
+    internal void BeginStroke(bool perfect)
+    {
+        cleanStart = perfect;
+        SetStrokeProgress(0f);
+    }
+
+    public void SetStrokeProgress(float value, bool canLift = false)
     {
         value = Mathf.Clamp01(value);
-        if (strokeActive && Mathf.Abs(strokeProgress - value) < 0.002f)
+        if (strokeActive && releaseReady == canLift && Mathf.Abs(strokeProgress - value) < 0.002f)
             return;
 
         if (!strokeActive) contact = Time.unscaledTime;
         strokeActive = true;
+        releaseReady = canLift;
         strokeProgress = value;
         SetVerticesDirty();
     }
@@ -70,15 +79,15 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
         if (path == null)
         {
             Vector2 center = rectTransform.rect.center;
-            DrawApproach(vh, center, Mathf.Lerp(73f, 43f, approach));
+            DrawApproach(vh, center, Mathf.Lerp(83f, 43f, approach * approach));
             DrawPigment(vh, center, 37f);
         }
         else DrawStroke(vh);
-        if (highlighted)
+        if (highlighted && !onBeat)
         {
             Vector2 point = path == null ? rectTransform.rect.center :
                 path[Mathf.RoundToInt(strokeProgress * (path.Length - 1))];
-            Ring(vh, point, 63f + 5f * Mathf.Sin(Time.unscaledTime * 8f), 7f, new Color32(255, 215, 66, 255));
+            Ring(vh, point, 72f, 2f, new Color32(255, 252, 222, 160));
         }
     }
 
@@ -96,16 +105,37 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
         Ring(mesh, path[^1], 22f, 2.3f, Cream);
 
         if (strokeActive)
+        {
+            float settle = releaseReady ? 1f : Mathf.SmoothStep(0f, .72f, (strokeProgress - .6f) / .4f);
+            var glint = Color.Lerp(Cream, Color.white, settle);
+            glint.a = .41f + .59f * settle;
+            Halo(mesh, path[^1], Vector2.one * (28f + 38f*settle), new Color(1f,.78f,.3f,.6f*settle));
+            if (releaseReady)
+            {
+                Ring(mesh, path[^1], 39f, 10f, new Color32(81, 38, 12, 255));
+                Ring(mesh, path[^1], 39f, 7f, new Color32(255, 211, 64, 255));
+                Ring(mesh, path[^1], 41f, 2f, Color.white);
+            }
+            else Ring(mesh, path[^1], 49f - 14f * settle, 2f + settle, glint);
             Halo(mesh, head, Vector2.one * 45f, new Color(1f, .84f, .51f, .72f));
+        }
         DrawPigment(mesh, head, strokeActive ? 27f : 35f);
         if (strokeActive)
         {
             float pressure = Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - contact) / .075f);
             Vector2 forward = (path[current + 1] - path[current]).normalized;
             LacquerBrushGraphic.DrawTuft(mesh, head, forward, lacquerColor, pressure);
-            Ring(mesh, head, 32f, 3.5f, Cream);
+            float hitAge = (Time.unscaledTime - contact) / .18f;
+            Ring(mesh, head, 32f, 3.5f, cleanStart ? new Color32(255, 211, 81, 255) : Cream);
+            if (hitAge < 1f)
+            {
+                var edge = cleanStart ? new Color(1, .84f, .31f) : Cream;
+                edge.a = 1f - hitAge * hitAge;
+                float impact = HandbookInk.ReduceMotion ? .35f : hitAge * (2 - hitAge);
+                Ring(mesh, path[0], 38 + impact * (cleanStart ? 35 : 18), cleanStart ? 7 : 3, edge);
+            }
         }
-        else DrawApproach(mesh, head, Mathf.Lerp(66f, 42f, approach));
+        else DrawApproach(mesh, head, Mathf.Lerp(82f, 42f, approach * approach));
     }
 
     void DrawRibbon(VertexHelper mesh, int current, float step, Vector2 head)
@@ -190,15 +220,25 @@ public sealed class LacquerNoteGraphic : MaskableGraphic
     void DrawApproach(VertexHelper mesh, Vector2 center, float radius)
     {
         // The outer ring distinguishes the real beat from a nearby return pass.
-        if (inWindow)
+        // The four small strokes appear on the beat. The settled copper rim still accepts a late key.
+        if (onBeat)
         {
-            Ring(mesh, center, radius + 1.7f, 7.8f, new Color32(255, 214, 133, 100));
-            Ring(mesh, center, radius, 6f, new Color32(57, 33, 24, 232));
-            Ring(mesh, center, radius, 3.5f, new Color32(255, 250, 220, 255));
+            var gold = new Color32(255, 204, 56, 255);
+            Ring(mesh, center, radius, 15f, new Color32(255, 195, 62, 95));
+            Ring(mesh, center, radius, 10f, new Color32(71, 38, 17, 250));
+            Ring(mesh, center, radius, 7f, gold);
+            Ring(mesh, center, radius - 2f, 2f, Color.white);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 side = i == 0 ? Vector2.up : i == 1 ? Vector2.down : i == 2 ? Vector2.right : Vector2.left;
+                Line(mesh, center + side * (radius + 6), center + side * (radius + 16), 5, new Color32(76, 42, 20, 252));
+                Line(mesh, center + side * (radius + 5), center + side * (radius + 15), 3, gold);
+            }
             return;
         }
-        Ring(mesh, center, radius, 4.2f, new Color(.24f, .13f, .095f, Mathf.Lerp(.33f, .91f, approach)));
-        Ring(mesh, center, radius + 1.6f, 1.6f, new Color(1f, .88f, .63f, Mathf.Lerp(.30f, 1f, approach)));
+        float strength = inWindow ? 1f : Mathf.Lerp(.38f, .88f, approach);
+        Ring(mesh, center, radius, inWindow ? 7 : 5, new Color(.21f, .11f, .06f, strength));
+        Ring(mesh, center, radius, inWindow ? 4 : 2, late ? new Color(1f, .59f, .25f) : new Color(1f, .98f, .91f, strength));
     }
 
     void DrawPigment(VertexHelper mesh, Vector2 center, float radius)

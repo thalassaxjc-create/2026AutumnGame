@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using Desk = CraftDeskGraphic;
 
 [DisallowMultipleComponent]
 public sealed class VermilionTrimView : MonoBehaviour
 {
     static readonly string[] Sides = { "上边", "右边", "下边", "左边" };
-    static readonly Color32 SampleCard = new(219, 198, 158, 255);
-    static readonly Color32 OrderCard = new(196, 207, 166, 255);
+    static readonly string[] Directions = { "右", "下", "左", "上" };
     readonly Dictionary<CurtainEdgeStyle, VermilionTrimDraft> practiceDrafts = new();
     readonly Button[] choices = new Button[CurtainEdgePalette.Choices.Length];
     readonly Text[] choiceStatus = new Text[CurtainEdgePalette.Choices.Length];
@@ -17,10 +17,13 @@ public sealed class VermilionTrimView : MonoBehaviour
     VermilionTrimDraft draft;
     Action exit;
     GameObject catalog, work;
-    CurtainPatternGraphic board;
-    Text catalogNote, title, description, progress, instructions, feedback;
+    CurtainPatternGraphic board, sample;
+    Text catalogNote, title, description, progress, instructions, feedback, confirmLabel;
     Button confirm;
     int selectedOnFrame;
+    CurtainFinishPlan plan;
+    bool checking;
+    float consentAfter;
 
     public CurtainPatternGraphic Board => board;
 
@@ -35,25 +38,29 @@ public sealed class VermilionTrimView : MonoBehaviour
 
     void ShowCatalog()
     {
+        selectedOnFrame = Time.frameCount;
         draft?.Release();
         draft = null;
         work.SetActive(false);
         catalog.SetActive(true);
         bool repairing = order?.HasWarpRepairBlank == true;
         catalogNote.text = order == null ? "开发试玩"
-            : repairing ? "老周的退修帘 · 收朱边青" : $"阴干素帘 ×{order.PlainCurtains}";
+            : repairing ? "老周的退修帘 · 收朱边青" : $"阴干素帘 ×{order.PlainCurtains}　确认成品才用料";
         for (int i = 0; i < choices.Length; i++)
         {
-            var style = new WorkshopOrder.SheetStyle(CurtainPatternKind.None, CurtainEdgePalette.Choices[i]);
-            bool requested = order?.NeedsStyle(style) == true && (order.Days != 4 || repairing);
-            choices[i].image.color = requested ? OrderCard : SampleCard;
-            choiceStatus[i].text = requested ? "今日待交" : "";
-            choices[i].interactable = !repairing || style.Edge == order.RequestedSheet(1).Edge;
+            var style = CurtainEdgePalette.Choices[i];
+            var samplePlan = new CurtainFinishPlan(order, edge: style);
+            choices[i].image.color = samplePlan.Wanted ? Desk.Wanted : Desk.Rice;
+            choiceStatus[i].text = samplePlan.Allowed ? samplePlan.Label : "本次不用";
+            choiceStatus[i].color = samplePlan.Wanted ? Desk.Jade : WorkshopStoryUI.Wood;
+            choices[i].interactable = samplePlan.Allowed;
         }
     }
 
     internal void Select(CurtainEdgeStyle style)
     {
+        plan = new CurtainFinishPlan(order, edge: style);
+        if (!plan.Allowed) return;
         if (order != null)
             draft = order.OpenTrimDraft(style);
         else if (!practiceDrafts.TryGetValue(style, out draft))
@@ -62,47 +69,55 @@ public sealed class VermilionTrimView : MonoBehaviour
             return;
 
         selectedOnFrame = Time.frameCount;
+        checking = false;
         catalog.SetActive(false);
         work.SetActive(true);
         CurtainEdgePalette palette = CurtainEdgePalette.Get(style);
-        title.text = palette.Name;
+        title.text = plan.NeedsConsent ? palette.Name + " · 另做" : palette.Name;
         description.text = palette.Description;
-        feedback.text = "";
+        feedback.text = plan.NeedsConsent ? plan.Warning : draft.Complete ? "四个角都压平了。"
+            : draft.LaidSteps > 0 ? "从金点接着走。" : "按方向键走边，按住空格压角。";
         board.Show(CurtainPatternKind.None, showGuide: false, edgeWork: draft);
+        sample.Show(CurtainPatternKind.None, showGuide: false, finish: style);
         Refresh();
     }
 
     void Update()
     {
-        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        var keys = Keyboard.current;
+        if (keys?.escapeKey.wasPressedThisFrame == true)
         {
             Exit();
             return;
         }
-        Mouse mouse = Mouse.current;
-        if (draft == null || draft.Complete || mouse == null || Time.frameCount == selectedOnFrame)
-            return;
-        if (!board.TryClothPointer(mouse.position.ReadValue(), out Vector2 point))
-            return;
+        if (draft == null || Time.frameCount == selectedOnFrame) return;
+        board.TickContact();
+        if (draft.Complete) return;
 
-        if (mouse.leftButton.wasPressedThisFrame && draft.TryGrip(point))
-            board.SetVerticesDirty();
-        if (draft.Held && (mouse.leftButton.isPressed || mouse.leftButton.wasReleasedThisFrame) && draft.Pointer != point)
+        if (keys == null) return;
+        bool turning = draft.Turning;
+        int side = draft.ActiveSide;
+        bool along = side switch
         {
-            if (draft.Drag(point))
-                Refresh();
-            board.SetVerticesDirty();
-        }
-        if (!mouse.leftButton.isPressed && draft.Held)
-        {
-            draft.Release();
-            board.SetVerticesDirty();
-        }
+            0 => keys.rightArrowKey.isPressed || keys.dKey.isPressed,
+            1 => keys.downArrowKey.isPressed || keys.sKey.isPressed,
+            2 => keys.leftArrowKey.isPressed || keys.aKey.isPressed,
+            _ => keys.upArrowKey.isPressed || keys.wKey.isPressed
+        };
+        bool pressing = keys.spaceKey.isPressed;
+        if (turning ? !pressing : !along) return;
+        draft.RollWithKeys(side, pressing, Time.unscaledDeltaTime);
+        board.SetVerticesDirty();
+        if (turning == draft.Turning) return;
+        board.Touch(draft.Front, finish: turning);
+        feedback.text = draft.Complete ? plan.NeedsConsent ? plan.Warning : "四角已压平。"
+            : draft.Turning ? "按住空格，压平转角。" : "接着走" + Sides[draft.ActiveSide] + "。";
+        Refresh();
     }
 
     void OnApplicationFocus(bool focused)
     {
-        if (!focused && draft?.Held == true)
+        if (!focused && draft != null)
         {
             draft.Release();
             board.SetVerticesDirty();
@@ -117,6 +132,17 @@ public sealed class VermilionTrimView : MonoBehaviour
     {
         if (draft?.Complete != true)
             return;
+        if (plan.NeedsConsent && !checking)
+        {
+            checking = true;
+            consentAfter = Time.unscaledTime + .36f;
+            feedback.text = plan.Warning;
+            confirmLabel.text = "另做一张";
+            confirm.image.color = WorkshopStoryUI.Wood;
+            instructions.text = "点「另做一张」才会用料\n也可返回选样";
+            return;
+        }
+        if (checking && Time.unscaledTime < consentAfter) return;
         if (order == null)
         {
             practiceDrafts.Remove(draft.Style);
@@ -124,73 +150,71 @@ public sealed class VermilionTrimView : MonoBehaviour
         }
         else if (order.TryConfirmVermilionTrim())
             Exit();
-        else
-            feedback.text = "今天来不及了，明天再收边。";
+        else feedback.text = order.MinutesUntilClose < order.MinutesNeededForTrimConfirmation
+            ? "今天来不及收边了。进度会留下。" : "没能收边。先回工坊看看订单和素帘。";
     }
 
     void Refresh()
     {
-        progress.text = $"已收边 {draft.SealedCorners} / {VermilionTrimDraft.SideCount} 角";
-        instructions.text = draft.Complete ? "四边已收好，可以确认成品。"
-            : draft.Turning ? "按住左键，顺着亮起的小弧线转过角。"
-            : $"从金点抓住滚轮，沿{Sides[draft.ActiveSide]}推进。松手后可从金点续做。";
-        confirm.interactable = draft.Complete;
+        progress.text = draft.Complete ? "四角收齐" : $"收角  {draft.SealedCorners} / {VermilionTrimDraft.SideCount}";
+        instructions.text = draft.Complete ? "四角已齐，确认成品。"
+            : draft.Turning ? "按住空格\n压平转角"
+            : $"按住{Directions[draft.ActiveSide]}方向键\n沿{Sides[draft.ActiveSide]}上漆";
+        confirmLabel.text = plan.NeedsConsent ? "核对样式" : "确认成品";
+        confirm.image.color = Desk.Jade;
+        confirm.gameObject.SetActive(draft.Complete);
     }
 
     void Build()
     {
         WorkshopStoryUI.ConfigureOverlay(gameObject, 240);
-        var shade = WorkshopStoryUI.Panel(transform, "上漆边台画面", new Rect(0, 0, 1, 1),
-            new Color32(41, 34, 28, 255), true);
-        var plate = WorkshopStoryUI.Panel(shade.transform, "台面", new Rect(.045f, .07f, .91f, .86f),
-            WorkshopStoryUI.Paper).transform;
-
-        Transform page = WorkshopStoryUI.Region(plate, "上漆边选样页", new Rect(0, 0, 1, 1));
+        Transform plate = Desk.Table(transform,"上漆边台画面");
+        Transform page = WorkshopStoryUI.Region(plate,"上漆边选样页",new Rect(0,0,1,1));
         catalog = page.gameObject;
-        var ink = WorkshopStoryUI.Ink;
-        WorkshopStoryUI.Label(page, "选样标题", "选一种帘边", new Rect(.045f, .81f, .5f, .105f),
-            60, ink, TextAnchor.MiddleLeft, true);
-        catalogNote = WorkshopStoryUI.Label(page, "可用素帘", "", new Rect(.60f, .827f, .355f, .072f),
-            30, ink, TextAnchor.MiddleRight);
-        for (int i = 0; i < choices.Length; i++)
+        var ink = Desk.Ink;
+        WorkshopStoryUI.Label(page,"选样标题","选一种帘边",new Rect(.045f,.838f,.47f,.106f),
+            58,ink,TextAnchor.MiddleLeft,true);
+        catalogNote = WorkshopStoryUI.Label(page,"可用素帘","",new Rect(.523f,.851f,.432f,.079f),
+            29,ink,TextAnchor.MiddleRight);
+        for (int i=0;i<choices.Length;i++)
         {
             CurtainEdgeStyle style = CurtainEdgePalette.Choices[i];
             CurtainEdgePalette palette = CurtainEdgePalette.Get(style);
-            Button button = WorkshopStoryUI.Button(page, "选边_" + palette.Name, "",
-                new Rect(.045f + .231f * i, .225f, .217f, .51f), SampleCard, 27, () => Select(style));
+            Button button = Desk.Action(page,"选边_"+palette.Name,"",
+                new Rect(.045f+.232f*i,.215f,.214f,.54f),() => Select(style),sample:true);
             choices[i] = button;
-            CurtainPatternGraphic swatch = WorkshopStoryUI.Region(button.transform, "配色样片", new Rect(.08f, .31f, .84f, .57f))
-                .gameObject.AddComponent<CurtainPatternGraphic>();
-            swatch.Show(CurtainPatternKind.None, showGuide: false, finish: style);
-            WorkshopStoryUI.Label(button.transform, "名称", palette.Name, new Rect(.07f, .17f, .86f, .12f),
-                35, ink, bold: true);
-            WorkshopStoryUI.Label(button.transform, "配色", palette.Description, new Rect(.04f, .04f, .92f, .105f),
-                21, ink);
-            choiceStatus[i] = WorkshopStoryUI.Label(button.transform, "订单", "", new Rect(.07f, .90f, .86f, .077f),
-                21, WorkshopStoryUI.Green, TextAnchor.MiddleLeft, true);
+            var swatch = Desk.Cloth(button.transform,"配色样片",new Rect(.084f,.32f,.832f,.503f));
+            swatch.Show(CurtainPatternKind.None,showGuide:false,finish:style);
+            WorkshopStoryUI.Label(button.transform,"名称",palette.Name,new Rect(.07f,.129f,.86f,.112f),
+                35,ink,bold:true);
+            WorkshopStoryUI.Label(button.transform,"配色",palette.Description,new Rect(.04f,.038f,.92f,.091f),
+                22,ink);
+            choiceStatus[i] = WorkshopStoryUI.Label(button.transform,"订单","",
+                new Rect(.069f,.854f,.862f,.102f),25,Desk.Jade,bold:true);
         }
-        WorkshopStoryUI.Button(page, "回工坊", "回工坊  Esc", new Rect(.778f, .055f, .177f, .082f),
-            WorkshopStoryUI.Wood, 28, Exit);
+        WorkshopStoryUI.Label(page,"选样提示","选样后，方向键走边，空格压角。",new Rect(.045f,.039f,.66f,.073f),
+            27,ink,TextAnchor.MiddleLeft);
+        Desk.Action(page,"回工坊","回工坊",new Rect(.794f,.039f,.161f,.073f),Exit);
 
-        page = WorkshopStoryUI.Region(plate, "上漆边操作页", new Rect(0, 0, 1, 1));
+        page = WorkshopStoryUI.Region(plate,"上漆边操作页",new Rect(0,0,1,1));
         work = page.gameObject;
-        title = WorkshopStoryUI.Label(page, "当前样式", "", new Rect(.045f, .817f, .55f, .111f),
-            61, ink, TextAnchor.MiddleLeft, true);
-        description = WorkshopStoryUI.Label(page, "配色说明", "", new Rect(.66f, .833f, .295f, .078f),
-            26, ink, TextAnchor.MiddleRight);
-        board = WorkshopStoryUI.Region(page, "帘边工作板", new Rect(.045f, .225f, .64f, .548f))
-            .gameObject.AddComponent<CurtainPatternGraphic>();
-        progress = WorkshopStoryUI.Label(page, "包边进度", "", new Rect(.72f, .64f, .235f, .105f),
-            39, ink, TextAnchor.MiddleLeft, true);
-        instructions = WorkshopStoryUI.Label(page, "包边操作", "", new Rect(.72f, .397f, .235f, .215f),
-            28, ink, TextAnchor.MiddleLeft);
-        feedback = WorkshopStoryUI.Label(page, "操作反馈", "", new Rect(.045f, .137f, .91f, .054f),
-            27, ink, TextAnchor.MiddleLeft);
-        WorkshopStoryUI.Button(page, "返回选样", "返回选样", new Rect(.045f, .044f, .159f, .078f),
-            WorkshopStoryUI.Wood, 28, ShowCatalog);
-        confirm = WorkshopStoryUI.Button(page, "确认包边", "确认成品", new Rect(.583f, .044f, .175f, .078f),
-            WorkshopStoryUI.Green, 31, Confirm);
-        WorkshopStoryUI.Button(page, "回工坊", "回工坊  Esc", new Rect(.778f, .044f, .177f, .078f),
-            WorkshopStoryUI.Wood, 28, Exit);
+        title = WorkshopStoryUI.Label(page,"当前样式","",new Rect(.045f,.838f,.47f,.106f),
+            58,ink,TextAnchor.MiddleLeft,true);
+        description = WorkshopStoryUI.Label(page,"配色说明","",new Rect(.53f,.85f,.425f,.079f),
+            29,ink,TextAnchor.MiddleRight);
+        board = Desk.Cloth(page,"帘边工作板",new Rect(.045f,.236f,.631f,.535f));
+        var guide = Desk.Note(page,"收边样稿",new Rect(.695f,.236f,.26f,.535f));
+        WorkshopStoryUI.Label(guide,"样稿标题","样帘",new Rect(.07f,.807f,.86f,.103f),
+            29,ink,bold:true);
+        sample = Desk.Cloth(guide,"收边样帘",new Rect(.132f,.469f,.736f,.311f));
+        progress = WorkshopStoryUI.Label(guide,"包边进度","",new Rect(.06f,.297f,.88f,.123f),38,Desk.Jade,bold:true);
+        instructions = WorkshopStoryUI.Label(guide,"包边操作","",new Rect(.055f,.085f,.89f,.201f),
+            27,ink);
+        feedback = WorkshopStoryUI.Label(page,"操作反馈","",new Rect(.045f,.152f,.91f,.061f),
+            27,ink,TextAnchor.MiddleLeft);
+        Desk.Action(page,"返回选样","返回选样",new Rect(.045f,.039f,.161f,.073f),ShowCatalog);
+        confirm = Desk.Action(page,"确认包边","确认成品",new Rect(.404f,.035f,.192f,.081f),Confirm,true);
+        confirmLabel = confirm.GetComponentInChildren<Text>();
+        Desk.Action(page,"回工坊","回工坊",new Rect(.794f,.039f,.161f,.073f),Exit);
     }
 }

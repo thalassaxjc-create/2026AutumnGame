@@ -63,7 +63,7 @@ public sealed partial class WorkshopOrder
             Add("收工与结局", day, day == 5 ? "五日总账 · 继承权" : "日账 · " + topic,
                 "查看收入与名次，确认后继续。", InYard, s => s.Order.PracticeReport());
         }
-        Person(1, "七坨 · 叼着竹丝", "小白");
+        Person(1, "七坨 · 叼着竹丝", "七坨");
         Add("采竹与篾竹", 1, "竹林 · 砍青竹", "在可采竹旁按空格。", p => Harvest(p, false));
         Add("采竹与篾竹", 1, "竹林 · 倒下与拾取", "青竹倒下后，按空格拾取。", p => Harvest(p, true));
 
@@ -186,11 +186,11 @@ public sealed partial class WorkshopOrder
         for (int i = 0; i < reviews.Length; i++)
         {
             int row = i;
-            Add("北街奇遇", 2, "小白的五星好评 · " + reviews[i], "茶客徐姐请你代笔。", p => Talk<NorthStreetDialogue>(p, "茶客徐姐"),
+            Add("北街奇遇", 2, "七坨的五星好评 · " + reviews[i], "茶客徐姐请你代笔。", p => Talk<NorthStreetDialogue>(p, "茶客徐姐"),
                 s => { for (int j = 0; j < row; j++) s.Order.DraftReview(j, 1); });
         }
         foreach (bool remove in new[] { false, true })
-            Add("北街奇遇", 2, "小白的五星好评 · " + (remove ? "徐姐补署名" : "原稿照发"), "从徐姐付稿费的对话开始。",
+            Add("北街奇遇", 2, "七坨的五星好评 · " + (remove ? "徐姐补署名" : "原稿照发"), "从徐姐付稿费的对话开始。",
                 p => Talk<NorthStreetDialogue>(p, "茶客徐姐").SignReview(remove),
                 s => { for (int j = 0; j < 3; j++) s.Order.DraftReview(j, 1); });
         Add("北街奇遇", 3, "北街风波 · 斗殴前对话", "阿旺冒用七坨的名字。", p => Talk<NorthStreetDialogue>(p, "北街阿旺"));
@@ -228,9 +228,8 @@ public sealed partial class WorkshopOrder
         Zhou("三张验收 · 达标", ZhouPoint.Accept);
         Zhou("三张验收 · 未达标", ZhouPoint.Accept, grade: QualityGrade.C);
 
-        foreach (bool batch in new[] { false, true })
-            Add("老周返修", 4, batch ? "一起按样验 · 回执" : "分开验收 · 回执", "查看实收金额，听老周向舅舅讨烟。",
-                p => Guest(p, "老周").Sign(Current, batch), s => s.Order.PrepareZhou(ZhouPoint.Accept));
+        Add("老周返修", 4, "三张按样验 · 回执", "查看实收金额，听老周向舅舅讨烟。",
+            p => Guest(p, "老周").Sign(Current), s => s.Order.PrepareZhou(ZhouPoint.Accept));
 
         const string Lesson = "艾琳教学";
         Add(Lesson, 5, "艾琳 · 选样帘", "备齐前几天的五种留样，可选加教扎花。", p => Guest(p, "艾琳"));

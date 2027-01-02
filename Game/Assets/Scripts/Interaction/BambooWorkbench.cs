@@ -13,7 +13,9 @@ public class BambooWorkbench : MonoBehaviour
     BambooWorkbenchView view;
     BambooCraftProgress practiceProgress;
     bool playerEnabled, followEnabled, wasInArea, held;
-    bool wasOrthographic, queuedLift;
+    bool wasOrthographic, gripping;
+    Vector2 gripOrigin;
+    float gripEdge;
     float oldFov, oldOrthographicSize;
     Vector3 cameraPosition, lastPoint;
     Quaternion cameraRotation;
@@ -26,7 +28,7 @@ public class BambooWorkbench : MonoBehaviour
     LessonPhase lessonPhase;
     float pupilX;
     int pupilRow;
-    bool pupilJabbed;
+    bool pupilPastJoint, pupilCautioned;
     bool guideBatch, guideGate, guideDraw, drawRelease;
     const string ScrapeNotice = "bamboo.firstScrape";
     bool showScrapeNotice, releasingNotice;
@@ -86,7 +88,11 @@ public class BambooWorkbench : MonoBehaviour
         }
         if (Time.timeScale <= 0)
         {
-            CancelPointer();
+            if (IsOpen)
+            {
+                CancelPointer();
+                view.FinishingInput(false);
+            }
             return;
         }
         Keyboard keyboard = Keyboard.current;
@@ -107,24 +113,28 @@ public class BambooWorkbench : MonoBehaviour
                 return;
             }
             bool canWork = order == null || order.CanWorkBamboo;
+            // The last batch may have just consumed the player's only stalk.
+            // Do not send them back to the forest over the newly available loom.
+            if (!canWork && !order.DayEnded && order.IntroductionHint == null &&
+                (!order.NeedsBamboo || order.IsTeachingDay || order.AwaitingReturnedCurtain))
+                inArea = false;
             if (inArea) InteractionPromptUI.ShowAt(!canWork
-                ? order.DayEnded ? "今日已收工" : order.IntroductionHint ?? "先采集完整青竹或到集市购买斑竹"
-                : order != null && order.SpottedBamboo > 0
-                    ? "按 E 篾竹，进台后按 V 放置斑竹" : "按 E 进入篾竹工作台", transform);
+                ? order.DayEnded ? "今日已收工" : order.IntroductionHint ?? (order.CanTakeReserve ? "去北街铁匠铺取备用竹" : "去竹林采青竹，或到杂货摊买斑竹")
+                : Progress.IsProcessingBamboo ? "按 E 接着篾竹" : "按 E 进入篾竹工作台", transform);
             else if (wasInArea) InteractionPromptUI.Hide();
             wasInArea = inArea;
             if (inArea && canWork && (order == null ? keyboard?.eKey.wasPressedThisFrame == true
                 : SceneTransitionManager.TryConsumeInteractPress())) Open();
             return;
         }
-        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+        if (Progress.Stage != BambooCraftProgress.Step.CraftFinished && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
         {
             Close();
             return;
         }
         if (lessonPhase == LessonPhase.Pupil)
         {
-            DriveAilinScrape();
+            DriveAilinScrape(keyboard?.spaceKey.wasPressedThisFrame == true);
             return;
         }
         if (lessonPhase == LessonPhase.Demo)
@@ -140,12 +150,10 @@ public class BambooWorkbench : MonoBehaviour
             Close();
             return;
         }
-        bool released = Mouse.current?.leftButton.isPressed != true && keyboard?.spaceKey.isPressed != true;
+        bool released = Mouse.current?.leftButton.isPressed != true && keyboard?.spaceKey.isPressed != true &&
+                        keyboard?.rightArrowKey.isPressed != true;
         bool spaceDown = keyboard?.spaceKey.wasPressedThisFrame == true;
-        // Keep a fresh tap during the short slide-in, never a held placement/drawing key.
-        if (Progress.Stage == BambooCraftProgress.Step.GatePassing && !Progress.InFlight && spaceDown)
-            queuedLift = true;
-        flow.Tick(Progress, Time.deltaTime, released || queuedLift);
+        flow.Tick(Progress, Time.deltaTime, released);
         view.SetFlowPresentation(flow.Offset, flow.Alpha, flow.AwaitingRelease);
         if (flow.BlocksInput)
         {
@@ -160,13 +168,13 @@ public class BambooWorkbench : MonoBehaviour
             view.Refresh();
             var mouse = Mouse.current;
             bool click = mouse?.leftButton.wasPressedThisFrame == true;
-            if (keyboard?.enterKey.wasPressedThisFrame == true || (click && view.HitResult(mouse.position.ReadValue(), false)))
+            if (click && view.HitResult(mouse.position.ReadValue(), false))
             {
                 UIClickAudio.PlayClick();
                 Close();
             }
             else if ((GreenBambooBag.Count > 0 || activeOrder?.SpottedBamboo > 0) &&
-                (keyboard?.rKey.wasPressedThisFrame == true || (click && view.HitResult(mouse.position.ReadValue(), true))))
+                click && view.HitResult(mouse.position.ReadValue(), true))
             {
                 UIClickAudio.PlayClick();
                 Progress.DismissResult();
@@ -194,39 +202,48 @@ public class BambooWorkbench : MonoBehaviour
             if (Mouse.current?.leftButton.isPressed == true) return;
             releasingNotice = false;
         }
-        if (keyboard?.vKey.wasPressedThisFrame == true && activeOrder != null)
+        if (Progress.Stage == BambooCraftProgress.Step.PlaceBamboo)
         {
-            if (Progress.PlaceSpotted(activeOrder.TryTakeSpottedBamboo)) held = false;
-            activeOrder.ObserveBamboo(Progress);
-            view.Refresh();
-        }
-        else if (spaceDown &&
-            Progress.Stage == BambooCraftProgress.Step.PlaceBamboo)
-        {
-            bool changed = Progress.Advance();
-            if (changed) held = false;
-            view.Refresh();
+            var mouse = Mouse.current;
+            var supply = mouse != null ? view.PointAtStock(mouse.position.ReadValue()) : BambooSurfaceGraphic.Stock.None;
+            bool click = supply != BambooSurfaceGraphic.Stock.None && mouse?.leftButton.wasPressedThisFrame == true;
+            bool wantsSpotted = click ? supply == BambooSurfaceGraphic.Stock.Spotted : keyboard?.vKey.wasPressedThisFrame == true;
+            if (click || wantsSpotted || spaceDown)
+            {
+                bool placed = wantsSpotted ? activeOrder != null && Progress.PlaceSpotted(activeOrder.TryTakeSpottedBamboo)
+                    : Progress.Advance();
+                if (placed)
+                {
+                    if (practiceProgress == null && !WorkshopPracticeMode.Enabled && activeOrder?.ShortWeave == true)
+                        Progress.TieReference((activeOrder.Days & 1) != 0);
+                    held = false;
+                    if (mouse?.leftButton.isPressed == true) flow.Reset(true);
+                }
+                activeOrder?.ObserveBamboo(Progress);
+                view.Refresh();
+            }
+            return;
         }
         if (Progress.IsFinishingStage)
         {
             held = false;
-            bool tap = Progress.Stage == BambooCraftProgress.Step.GatePassing && (spaceDown || queuedLift);
-            queuedLift = false;
             bool pulling = Progress.Stage == BambooCraftProgress.Step.Drawing && keyboard?.spaceKey.isPressed == true;
             bool coaching = guideGate && Progress.Stage == BambooCraftProgress.Step.GatePassing &&
                 Progress.GatesCompleted == 0;
             bool drawingActive = guideDraw && Progress.Stage == BambooCraftProgress.Step.Drawing;
-            if (drawingActive && drawRelease && !pulling)
+            if (drawingActive && !pulling && (drawRelease || Progress.Tension >= .12f))
             {
                 TutorialProgress.MarkCompleted(DrawGuideKey);
                 guideDraw = drawRelease = false;
                 view.SetDrawGuide(false, false);
             }
-            bool waitingForDrawInput = drawingActive && (drawRelease || !pulling);
-            if ((!coaching || tap || !Progress.NeedsGuideLift) && !waitingForDrawInput)
-                Progress.TickFinishing(coaching ? Mathf.Min(.035f, Time.deltaTime * .6f) : Time.deltaTime, tap, pulling);
+            bool waitingForDrawInput = drawingActive && guideDraw && (drawRelease || !pulling && Progress.DrawProgress == 0);
+            if (Progress.Stage == BambooCraftProgress.Step.GatePassing)
+                FeedFromPointer(keyboard, Mouse.current);
+            else if (!waitingForDrawInput)
+                Progress.TickFinishing(Time.deltaTime, false, pulling);
             if (drawingActive && guideDraw && !drawRelease && pulling &&
-                (Progress.Tension >= .55f || Progress.DrawNeedsRelease))
+                (Progress.Tension >= .52f || Progress.DrawNeedsRelease))
             {
                 drawRelease = true;
                 view.SetDrawGuide(true, true);
@@ -249,6 +266,31 @@ public class BambooWorkbench : MonoBehaviour
             view.SetFirstBatchGuide(false);
         }
         WorkshopOrder.Current?.ObserveBamboo(Progress);
+    }
+
+    void FeedFromPointer(Keyboard keyboard, Mouse mouse)
+    {
+        if (mouse != null && (mouse.leftButton.isPressed || mouse.leftButton.wasReleasedThisFrame))
+        {
+            Vector2 point = view.FeedPosition(mouse.position.ReadValue());
+            if (mouse.leftButton.wasPressedThisFrame && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1)
+            {
+                gripOrigin = point;
+                gripEdge = point.x;
+                gripping = true;
+            }
+            if (gripping)
+            {
+                // Backtracking to regrip cannot cut the same section twice.
+                float advance = Mathf.Max(0,point.x-gripEdge);
+                gripEdge += advance;
+                Progress.FeedStrip(advance / BambooCraftProgress.StrokeWidth, point.y-gripOrigin.y);
+                if (mouse.leftButton.isPressed) return;
+            }
+        }
+        gripping = false;
+        if (Progress.Stage == BambooCraftProgress.Step.GatePassing)
+            Progress.TickFinishing(Time.deltaTime, keyboard?.rightArrowKey.isPressed == true, false);
     }
 
     void StrokeFromPointer()
@@ -294,6 +336,7 @@ public class BambooWorkbench : MonoBehaviour
             return false;
         Progress.BeginLessonScrape("先刮给艾琳看。按住左键，顺着竹青刮到净。");
         lessonPhase = LessonPhase.Demo;
+        view.SetLesson(true, false, false, false);
         view.ShowKnife(false);
         view.Refresh();
         return true;
@@ -307,31 +350,43 @@ public class BambooWorkbench : MonoBehaviour
         lessonPhase = LessonPhase.Pupil;
         pupilX = 0f;
         pupilRow = 0;
-        pupilJabbed = false;
+        pupilPastJoint = pupilCautioned = false;
         Progress.BeginStroke(new Vector2(0f, PupilRows[0]));
+        view.SetLesson(false, true, true, false);
         view.Refresh();
-        AilinDanmaku.Play(view.transform,
-            "这要用多大力啊", "刀好沉", "这怎么这么难", "竹青好滑", "我怕刮破了");
     }
 
-    void DriveAilinScrape()
+    void DriveAilinScrape(bool callOut)
     {
         if (Progress.Stage != BambooCraftProgress.Step.Scraping)
         {
             FinishAilinScrape();
             return;
         }
-        float next = Mathf.Min(1f, pupilX + Mathf.Min(.02f, .5f * Time.deltaTime));
-        float y = PupilRows[Mathf.Clamp(pupilRow, 0, PupilRows.Length - 1)];
-        if (!pupilJabbed && pupilX < .51f && next >= .51f)
+        // The learner hesitates before the central knot. Let the teacher intervene
+        // during the first pass, but never block the story waiting on a timed input.
+        if (!pupilPastJoint && callOut && !pupilCautioned)
         {
-            pupilJabbed = true;
-            Progress.Drag(new Vector2(.56f, y), .008f);
-            next = Mathf.Max(next, .56f);
+            pupilCautioned = true;
+            view.SetLesson(false, true, true, true);
+            UIClickAudio.PlayClick();
+        }
+        float rate = pupilPastJoint ? .59f : pupilCautioned ? .37f : .15f;
+        float next = Mathf.Min(1f, pupilX + Mathf.Min(.02f, rate * Time.deltaTime));
+        float y = PupilRows[Mathf.Clamp(pupilRow, 0, PupilRows.Length - 1)];
+        if (!pupilPastJoint && next >= .51f)
+        {
+            pupilPastJoint = true;
+            view.SetLesson(false, true, false, pupilCautioned);
+            if (!pupilCautioned)
+            {
+                Progress.Drag(new Vector2(.56f, y), .008f);
+                next = .56f;
+            }
         }
         int removed = Progress.Drag(new Vector2(next, y), Mathf.Max(.016f, Time.deltaTime));
         pupilX = next;
-        view.Pointer(LessonScreen(next, y), true, .5f, removed);
+        view.Pointer(LessonScreen(next, y), true, rate, removed);
         if (Progress.Stage != BambooCraftProgress.Step.Scraping)
         {
             FinishAilinScrape();
@@ -350,8 +405,8 @@ public class BambooWorkbench : MonoBehaviour
     void FinishAilinScrape()
     {
         string line = Progress.Damage > 0
-            ? "艾琳，竹节上太快了。经过竹节要把刀放慢，别留下深痕。"
-            : "艾琳，刀要贴着竹青刮。这一遍刮净了，就这样。";
+            ? "艾琳，摸摸中间那道划痕。刚才刀尖一跳，竹肉就伤了。下回过竹节，手上得收一点。"
+            : "艾琳，你刚才在竹节那儿收了一下，刀尖就没跳。摸摸，整片都是滑的。走，去编帘。";
         Close();
         AilinLessonTalk.Show(line, () =>
             WorkshopOrder.Current?.CompleteLessonPass(WorkshopOrder.LessonBeat.Scrape));
@@ -402,6 +457,7 @@ public class BambooWorkbench : MonoBehaviour
             view.gameObject.SetActive(true);
         }
         bool eligible = !directPractice && !lesson && !WorkshopPracticeMode.Enabled && order != null;
+        view.SetLesson(false, false, false, false);
         releasingNotice = false;
         view.ScrapeNotice(false);
         showScrapeNotice = !directPractice && !lesson && !WorkshopPracticeMode.Enabled && order != null &&
@@ -432,8 +488,8 @@ public class BambooWorkbench : MonoBehaviour
         oldCursorLock = Cursor.lockState; oldCursorVisible = Cursor.visible;
         Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
         IsOpen = true;
-        queuedLift = false;
-        Progress.PauseFlight();
+        gripping = false;
+        Progress.PauseFeed();
         flow.Reset(true);
         view.SetFlowPresentation(0, 1, false);
         InteractionPromptUI.Hide();
@@ -463,13 +519,13 @@ public class BambooWorkbench : MonoBehaviour
         IsOpen = false;
         lessonPhase = LessonPhase.None;
         practiceProgress = null;
-        AilinDanmaku.Stop();
         GameFlowModalState.Release(this, waitForInteractRelease);
     }
 
     void CancelPointer()
     {
-        held = false;
+        held = gripping = false;
+        Progress.PauseFeed();
         Progress.CancelStroke();
         if (view != null && view.gameObject.activeSelf) view.Pointer(Vector2.zero, false, 0, 0);
     }
@@ -477,8 +533,9 @@ public class BambooWorkbench : MonoBehaviour
     void OnApplicationFocus(bool focused)
     {
         if (focused || !IsOpen) return;
-        queuedLift = false;
+        gripping = false;
+        if (!flow.IsTransitioning) flow.Reset(true);
         CancelPointer();
-        Progress.PauseFlight();
+        view.FinishingInput(false);
     }
 }

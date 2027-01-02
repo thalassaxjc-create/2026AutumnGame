@@ -21,7 +21,7 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
     }
     const float SplitDuration = .29f;
     const float SparkDuration = .31f;
-    const float ScarRevealDelay = .9f;
+    const float ScarRevealDelay = .20f;
     readonly List<float> scarRevealTimes = new List<float>(32);
     int visibleScars, scarRound;
     float splitAge = SplitDuration, sparkAge = SparkDuration;
@@ -31,11 +31,48 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
     readonly float[] trace = new float[TraceColumns + 1];
     float startHeight;
     bool dragging, damaged;
+    int approachingNode = -1;
     static readonly Color Scar = new Color32(124, 58, 28, 255);
     static readonly Color Core = new Color32(248, 214, 139, 255);
     static readonly Color Warning = new Color32(221, 65, 32, 255);
 
     internal bool GuideSplit;
+    internal enum Stock { None, Green, Spotted }
+    bool haveGreen, haveSpotted;
+    Stock hover;
+
+    // The sample on the mat is also its hit area. Key and pointer use the
+    // same placement transaction; the sample itself never owns inventory.
+    internal void Offer(bool green, bool spotted)
+    {
+        if (haveGreen == green && haveSpotted == spotted) return;
+        haveGreen = green;
+        haveSpotted = spotted;
+        hover = Stock.None;
+        SetVerticesDirty();
+    }
+
+    Rect StockArea(Rect r, bool spotted)
+    {
+        bool both = haveGreen && haveSpotted;
+        float width = r.width * (both ? .4f : .72f);
+        float center = r.center.x + (both ? r.width * (spotted ? .255f : -.255f) : 0);
+        return new Rect(center - width * .5f, r.center.y - 47, width, 112);
+    }
+
+    internal Stock PointAtStock(Vector2 screen)
+    {
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screen, null, out Vector2 local);
+        Rect r = rectTransform.rect;
+        Stock next = haveGreen && StockArea(r, false).Contains(local) ? Stock.Green :
+            haveSpotted && StockArea(r, true).Contains(local) ? Stock.Spotted : Stock.None;
+        if (next != hover)
+        {
+            hover = next;
+            SetVerticesDirty();
+        }
+        return next;
+    }
 
     public void PlaySplit()
     {
@@ -47,6 +84,7 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
     {
         base.OnDisable();
         dragging = false;
+        approachingNode = -1;
         splitAge = SplitDuration;
         sparkAge = SparkDuration;
     }
@@ -92,6 +130,25 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
     {
         UpdateScarTiming();
         bool crossed = false;
+        int previous = approachingNode;
+        if (!held || Progress.Stage != BambooCraftProgress.Step.Scraping)
+            approachingNode = -1;
+        else if (point != cut)
+        {
+            approachingNode = -1;
+            if (BambooCraftProgress.Inside(point) && Mathf.Abs(point.x - cut.x) > .0001f)
+            {
+                for (int i = 0; i < BambooCraftProgress.Nodes.Length; ++i)
+                {
+                    float ahead = (BambooCraftProgress.Nodes[i] - point.x) * Mathf.Sign(point.x - cut.x);
+                    if (ahead < -.014f || ahead > .19f) continue;
+                    approachingNode = i;
+                    break;
+                }
+            }
+        }
+        if (approachingNode != previous || (held != dragging && Progress.Stage == BambooCraftProgress.Step.Scraping))
+            SetVerticesDirty();
         if (held && Progress.SplittingStroke)
         {
             if (!dragging)
@@ -137,7 +194,12 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
         UpdateScarTiming();
         Rect r = rectTransform.rect;
         bool spotted = Progress.IsSpottedBatch;
-        if (Progress.Stage == BambooCraftProgress.Step.RoughReady)
+        if (Progress.Stage == BambooCraftProgress.Step.PlaceBamboo)
+        {
+            if (haveGreen) Sample(mesh, StockArea(r, false), false, hover == Stock.Green);
+            if (haveSpotted) Sample(mesh, StockArea(r, true), true, hover == Stock.Spotted);
+        }
+        else if (Progress.Stage == BambooCraftProgress.Step.RoughReady)
             FourSlats(mesh, r, spotted);
         else if (Progress.Stage == BambooCraftProgress.Step.Splitting)
         {
@@ -149,7 +211,25 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
             SplitLine(mesh, r);
         }
         else Shave(mesh, r, spotted);
-        if (sparkAge < SparkDuration) Flecks(mesh, At(r, contact.x, contact.y));
+        if (sparkAge < SparkDuration && Progress.Stage != BambooCraftProgress.Step.PlaceBamboo)
+            Flecks(mesh, At(r, contact.x, contact.y));
+    }
+
+    static void Sample(VertexHelper mesh, Rect r, bool spotted, bool highlight)
+    {
+        foreach (float f in BambooCraftProgress.Nodes)
+        {
+            if (f == BambooCraftProgress.Nodes[1]) continue;
+            var foot = new Rect(r.x + r.width * f - 42, r.y - 24, 84, 38);
+            Wash(mesh, foot, Umber, Walnut);
+            Wash(mesh, new Rect(foot.x + 3, foot.y + 4, 78, 30), Oak, Honey);
+        }
+        Box(mesh, new Rect(r.x, r.y - 10, r.width, r.height), Cast);
+        if (highlight) r.y += 8;
+        Oval(mesh, At(r, 1, .5f), 14, r.height * .5f, Bark(.3f, spotted), 28);
+        Culm(mesh, r, spotted);
+        Mouth(mesh, r, spotted);
+        if (highlight) Stroke(mesh, At(r, .01f, .995f), At(r, 1, .995f), 3, Flax);
     }
 
     static Color Bark(float y, bool spotted)
@@ -230,8 +310,35 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
 
     static int Column(float x) => Mathf.RoundToInt(Mathf.Clamp01(x) * TraceColumns);
 
+    static void RedBinding(VertexHelper mesh, Rect r, int end)
+    {
+        // Two wraps, one loose end over the top and a small knot. Keep the
+        // actual cut clear of the player's moving hand.
+        Vector2 Wrap(float x,float y) => At(r, end>0 ? .95f-x : .05f+x,y);
+        var shade = new Color32(103,45,32,255);
+        var red = new Color32(205,61,39,255);
+        var glint = new Color32(252,143,71,255);
+        for (int i=0;i<2;i++)
+        {
+            float shift=i*.009f;
+            Vector2 a=Wrap(shift,.005f),b=Wrap(.006f+shift,.99f);
+            Stroke(mesh,a,b,11,shade);
+            Stroke(mesh,a,b,8,red);
+            Stroke(mesh,Vector2.Lerp(a,b,.63f),Vector2.Lerp(a,b,.86f),3,glint);
+        }
+        Vector2 knot=Wrap(.008f,.85f),turn=Wrap(.025f,.92f),tip=Wrap(.044f,.82f);
+        Stroke(mesh,knot,turn,10,shade);
+        Stroke(mesh,turn,tip,10,shade);
+        Stroke(mesh,knot,turn,6,red);
+        Stroke(mesh,turn,tip,6,red);
+        Oval(mesh,knot,14,12,shade);
+        Oval(mesh,knot,12,10,red);
+        Stroke(mesh,knot+new Vector2(-7,-2),knot+new Vector2(4,7),3,glint);
+    }
+
     void SplitLine(VertexHelper mesh, Rect r)
     {
+        if (Progress.TiedEnd!=0) RedBinding(mesh,r,Progress.TiedEnd);
         float guide = Progress.GuideY;
         Color cue = Progress.CanFinishSplit ? new Color32(172, 246, 159, 255)
             : Progress.SplittingStroke && !Progress.SplitOnTrack ? Warning : Flax;
@@ -374,19 +481,38 @@ public sealed class BambooSurfaceGraphic : MaskableGraphic
             Stroke(mesh, At(r,0,1), At(r,1,1), 5, highlight);
         }
         // Show the full contact width at the ends of each joint. Leave the skin visible through it.
-        foreach (float node in BambooCraftProgress.Nodes)
+        for (int n = 0; n < BambooCraftProgress.Nodes.Length; n++)
         {
+            float node = BambooCraftProgress.Nodes[n];
             float x = At(r, node, 0).x;
             float w = r.width * .014f;
+            bool next = n == approachingNode;
             for (int j = -1; j <= 1; j += 2)
             {
                 float y = r.center.y + r.height * j * .5f;
-                Box(mesh, new Rect(x-w-2, y + (j < 0 ? -11 : 0), 2*w+4, 11), Walnut);
-                Stroke(mesh, new Vector2(x-w, y+5*j), new Vector2(x+w, y+5*j), 5, Honey);
+                float h = next ? 17 : 11;
+                Box(mesh, new Rect(x-w-2, y + (j < 0 ? -h : 0), 2*w+4, h), Walnut);
+                Stroke(mesh, new Vector2(x-w, y+h*.5f*j), new Vector2(x+w, y+h*.5f*j), h - 6, next ? Flax : Honey);
             }
             Box(mesh, new Rect(x-w, r.y, 2*w, r.height), new Color(.48f, .24f, .1f, .19f));
-            Stroke(mesh, new Vector2(x-w, r.y), new Vector2(x-w, r.yMax), 2.5f, new Color(1,.93f,.69f,.59f));
+            Stroke(mesh, new Vector2(x-w, r.y), new Vector2(x-w, r.yMax), next ? 5 : 2.5f, new Color(1,.93f,.69f,next ? .95f : .59f));
             Stroke(mesh, new Vector2(x+w, r.y), new Vector2(x+w, r.yMax), 2, Cast);
+        }
+        if (dragging && Progress.Stage == BambooCraftProgress.Step.Scraping && BambooCraftProgress.Inside(cut))
+        {
+            // Short edge shadows show exactly which rows are under the knife.
+            int row = Mathf.RoundToInt(cut.y * (rows - 1));
+            float half = Progress.LayBladeFlat ? 2.5f : 1.5f;
+            float lo = Mathf.Clamp01((row - half) / (rows - 1));
+            float hi = Mathf.Clamp01((row + half) / (rows - 1));
+            float x = Mathf.Round(cut.x * (cols - 1)) / (cols - 1);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var a = At(r, Mathf.Clamp01(x + side * 2.5f / (cols - 1)), lo);
+                var b = At(r, Mathf.Clamp01(x + side * 2.5f / (cols - 1)), hi);
+                Stroke(mesh, a, b, 6, Cast);
+                Stroke(mesh, a, b, 2, Progress.LayBladeFlat ? Core : Flax);
+            }
         }
         for (int i = 0; i < visibleScars; i++)
         {

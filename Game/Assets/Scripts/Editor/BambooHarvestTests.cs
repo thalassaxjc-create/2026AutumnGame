@@ -90,7 +90,10 @@ public class BambooHarvestTests
         Capture("00-rear-lane.png");
         yield return null;
         MovePlayer(player, Vector3.zero);
-        for (int i=0; i<90 && roof.sharedMaterial != tiled; ++i) yield return null;
+        // Fade uses elapsed seconds. In a fast headless run 90 frames may be < .2s.
+        double clearedBy = Time.realtimeSinceStartupAsDouble + CourtyardOcclusion.FadeInSeconds + 1.5;
+        while (roof.sharedMaterial != tiled && Time.realtimeSinceStartupAsDouble < clearedBy)
+            yield return null;
         yield return null;
         Assert.That(roof.sharedMaterial, Is.SameAs(tiled), "离开后巷，恢复共用材质。");
         Assert.That(InteractionPromptUI.IsVisible, Is.False);
@@ -107,6 +110,10 @@ public class BambooHarvestTests
         var mark = first.transform.Find("HarvestMark").GetComponent<MeshFilter>();
         Assert.That(mark.gameObject.activeInHierarchy, Is.True);
         Assert.That(mark.sharedMesh.name, Is.EqualTo("CaneHalo"));
+        var halo = mark.GetComponent<MeshRenderer>().sharedMaterial;
+        Assert.That(halo.shader.name, Is.EqualTo("GuiLian/HarvestInk"));
+        Assert.IsFalse(ShaderUtil.ShaderHasError(halo.shader));
+        Assert.AreEqual(1,halo.GetFloat("_Held"));
         var fade = Camera.main.GetComponent<BambooOcclusionFade>();
         Assert.That(fade, Is.Not.Null, "正常进场景必须自动具备遮挡淡化。");
         var foreground = GameObject.Find("NatureExpandedForest").transform.GetChild(0);

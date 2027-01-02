@@ -613,15 +613,16 @@ def grove():
             c=pick(('c79445','95863c','9b9c54','d5b962','716b37'))
             face([vertex(v,c,g) for v,g in [(center+l,.91),(center+d,1.18),(center-l,.73),(center-d+up*.034,.886)]])
     batch("Town_SpottedGarden")
-    # The existing sign is suspended from a tile canopy. Keep the east gate clear.
-    for i in (-1,1):
-        x=-63.4+i*1.089
-        rod((x,42.258,-.042),(x,42.258,2.457),.108,timber,8)
-        rod((x,42.258,1.373),(x,42.258,1.572),.127,split,8)
-    roofline(-63.4,42.21,2.277,2.814,1.174)
-    for i in (1.41,2.139):
-        box((-63.4,42.123,i),2.541,.241,.126,joint)
-    for i in (-1,1):box((-63.4+i*1.22,42.126,1.827),.116,.223,.79,oak)
+    # Face the last 4.4 m west / 2.5 m north stretch of lane. Both posts straddle its edges.
+    with frame(-62.8,43.9,0,math.degrees(math.atan2(4.4,2.5))):
+        for i in (-1,1):
+            x=i*1.465
+            rod((x,0,-.046),(x,0,2.69),.108,timber,8)
+            rod((x,0,1.503),(x,0,1.721),.127,split,8)
+        roofline(0,-.048,2.49,3.73,1.174)
+        for i in (2.09,2.344):
+            box((0,-.135,i),3.36,.241,.126,joint)
+        for i in (-1,1):box((i*1.59,-.132,2.217),.116,.223,.34,oak)
     for j in range(13):
         x=-75.31+j*.879
         tuft(x,41.547+roll(-.48,.22),0,roll(.65,1.438),3 if j%4 else 2)

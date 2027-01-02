@@ -95,12 +95,47 @@ public sealed class LacquerBrushGraphic : MaskableGraphic
         if (now - polish < .65f) DrawFrameLight(mesh, (now - polish) / .65f);
     }
 
+    static void DrawAccent(VertexHelper mesh, Vector2 tip, float t, bool perfect)
+    {
+        float travel = HandbookInk.ReduceMotion ? .3f : t * (2f - t);
+        float alpha = 1f - t * t;
+        var edge = new Color(.24f, .10f, .05f, .88f * alpha);
+        if (perfect)
+        {
+            var light = new Color(1f, .88f, .40f, alpha);
+            float radius = 34f + travel * 38f;
+            Ring(mesh, tip, radius, 6f - 3f * t, edge);
+            Ring(mesh, tip, radius, 4f - 3f * t, light);
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI * .25f;
+                Vector2 ray = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                Vector2 from = tip + ray * (radius + 5);
+                Line(mesh, from, from + ray * ((i % 2 == 0 ? 21 : 12) * (1 - travel)), 3f, light);
+            }
+        }
+        else
+        {
+            // A dry, interrupted stroke drops down instead of spreading out.
+            tip.y -= 18f * travel;
+            var rust = new Color(1f, .34f, .18f, alpha);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                Vector2 diagonal = new Vector2(21, 19 * i);
+                Line(mesh, tip - diagonal, tip + diagonal, 10, edge);
+                Line(mesh, tip - diagonal, tip + diagonal, 5, rust);
+            }
+        }
+    }
+
     static void DrawTouch(VertexHelper mesh, Touch touch, float age)
     {
         var mark = touch.mark;
         Vector2 tip = mark.Tip;
         float wet = 1f - Mathf.SmoothStep(0f, 1f, (age - .1f) / (Settle - .1f));
         if (wet > .001f) mark.Paint(mesh, wet, touch.gilded);
+        if (age < .32f && (mark.Points == 0 || mark.Points == 100))
+            DrawAccent(mesh, tip, age / .32f, mark.Points == 100);
         if (mark.Points == 0 || age > .2f) return;
 
         Color ink = mark.Ink;

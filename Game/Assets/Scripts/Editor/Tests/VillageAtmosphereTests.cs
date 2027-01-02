@@ -330,8 +330,13 @@ public sealed class VillageAtmosphereTests
                 var noon = sun.transform.rotation;
                 float peak = sun.intensity;
                 int materials = Count<Material>(), lights = Count<Light>(), textures = Count<Texture>();
-                // The whole grove shares one moonlight in addition to the 18 village lamps.
-                Assert.That(lights, Is.EqualTo(lamps + 18 + 1));
+                // One lamp per active anchor and one shared moonlight for the entire grove.
+                int hooks = System.Array.FindAll(Object.FindObjectsByType<Transform>(FindObjectsSortMode.None),
+                    t => t.gameObject.scene == camera.gameObject.scene && t.name is
+                        "路灯挂点" or "暮灯挂点" or "Town_Brocade" or "Town_Forgemaster" or
+                        "WorkshopSouthMarker" or "WorkshopNorthMarker").Length;
+                Assert.That(hooks, Is.GreaterThanOrEqualTo(18));
+                Assert.That(lights, Is.EqualTo(lamps + hooks + 1), "每个挂点一盏灯，竹林共用一盏月光");
                 for (int i = 0; i < 10000; ++i)
                     rig.Apply(6 + i * .0018f);
                 rig.Apply(22);
