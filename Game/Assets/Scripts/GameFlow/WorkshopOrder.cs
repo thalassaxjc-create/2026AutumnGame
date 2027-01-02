@@ -543,6 +543,7 @@ public sealed partial class WorkshopOrder
         if (!CanAdvanceDay)
             return false;
         Days++;
+        if (!spottedGroveHarvested) theftAttemptResolved = false;
         learning.Today = 0;
         festival.WovenToday = festival.CoatedToday = festival.Bulletins = 0;
         morningPending = true;

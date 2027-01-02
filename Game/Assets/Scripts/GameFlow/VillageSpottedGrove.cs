@@ -31,6 +31,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
     int presses;
     float deadline;
     bool timing;
+    bool readingRules;
     bool nearEntrance;
     string entrancePrompt;
     internal bool ShowingEntranceHint => nearEntrance && InteractionPromptUI.CurrentMessage == entrancePrompt;
@@ -285,6 +286,18 @@ public sealed class VillageSpottedGrove : MonoBehaviour
         EnsureTimingView();
         if (!timingLock.BeginSettlement(timingView.Root))
             return;
+        readingRules = true;
+        qteMeters.SetActive(false);
+        sneakHint.transform.parent.gameObject.SetActive(false);
+        timingView.SetContent("偷取斑竹 · 操作规则",
+            "砍竹会惊动黄狗。开始后，在 5 秒内连按空格 8 次，用竹叶沙沙声掩住砍竹声。\n\n阅读期间暂停游戏内时间，倒计时尚未开始。确认后开始操作；Esc 放弃本次进入。");
+        timingView.SetOption(0,"准备好了，开始砍竹",StartTimedChop);
+    }
+
+    void StartTimedChop()
+    {
+        if (!readingRules || timingLock == null || !timingLock.IsSettlementActive) return;
+        readingRules = false;
         timing = true;
         presses = 0;
         displayedTenths = displayedPresses = -1;
@@ -391,6 +404,7 @@ public sealed class VillageSpottedGrove : MonoBehaviour
 
     void CloseTimingView()
     {
+        readingRules = false;
         // Being caught returns the player outside; a successful visit keeps the gate
         // open until the player physically walks out.
         if (gate != null && gate.IsOpen && WorkshopOrder.Current?.SpottedGroveHarvested != true &&

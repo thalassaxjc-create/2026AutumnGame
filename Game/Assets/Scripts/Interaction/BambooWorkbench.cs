@@ -501,6 +501,10 @@ public class BambooWorkbench : MonoBehaviour
     void Close(bool waitForInteractRelease)
     {
         if (!IsOpen) return;
+        // Flush the real session before hiding/teardown; never project lesson or preview materials.
+        if (practiceProgress == null && lessonPhase == LessonPhase.None &&
+            !GamePersistence.GameSessionBootstrap.IsSwitching)
+            WorkshopInventory.CaptureCraft(BambooCraftSession.Current);
         Progress.DismissResult();
         flow.Reset();
         if (view != null) view.SetFlowPresentation(0, 1, false);

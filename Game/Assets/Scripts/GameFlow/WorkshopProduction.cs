@@ -239,10 +239,11 @@ public sealed partial class WorkshopOrder
 
     public void ObserveBamboo(BambooCraftProgress craft)
     {
-        if (DayEnded)
-            return;
+        if (craft == null) return;
         int inventoryRevision = WorkshopInventory.Revision;
         WorkshopInventory.CaptureCraft(craft);
+        // Completed material mutations remain durable even when the clock just closed the day.
+        if (DayEnded) return;
         LearnBamboo(craft);
         if (Days == 1 && craft.Stage == BambooCraftProgress.Step.CraftFinished && !festival.SmithTipSeen)
             festival.SmithTipPending = true;
